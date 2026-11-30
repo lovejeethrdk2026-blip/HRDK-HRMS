@@ -216,9 +216,10 @@ export default function Profile() {
                 )
               ) : (
                 <View key={f.path} style={[styles.row, i < section.fields.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
-                  <Text style={[type.body, { color: c.muted, flex: 1 }]}>{f.label}</Text>
+                  {/* Label keeps its width (wraps by word); a long value wraps in the rest, never squeezing the label. */}
+                  <Text style={[type.body, { color: c.muted, flexShrink: 0, maxWidth: "45%" }]}>{f.label}</Text>
                   {f.value ? (
-                    <Text style={[type.body, { color: c.text, fontWeight: "600", flexShrink: 1, textAlign: "right" }]}>{f.value}</Text>
+                    <Text style={[type.body, { color: c.text, fontWeight: "600", flex: 1, textAlign: "right" }]}>{f.value}</Text>
                   ) : f.missing ? (
                     <Pill text="Missing" tone="bad" />
                   ) : (
@@ -301,7 +302,7 @@ const styles = StyleSheet.create({
   statusHead: { flexDirection: "row", alignItems: "center", gap: space.md },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 5 },
-  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48, paddingHorizontal: space.lg, marginHorizontal: -space.lg - 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 48, paddingVertical: space.sm, paddingHorizontal: space.lg, marginHorizontal: -space.lg - 2 },
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   option: { borderWidth: 1.5, borderRadius: radius.pill, paddingVertical: 9, paddingHorizontal: space.lg },
   docRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, minHeight: 64 },

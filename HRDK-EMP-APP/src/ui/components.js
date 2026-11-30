@@ -112,12 +112,14 @@ export function ListRow({ icon, iconTone = "brand", label, note, value, valueTon
   const body = (
     <View style={[styles.row, !last && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
       {icon ? <IconCircle name={icon} tone={danger ? "bad" : iconTone} size={34} /> : null}
-      <View style={{ flex: 1, gap: 2 }}>
+      {/* minWidth: a long value beside it wraps instead of splitting the label ("Departm / ent"). */}
+      <View style={{ flex: 1, gap: 2, minWidth: "30%" }}>
         <Text style={[type.body, { color: danger ? c.bad : c.text, fontWeight: strong ? "600" : "500" }]}>{label}</Text>
         {note ? <Text style={[type.small, { color: c.muted }]}>{note}</Text> : null}
       </View>
       {right ?? (value !== undefined && value !== null ? (
-        <Text style={[type.body, type.figure, { color: tone, fontWeight: strong ? "700" : "600" }]}>{value}</Text>
+        // A long value (department name) wraps in up to 60% of the row, so the label never gets squeezed.
+        <Text style={[type.body, type.figure, { color: tone, fontWeight: strong ? "700" : "600", flexShrink: 1, maxWidth: "60%", textAlign: "right" }]}>{value}</Text>
       ) : null)}
       {onPress ? <Ionicons name="chevron-forward" size={18} color={c.faint} /> : null}
     </View>
@@ -135,8 +137,9 @@ export function Row({ label, value, strong, tone }) {
   const c = useTheme();
   return (
     <View style={styles.kv}>
-      <Text style={[type.body, { color: c.muted, flexShrink: 1 }]}>{label}</Text>
-      <Text style={[type.body, type.figure, { color: tone ? c[tone] : c.text, fontWeight: strong ? "700" : "600", textAlign: "right", flexShrink: 1 }]}>
+      {/* Label keeps its width (up to 45%); a long value wraps in the rest. */}
+      <Text style={[type.body, { color: c.muted, flexShrink: 0, maxWidth: "45%" }]}>{label}</Text>
+      <Text style={[type.body, type.figure, { color: tone ? c[tone] : c.text, fontWeight: strong ? "700" : "600", textAlign: "right", flex: 1 }]}>
         {value}
       </Text>
     </View>

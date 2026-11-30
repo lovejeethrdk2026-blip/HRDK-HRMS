@@ -9,8 +9,8 @@ const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const employee = {
   employeeId: "10395",
   name: "RAMESH KUMAR",
-  department: "CAD",
-  section: "SECTION 1",
+  department: "OFFICE & MANAGEMENT DEPARTMENT",
+  section: "INFORMATION TECH",
   designation: "CAD Designer",
   joiningDate: "12-06-2021",
   mobile: "98xxxxxx21",
@@ -99,7 +99,35 @@ const documents = [
   { id: "d4", name: "Aadhaar Card", category: "ID proof", uploadedAt: "2021-06-12" }
 ];
 
-const loanLimits = { minAmount: 500, maxAmount: 500000, maxMonths: 36 };
+// My profile (GET /me/profile/details, server/portal/profile.js), cut down: no
+// documents to upload, nothing editable.
+function profileDetails() {
+  const field = (path, label, value) => ({ path, label, value, missing: !value, editable: false });
+  return {
+    sections: [
+      {
+        title: "Employee",
+        fields: [
+          field("employeeId", "Employee code", "EMP_00101"),
+          field("initialsNo", "Matrix ID", employee.employeeId),
+          field("name", "Name", employee.name),
+          field("department", "Department", employee.department),
+          field("subDepartment", "Sub department", employee.section),
+          field("designation", "Designation", employee.designation.toUpperCase()),
+          field("reportingManager", "Reporting manager", employee.reportingManager),
+          field("joiningDate", "Date of joining", employee.joiningDate)
+        ]
+      }
+    ],
+    correction: { used: false, at: null },
+    missingFields: [],
+    missingDocuments: [],
+    required: 0,
+    documents: []
+  };
+}
+
+const loanLimits ={ minAmount: 500, maxAmount: 500000, maxMonths: 36 };
 let loans = [
   {
     _id: "l1",
@@ -134,6 +162,7 @@ export async function demoRequest(path, { method = "GET", body } = {}) {
   }
   if (route === "/me/auth/logout") return { ok: true };
   if (route === "/me/profile") return employee;
+  if (route === "/me/profile/details") return profileDetails();
   if (route === "/me/attendance") return attendance(params.month || iso(new Date()).slice(0, 7));
   if (route === "/me/leave" && method === "GET") {
     return { fy: 2026, types, balances: balances(), applications: [...applications].sort((a, b) => b.fromDate.localeCompare(a.fromDate)) };
