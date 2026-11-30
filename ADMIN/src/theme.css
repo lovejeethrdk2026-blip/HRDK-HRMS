@@ -8582,9 +8582,6 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 /* Attendance Register (pages/AttendanceRegister.jsx): status counts, also the status filter */
 .ar-status { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 14px; }
 .ar-status b { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--text); }
-/* Attendance Mark: P/L and M/L teal, C/H brass when picked (P, H/D, A as on the old Action column) */
-.mark-btn-leave.active { background: var(--teal-soft); color: var(--teal); border-color: rgba(35, 83, 71, 0.25); }
-.mark-btn-ch.active { background: var(--brass-soft); color: var(--brass-deep); border-color: rgba(181, 138, 60, 0.35); }
 .ar-table td.col-action { white-space: nowrap; }
 .ar-note { margin: 0 0 8px; font-size: 12px; color: var(--text-faint); }
 /* Attendance Register: A picked (by hand or for a day with no punch) is solid red */
@@ -8613,3 +8610,20 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .loan-emi { margin: 10px 24px 4px; font-size: 13px; color: var(--text-muted); }
 .loan-emi b { color: var(--text); font-size: 15px; }
 @media (max-width: 560px) { .loan-fields { grid-template-columns: 1fr; } }
+
+/* Attendance Register marks: one colour each, the same on the legend dot and
+   the picked button (P, H/D from index.css; A solid red above). */
+.mark-btn-pl.active { background: var(--teal-soft); color: var(--teal); border-color: rgba(35, 83, 71, 0.3); }
+.mark-btn-ml.active { background: #efe9fb; color: #6b45b8; border-color: #d3c4f1; }
+.mark-btn-cl.active { background: #e6f0fa; color: #1f63a6; border-color: #bcd5ee; }
+.ar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 6px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-size: 13px; color: var(--text-muted); }
+.ar-legend-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
+.ar-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ar-legend-item b { color: var(--text); }
+.ar-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ar-dot-p { background: var(--good); }
+.ar-dot-hd { background: var(--warn); }
+.ar-dot-a { background: #d92d20; }
+.ar-dot-pl { background: var(--teal); }
+.ar-dot-ml { background: #6b45b8; }
+.ar-dot-cl { background: #1f63a6; }

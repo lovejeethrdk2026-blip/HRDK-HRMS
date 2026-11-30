@@ -42,14 +42,17 @@ const employeeStatusOf = (doc) => (doc.status === "Left" ? "Inactive" : "Active"
 
 // Attendance Mark buttons, one row each. Only the buttons so far: a pick is
 // kept on this screen and is not saved anywhere yet.
+// H/D = half day (HR: "HL is HD", so no separate HL mark, 2026-11-30).
 const MARKS = [
   { value: "P", title: "Present", className: "mark-btn-p" },
   { value: "H/D", title: "Half day", className: "mark-btn-hd" },
   { value: "A", title: "Absent", className: "mark-btn-a" },
-  { value: "P/L", className: "mark-btn-leave" },
-  { value: "M/L", className: "mark-btn-leave" },
-  { value: "C/H", className: "mark-btn-ch" }
+  { value: "PL", title: "Paid leave", className: "mark-btn-pl" },
+  { value: "ML", title: "Medical leave", className: "mark-btn-ml" },
+  { value: "C/L", title: "Casual leave", className: "mark-btn-cl" }
 ];
+// Legend dot colour = the button's colour when picked (theme.css .ar-dot-*).
+const dotClass = (mark) => mark.className.replace("mark-btn-", "ar-dot-");
 
 export default function AttendanceRegister() {
   const { user } = useAuth();
@@ -240,6 +243,15 @@ export default function AttendanceRegister() {
 
       {!loading && !error && shown.length > 0 && (
         <>
+        <div className="ar-legend" role="list" aria-label="Attendance marks">
+          <span className="ar-legend-title">Attendance Mark</span>
+          {MARKS.map((mark) => (
+            <span key={mark.value} className="ar-legend-item" role="listitem">
+              <span className={`ar-dot ${dotClass(mark)}`} aria-hidden="true" />
+              <b>{mark.value}</b> {mark.title}
+            </span>
+          ))}
+        </div>
         <p className="ar-note">
           No punch (and not on leave, weekly off or holiday) = A, picked for you. Attendance Mark is not saved yet: a pick is lost on reload.
         </p>
