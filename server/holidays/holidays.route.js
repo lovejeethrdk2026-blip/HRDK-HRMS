@@ -23,8 +23,8 @@ const router = express.Router();
 router.use(isLoggedIn);
 
 // GET /api/holidays?year=2026 -> [{ _id, date, name }], oldest first; every
-// year when year is left out. Month Shift Pay reads it too.
-router.get("/", allowed("holidays.view", "holidays.manage", "paysheet.monthpay"), async (req, res, next) => {
+// year when year is left out.
+router.get("/", allowed("holidays.view", "holidays.manage"), async (req, res, next) => {
   try {
     const year = /^\d{4}$/.test(String(req.query.year ?? "")) ? req.query.year : "";
     const filter = year ? { date: { $regex: `^${year}-` } } : {};

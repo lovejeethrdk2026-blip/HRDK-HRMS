@@ -55,8 +55,14 @@ export const PERMISSIONS = [
     group: "Pay Sheet",
     items: [
       { key: "paysheet.view", label: "See salary summary, detail and loans" },
-      { key: "paysheet.reports", label: "See Emp Cost and Financial Summary" },
-      { key: "paysheet.monthpay", label: "See Month Shift Register & Pay (days vs shift, pay from CTC)" }
+      { key: "paysheet.reports", label: "See Emp Cost and Financial Summary" }
+    ]
+  },
+  {
+    group: "Employee Loan",
+    items: [
+      { key: "loans.view", label: "See loan requests from the employee app" },
+      { key: "loans.approve", label: "Approve, reject and cancel loan requests" }
     ]
   }
 ];

@@ -1,5 +1,6 @@
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { LeaveApplication } from "../leave/models/Leave.js";
+import { LoanRequest } from "../loan/models/LoanRequest.js";
 
 // Live refresh for the employee app (HRDK-EMP-APP), on the Socket.IO channel
 // "/app". The app connects with its login key (auth: { token }); each phone
@@ -84,6 +85,11 @@ export async function appSaves(req) {
     return notifyEmployee(app?.employeeId, "leave");
   }
   if (path.startsWith("/api/leave/")) return notifyAllEmployees("leave");
+
+  if ((m = path.match(/^\/api\/loans\/requests\/([^/]+)\//))) {
+    const loan = await LoanRequest.findById(m[1], { employeeId: 1 }).lean().catch(() => null);
+    return notifyEmployee(loan?.employeeId, "loans");
+  }
 
   if (/^\/api\/employees\/app-logins\/(generate|access)$/.test(path)) {
     for (const id of await matrixIdsOf(body.employeeIds)) notifyEmployee(id, "account");

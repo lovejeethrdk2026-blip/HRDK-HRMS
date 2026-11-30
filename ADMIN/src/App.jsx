@@ -23,6 +23,7 @@ const BulkStateChange = pageCode(() => import("./pages/BulkStateChange"));
 const BulkShift = pageCode(() => import("./pages/BulkShift"));
 const AppLogins = pageCode(() => import("./pages/AppLogins"));
 const Attendance = pageCode(() => import("./pages/Attendance"));
+const AttendanceRegister = pageCode(() => import("./pages/AttendanceRegister"));
 const Dashboard = pageCode(() => import("./pages/Dashboard"));
 const Departments = pageCode(() => import("./pages/Departments"));
 const Leave = pageCode(() => import("./pages/Leave"));
@@ -32,7 +33,7 @@ const PayFormulas = pageCode(() => import("./pages/PayFormulas"));
 const AppSettings = pageCode(() => import("./pages/AppSettings"));
 const Messages = pageCode(() => import("./pages/Messages"));
 const EmpCost = pageCode(() => import("./pages/EmpCost"));
-const MonthShiftPay = pageCode(() => import("./pages/MonthShiftPay"));
+const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
 const PaySheets = pageCode(() => import("./pages/PaySheets"));
@@ -46,6 +47,7 @@ const PAGES = {
   attendanceAll: (props) => <Attendance view="latest" {...props} />,
   headCount: (props) => <Attendance view="headcount" {...props} />,
   nightShift: (props) => <Attendance view="night" {...props} />,
+  attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
   leave: Leave,
   holidays: Holidays,
   messages: Messages,
@@ -62,7 +64,7 @@ const PAGES = {
   paySheet2: () => <PaySheets sheetKey="paySheet2" />,
   paySheet3: () => <PaySheets sheetKey="paySheet3" />,
   empCost: EmpCost,
-  monthShiftPay: MonthShiftPay, // Payroll > Month Shift Register & Pay
+  employeeLoan: EmployeeLoan, // Payroll > Employee Loan: loans given in HRMS
   payFormulas: PayFormulas, // Payroll > Pay Formulas: HR's own pay components (admin only)
   financialSummary: FinancialSummary,
   users: Users, // admin only (top-right menu)
@@ -95,6 +97,7 @@ const PAGE_PERMISSION = {
   attendanceAll: "attendance.view",
   headCount: "attendance.view",
   nightShift: "attendance.view",
+  attendanceRegister: "attendance.view",
   leave: "leave.view",
   holidays: "holidays.view",
   messages: "chat.team", // admin (HR) always; a manager role only if HR gives it this permission
@@ -111,7 +114,7 @@ const PAGE_PERMISSION = {
   paySheet2: "paysheet.view",
   paySheet3: "paysheet.view",
   empCost: "paysheet.reports",
-  monthShiftPay: "paysheet.monthpay",
+  employeeLoan: "loans.view",
   payFormulas: "admin",
   financialSummary: "paysheet.reports",
   users: "admin",

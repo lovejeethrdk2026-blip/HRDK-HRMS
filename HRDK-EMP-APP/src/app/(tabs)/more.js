@@ -139,7 +139,7 @@ export default function Me() {
           note="Personal details, address, bank and documents"
           onPress={() => router.push("/profile")}
           right={missing ? <Pill text={`${missing} missing`} tone="bad" /> : null}
-          last={!f.chat}
+          last={!f.chat && !f.loan}
         />
         {f.chat ? (
           <ListRow
@@ -147,8 +147,11 @@ export default function Me() {
             label="Chat with my manager and HR"
             note="Only your manager and HR can read it"
             onPress={() => router.push("/chat")}
-            last
+            last={!f.loan}
           />
+        ) : null}
+        {f.loan ? (
+          <ListRow icon="cash-outline" label="Loan" note="Ask HR for a loan and see if it is approved" onPress={() => router.push("/loan")} last />
         ) : null}
       </Card>
 

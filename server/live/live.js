@@ -74,6 +74,8 @@ export function notify(area, { except } = {}) {
 // (/api/me/...) by what the employee changed.
 const AREAS = [
   [/^\/api\/me\/(leave)/, "leave"],
+  [/^\/api\/me\/loans/, "loans"],
+  [/^\/api\/loans/, "loans"],
   [/^\/api\/me\/(chat|messages)/, "chat"],
   [/^\/api\/me\/(details|documents|profile)/, "employees"],
   [/^\/api\/me\/password/, "employees"],

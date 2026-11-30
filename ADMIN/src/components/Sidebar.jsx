@@ -102,6 +102,8 @@ export const MENU = [
           { key: "nightShift", label: "Night Shift" }
         ]
       },
+      // Its own menu, apart from Daily Register (pages/AttendanceRegister.jsx).
+      { key: "attendanceRegister", label: "Attendance Register", icon: "sheet" },
       {
         key: "leaveMenu",
         label: "Leave",
@@ -125,14 +127,22 @@ export const MENU = [
         items: [
           { key: "paySheet1", label: "Salary Summary" },
           { key: "paySheet2", label: "Salary Detail" },
-          { key: "paySheet3", label: "Employee Loans" },
           { key: "empCost", label: "Emp Cost" },
           { key: "financialSummary", label: "Financial Summary" }
         ]
       },
-      // Days vs shift from the Daily Register, pay from master CTC (calculation only).
-      { key: "monthShiftPay", label: "Month Shift Register & Pay", icon: "ledger" },
-      // HR's own pay components, used by Month Shift Pay (pages/PayFormulas.jsx).
+      {
+        key: "loanMenu",
+        label: "Employee Loan",
+        icon: "ledger",
+        items: [
+          // Loans given in HRMS: request, approve, EMI schedule (pages/EmployeeLoan.jsx).
+          { key: "employeeLoan", label: "Employee Loan" },
+          // Loan balances read from BC365 G/L 1602 (PaySheets.jsx, sheet 3).
+          { key: "paySheet3", label: "Loans (BC365)" }
+        ]
+      },
+      // HR's own pay components (pages/PayFormulas.jsx).
       { key: "payFormulas", label: "Pay Formulas", icon: "sheet" }
     ]
   }

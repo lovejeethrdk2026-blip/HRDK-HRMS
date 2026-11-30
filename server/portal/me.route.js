@@ -22,6 +22,7 @@ import { myChat, myUnread, sendMyMessage } from "../chat/chat.js";
 import { MAX_DOCUMENT_BYTES } from "../employee/employeeDocuments.js";
 import { requireFeature } from "../appSettings/appSettings.route.js";
 import { changeMyPassword } from "./appPasswords.js";
+import { applyMyLoan, cancelMyLoan, myLoans } from "../loan/loan.controller.js";
 
 // Employee app (HRDK-EMP-APP) API: /api/me/... Everything after login works on
 // the logged-in employee only (me.controller.js).
@@ -50,6 +51,9 @@ router.get("/attendance", requireFeature("attendance"), attendance);
 router.get("/leave", requireFeature("leave"), leave);
 router.post("/leave", requireFeature("leaveApply"), applyMyLeave);
 router.post("/leave/:id/cancel", requireFeature("leaveApply"), cancelMyLeave);
+router.get("/loans", requireFeature("loan"), myLoans); // my loan requests (loan/loan.controller.js)
+router.post("/loans", requireFeature("loan"), applyMyLoan); // { amount, months, reason } -> Pending
+router.post("/loans/:id/cancel", requireFeature("loan"), cancelMyLoan);
 router.get("/payslips", requireFeature("salary"), payslips);
 router.get("/payslips/:month", requireFeature("salary"), payslip);
 router.get("/payslips/:month/pdf-link", requireFeature("salary"), payslipPdfLink);

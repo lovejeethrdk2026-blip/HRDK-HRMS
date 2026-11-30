@@ -16,6 +16,9 @@ import { api, apiUpload, tokens } from "./client";
 //   GET  /me/leave                                           -> { fy, types, balances, applications }
 //   POST /me/leave            { type, fromDate, toDate, halfDay, reason }
 //   POST /me/leave/:id/cancel
+//   GET  /me/loans                                           -> { limits, requests: [...] }
+//   POST /me/loans            { amount, months, reason }     -> Pending, HR approves on ADMIN Employee Loan
+//   POST /me/loans/:id/cancel                                (own Pending request only)
 //   GET  /me/payslips                                        -> [{ month, net, released }]
 //   GET  /me/payslips/:month                                 -> { month, earnings, deductions, net }
 //   GET  /me/documents                                       -> [{ id, name, category, uploadedAt }]
@@ -55,6 +58,10 @@ export const getAttendance = (month) => api(`/me/attendance?month=${month}`);
 export const getLeave = () => api("/me/leave");
 export const applyLeave = (form) => api("/me/leave", { method: "POST", body: form });
 export const cancelLeave = (id) => api(`/me/leave/${id}/cancel`, { method: "POST" });
+// Loan: ask HR for a loan, see where my requests stand.
+export const getLoans = () => api("/me/loans");
+export const applyLoan = (form) => api("/me/loans", { method: "POST", body: form });
+export const cancelLoan = (id) => api(`/me/loans/${id}/cancel`, { method: "POST" });
 export const getPayslips = () => api("/me/payslips");
 export const getPayslip = (month) => api(`/me/payslips/${month}`);
 // { path: "/api/me/payslip-pdf/..." }: a 10-minute link to the slip PDF, opened in the browser.

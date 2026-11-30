@@ -51,6 +51,27 @@ export async function employeeShifts() {
   return load();
 }
 
+let offCache = null; // { at, offs: Map(COSEC ID or employeeId -> "Sunday" ... "Saturday") }
+
+// Map(COSEC ID or employeeId -> weekly off day) of employees whose Weekly off
+// is filled on the master (Add Employee). The Attendance Register shows that
+// day as "Weekly off" instead of "Absent". Kept for CACHE_MS like the shifts.
+export async function employeeWeeklyOffs() {
+  if (offCache && Date.now() - offCache.at < CACHE_MS) return offCache.offs;
+  const rows = await EmployeeProfile.find(
+    { weeklyOff: { $nin: ["", null] } },
+    { _id: 0, employeeId: 1, initialsNo: 1, weeklyOff: 1 }
+  ).lean();
+  const offs = new Map();
+  for (const row of rows) {
+    const cosecId = String(row.initialsNo ?? "").trim();
+    if (cosecId) offs.set(cosecId, row.weeklyOff);
+    offs.set(String(row.employeeId), row.weeklyOff);
+  }
+  offCache = { at: Date.now(), offs };
+  return offs;
+}
+
 // Drop the cached shifts (after an employee's shift is saved).
 export function clearShiftCache() {
   cache = null;

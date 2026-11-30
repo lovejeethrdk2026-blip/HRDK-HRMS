@@ -15,6 +15,7 @@ export const APP_FEATURES = [
   { key: "leaveApply", label: "Apply and cancel leave", note: "Apply leave button, cancel a waiting request", needs: "leave" },
   { key: "salary", label: "Salary and payslips", note: "Salary tab, last salary on Home" },
   { key: "chat", label: "Chat with manager and HR", note: "Chat screen and new-message dot" },
+  { key: "loan", label: "Ask for a loan", note: "Loan under Me: send a loan request, see if HR approved it" },
   { key: "documents", label: "Letters and documents", note: "Documents HR shared, under Me" },
   { key: "profileEdit", label: "Correct own details", note: "Fix personal details and upload Aadhaar, PAN etc. from My profile" }
 ];

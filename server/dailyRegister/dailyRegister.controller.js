@@ -6,7 +6,8 @@ import { registerScope } from "./registerScope.js";
 import { applyNightShift, nightShiftIds } from "./nightShift.js";
 import NightShiftStaff from "./models/NightShiftStaff.js";
 import { employeeMaster, monthRecords } from "./attendanceCache.js";
-import { employeeShifts } from "./employeeShifts.js";
+import { employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
+import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
 
@@ -82,6 +83,64 @@ async function employeeNames() {
   return new Map(rows.map((row) => [String(row.employeeId), row.name || ""]));
 }
 
+const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Today in India as a YYYYMMDD number (dateSortKey's form).
+function todaySortKey() {
+  const now = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return now.getUTCFullYear() * 10000 + (now.getUTCMonth() + 1) * 100 + now.getUTCDate();
+}
+
+// Attendance Register (?absent=1): besides the rows with punches, an empty row
+// for every employee on the COSEC master on every day counted -- the picked
+// day, or the month up to today -- so the page can list who was absent. An
+// employee who left (inactive) gets rows only up to their leaving date, or
+// only days with punches when no leaving date is known.
+// Every row is then marked with the kind of day: holidayName (company
+// holiday, Holidays page) and weeklyOff (the master's Weekly off, Sunday when
+// blank), so a day off is not taken for an absence.
+async function withAbsentDays(records, { m, y, day, wanted }) {
+  const [master, names] = await Promise.all([employeeMaster(), employeeNames()]);
+  const today = todaySortKey();
+  const daysInMonth = new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate();
+  const days = (
+    day ? [day] : Array.from({ length: daysInMonth }, (_, i) => `${String(i + 1).padStart(2, "0")}-${m}-${y}`)
+  ).filter((d) => dateSortKey(d) <= today);
+  const have = new Set(records.map((r) => `${r.ID}|${r.Date}`));
+  const rows = [...records];
+  for (const [id, employee] of master) {
+    const left = employee.isActive === false || Boolean(employee.leavingDate);
+    // leavingDate is "DD-MM-YYYY" like Date; unreadable = no day.
+    const leftOn = left && employee.leavingDate ? dateSortKey(String(employee.leavingDate)) : 0;
+    const lastDay = left ? (Number.isFinite(leftOn) ? leftOn : 0) : Infinity;
+    for (const d of days) {
+      if (dateSortKey(d) > lastDay) continue;
+      if (!have.has(`${id}|${d}`) && wanted(id, d)) rows.push({ ID: id, NAME: names.get(id) || "", Date: d });
+    }
+  }
+  rows.sort((a, b) => {
+    if (a.ID !== b.ID) return a.ID < b.ID ? -1 : 1;
+    return dateSortKey(a.Date) - dateSortKey(b.Date);
+  });
+  return rows;
+}
+
+async function markDayKinds(rows, { m, y }) {
+  const [weeklyOffs, holidays] = await Promise.all([
+    employeeWeeklyOffs(),
+    Holiday.find({ date: { $regex: `^${y}-${m}-` } }, { _id: 0, date: 1, name: 1 }).lean()
+  ]);
+  const holidayOn = new Map(holidays.map((h) => [toDisplayDate(h.date), h.name]));
+  for (const row of rows) {
+    const [d, mm, yy] = row.Date.split("-").map(Number);
+    const dayName = WEEK_DAYS[new Date(Date.UTC(yy, mm - 1, d)).getUTCDay()];
+    if ((weeklyOffs.get(String(row.ID)) || "Sunday") === dayName) row.weeklyOff = true;
+    const holiday = holidayOn.get(row.Date);
+    if (holiday) row.holidayName = holiday;
+  }
+  return rows;
+}
+
 async function getAttendance(req, res) {
   const { employeeId, date, month } = req.query; // date: YYYY-MM-DD, month: YYYY-MM
 
@@ -118,6 +177,13 @@ async function getAttendance(req, res) {
       if (a.ID !== b.ID) return a.ID < b.ID ? -1 : 1;
       return dateSortKey(a.Date) - dateSortKey(b.Date);
     });
+    // Attendance Register: absent employees too, all in one response (night
+    // shift rows are moved to their start day first, so no day is doubled).
+    if (req.query.absent === "1") {
+      const rows = await withAbsentDays(await applyNightShift(records), { m, y, day, wanted });
+      const registerRows = await markDayKinds(await toRegisterRows(rows), { m, y });
+      return res.json({ records: registerRows, page: 1, limit: registerRows.length, total: registerRows.length, totalPages: 1 });
+    }
     const pageRows = records.slice((page - 1) * limit, page * limit);
     return res.json({
       records: await toRegisterRows(await applyNightShift(pageRows)),

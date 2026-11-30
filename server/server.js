@@ -23,6 +23,7 @@ import userRoutes from "./users/users.route.js";
 import roleRoutes from "./roles/roles.route.js";
 import driveRoutes from "./drive/drive.route.js";
 import leaveRoutes from "./leave/leave.route.js";
+import loanRoutes from "./loan/loan.route.js";
 import holidayRoutes from "./holidays/holidays.route.js";
 import payrollSettingsRoutes from "./payrollSettings/payrollSettings.route.js";
 import appSettingsRoutes from "./appSettings/appSettings.route.js";
@@ -84,6 +85,7 @@ app.use("/api/paysheets", paySheetRoutes);
 // Google Drive for employee documents (Users page).
 app.use("/api/drive", driveRoutes);
 app.use("/api/leave", leaveRoutes);
+app.use("/api/loans", loanRoutes); // Employee Loan page: loan requests from the app
 // Company holidays: Diwali, Holi, 15 August ... (Holidays page).
 app.use("/api/holidays", holidayRoutes);
 // PF / ESIC / PT rates and switches for the salary formulas (HR only to change).

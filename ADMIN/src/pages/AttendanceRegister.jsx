@@ -1,0 +1,342 @@
+import { useEffect, useRef, useState } from "react";
+import api from "../api/axios";
+import { useAuth } from "../auth/AuthContext";
+import Loader from "../components/Loader";
+import { useLive } from "../api/live";
+import {
+  punchCount,
+  totalWorkingText,
+  lunchTimeText,
+  lunchOutCount,
+  lunchBreaksRange,
+  outsideBreaks,
+  outsideTimeText,
+  outsideBreaksRange
+} from "../utils/attendanceStats";
+
+// Attendance Register: its own top menu, apart from Daily Register. Every
+// employee for a day (or a month up to today) -- present, absent, on leave or
+// off -- with the Daily Register's day figures but no ENTRY / EXIT times.
+// Status is the employee's: Active, or Inactive (left). Rows come from
+// GET /attendance?view=register&absent=1 (server/dailyRegister: empty rows for
+// employees who did not punch, marked weeklyOff / holidayName; inactive
+// employees only up to their leaving date).
+
+const pad = (n) => String(n).padStart(2, "0");
+const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// "DD-MM-YYYY" -> "YYYY-MM-DD"
+const isoFromDisplay = (display) => display.split("-").reverse().join("-");
+
+// The day's attendance. Punches win: someone who worked on a weekly off or a
+// holiday is Present.
+const DAY_KINDS = ["Present", "Absent", "Leave", "Weekly off", "Holiday"];
+function dayKindOf(doc) {
+  if (punchCount(doc)) return "Present";
+  if (doc.leave) return "Leave";
+  if (doc.holidayName) return "Holiday";
+  if (doc.weeklyOff) return "Weekly off";
+  return "Absent";
+}
+// The server marks a left employee "Left"; shown here as Inactive.
+const employeeStatusOf = (doc) => (doc.status === "Left" ? "Inactive" : "Active");
+
+// Attendance Mark buttons, one row each. Only the buttons so far: a pick is
+// kept on this screen and is not saved anywhere yet.
+const MARKS = [
+  { value: "P", title: "Present", className: "mark-btn-p" },
+  { value: "H/D", title: "Half day", className: "mark-btn-hd" },
+  { value: "A", title: "Absent", className: "mark-btn-a" },
+  { value: "P/L", className: "mark-btn-leave" },
+  { value: "M/L", className: "mark-btn-leave" },
+  { value: "C/H", className: "mark-btn-ch" }
+];
+
+export default function AttendanceRegister() {
+  const { user } = useAuth();
+  // Users page "Daily Register department": one department locks the filter to it.
+  const myRegister = user.role !== "admin" ? user.registerDepartments || [] : [];
+  const lockedDepartment = myRegister.length === 1 ? myRegister[0].name : "";
+
+  const [date, setDate] = useState(() => isoOf(new Date()));
+  const [month, setMonth] = useState(""); // "YYYY-MM" instead of one date
+  const [department, setDepartment] = useState(lockedDepartment);
+  const [section, setSection] = useState("");
+  const [status, setStatus] = useState("Active"); // employee: "Active", "Inactive" or "" (both)
+  const [dayKind, setDayKind] = useState(""); // "Present", "Absent", ... or "" (every day)
+  const [search, setSearch] = useState("");
+  const [records, setRecords] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  const quiet = useRef(false); // the next load keeps the table on screen (live refresh)
+  // "ID|DD-MM-YYYY" -> mark picked by hand ("" = cleared). Not saved: gone on reload.
+  const [marks, setMarks] = useState({});
+  // The mark a row shows: the hand-picked one, else A for a day with no punch
+  // (Absent: not on leave, weekly off or holiday). Punches arriving later drop
+  // the automatic A.
+  const markOf = (key, kind) => marks[key] ?? (kind === "Absent" ? "A" : "");
+  // Clicking the shown mark clears it (also the automatic A).
+  const pickMark = (key, current, value) => setMarks((m) => ({ ...m, [key]: current === value ? "" : value }));
+
+  // Open on the newest day that has punches when today has none yet (the COSEC
+  // feed can lag), or every employee would show as absent.
+  useEffect(() => {
+    api
+      .get("/attendance/range")
+      .then(({ data }) => {
+        if (!data.lastDate) return;
+        const last = isoFromDisplay(data.lastDate);
+        setDate((current) => (last < current ? last : current));
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!date && !month) return undefined;
+    let cancelled = false;
+    setError("");
+    if (!quiet.current) setLoading(true);
+    quiet.current = false;
+    const params = { view: "register", absent: "1", limit: 10000, ...(month ? { month } : { date }) };
+    api
+      .get("/attendance", { params })
+      .then(({ data }) => !cancelled && setRecords(data.records || []))
+      .catch((err) => !cancelled && setError(err.response?.data?.message || err.message))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [date, month, reload]);
+
+  // New punches, leave or holidays saved: reload quietly with the same filters.
+  useLive(["attendance", "leave", "holidays"], () => {
+    quiet.current = true;
+    setReload((n) => n + 1);
+  });
+
+  const rows = records.map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) }));
+  const departments = [...new Set([...records.map((d) => d.department), department].filter(Boolean))].sort();
+  const sections = [
+    ...new Set([...records.filter((d) => !department || d.department === department).map((d) => d.subDepartment), section].filter(Boolean))
+  ].sort();
+  const q = search.trim().toLowerCase();
+  // The filters above narrow the rows; the day counts below are for those.
+  const inView = rows.filter(
+    ({ doc, employeeStatus }) =>
+      (!status || employeeStatus === status) &&
+      (!department || doc.department === department) &&
+      (!section || doc.subDepartment === section) &&
+      (!q || String(doc.ID).toLowerCase().includes(q) || String(doc.NAME || "").toLowerCase().includes(q))
+  );
+  const count = (kind) => inView.filter((r) => r.kind === kind).length;
+  const shown = dayKind ? inView.filter((r) => r.kind === dayKind) : inView;
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Attendance Register</h1>
+          <p className="page-subtitle">Every employee for the day, active or inactive: present, absent, on leave or off.</p>
+        </div>
+        <div className="page-header-actions">
+          <button className="btn btn-primary" onClick={() => setReload((n) => n + 1)} disabled={loading}>
+            Refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="filters">
+        <div className="field-group">
+          <label htmlFor="ar-date">Date</label>
+          <input
+            id="ar-date"
+            type="date"
+            value={date}
+            onChange={(e) => {
+              setDate(e.target.value);
+              setMonth("");
+            }}
+          />
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-month">Month</label>
+          <input
+            id="ar-month"
+            type="month"
+            value={month}
+            onChange={(e) => {
+              setMonth(e.target.value);
+              // Month cleared: back to one day (today).
+              setDate(e.target.value ? "" : isoOf(new Date()));
+            }}
+          />
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-department">Department</label>
+          <select
+            id="ar-department"
+            value={department}
+            onChange={(e) => {
+              setDepartment(e.target.value);
+              setSection("");
+            }}
+            disabled={Boolean(lockedDepartment)}
+          >
+            {!lockedDepartment && <option value="">All departments</option>}
+            {departments.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-section">Section</label>
+          <select id="ar-section" value={section} onChange={(e) => setSection(e.target.value)}>
+            <option value="">All sections</option>
+            {sections.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-status">Status</label>
+          <select id="ar-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="Active">Active</option>
+            <option value="Inactive">Inactive</option>
+            <option value="">Active and inactive</option>
+          </select>
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-search">Search Employee</label>
+          <input id="ar-search" type="search" placeholder="ID or name" value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      </div>
+
+      {!loading && !error && records.length > 0 && (
+        <div className="segmented ar-status" role="group" aria-label="Attendance">
+          {["", ...DAY_KINDS].map((k) => (
+            <button key={k || "all"} type="button" className={dayKind === k ? "active" : undefined} aria-pressed={dayKind === k} onClick={() => setDayKind(k)}>
+              {k || "All"} <b>{k ? count(k) : inView.length}</b>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {error && (
+        <div className="error-banner">
+          <span>{error}</span>
+        </div>
+      )}
+      {loading && <Loader text="Loading attendance…" />}
+
+      {!loading && !error && shown.length === 0 && (
+        <div className="card">
+          <p className="state-panel">{records.length ? "No employees match these filters." : "No employees for this day."}</p>
+        </div>
+      )}
+
+      {!loading && !error && shown.length > 0 && (
+        <>
+        <p className="ar-note">
+          No punch (and not on leave, weekly off or holiday) = A, picked for you. Attendance Mark is not saved yet: a pick is lost on reload.
+        </p>
+        <div className="card card-table">
+          <div className="table-scroll">
+            <table className="att-table att-simple ar-table">
+              <thead>
+                <tr>
+                  <th className="col-emp">Employee ID</th>
+                  <th className="col-name">Name</th>
+                  <th className="col-name">Department</th>
+                  <th className="col-name" title="COSEC Section (sub-department)">Section</th>
+                  <th className="col-status" title="Active, or Inactive (inactive in the COSEC master or has a leaving date)">Status</th>
+                  <th>Date</th>
+                  <th className="col-punches" title="Every IN and OUT punch recorded that day">Total Punches</th>
+                  <th className="col-total" title="Every IN → OUT pair added up (lunch and time outside not counted)">Total Working</th>
+                  <th className="col-lunch" title="Time out on breaks that started between 13:00 and 15:00. ×2 = went out twice. Hover a cell for the times.">
+                    Lunch Time Out (13:00–15:00)
+                  </th>
+                  <th className="col-lunch" title="Time out of the gate apart from lunch time. ×3 = went out 3 times. Hover a cell for the times.">
+                    Time Outside
+                  </th>
+                  <th className="col-action" title="Pick the day's mark. Not saved yet.">Attendance Mark</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(({ doc, kind, employeeStatus }) => {
+                  const punches = punchCount(doc);
+                  const total = punches ? totalWorkingText(doc) : "";
+                  const lunchTime = punches ? lunchTimeText(doc) : "";
+                  const outs = punches ? lunchOutCount(doc) : 0;
+                  const outside = punches ? outsideBreaks(doc) : [];
+                  const outsideTime = punches ? outsideTimeText(doc) : "";
+                  return (
+                    <tr key={`${doc.ID}|${doc.Date}`}>
+                      <td className="col-emp">
+                        {doc.ID}
+                        {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
+                      </td>
+                      <td className="col-name">{doc.NAME || "–"}</td>
+                      <td className="col-name">{doc.department || "–"}</td>
+                      <td className="col-name">{doc.subDepartment || "–"}</td>
+                      <td className="col-status">
+                        <span
+                          className={`pill ${employeeStatus === "Inactive" ? "pill-left" : "pill-good"}`}
+                          title={employeeStatus === "Inactive" && doc.leavingDate ? `Left on ${doc.leavingDate}` : undefined}
+                        >
+                          {employeeStatus}
+                        </span>
+                      </td>
+                      <td>{doc.Date}</td>
+                      <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
+                      <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
+                      <td
+                        className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
+                        title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
+                      >
+                        {lunchTime || "–"}
+                        {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
+                      </td>
+                      <td
+                        className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
+                        title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
+                      >
+                        {outsideTime || "–"}
+                        {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
+                      </td>
+                      <td className="col-action">
+                        <span className="mark-group" role="group" aria-label={`Attendance mark for ${doc.NAME || doc.ID} on ${doc.Date}`}>
+                          {MARKS.map((mark) => {
+                            const key = `${doc.ID}|${doc.Date}`;
+                            const current = markOf(key, kind);
+                            const active = current === mark.value;
+                            return (
+                              <button
+                                key={mark.value}
+                                type="button"
+                                className={`mark-btn ${mark.className}${active ? " active" : ""}`}
+                                title={mark.title}
+                                aria-pressed={active}
+                                onClick={() => pickMark(key, current, mark.value)}
+                              >
+                                {mark.value}
+                              </button>
+                            );
+                          })}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        </>
+      )}
+    </div>
+  );
+}

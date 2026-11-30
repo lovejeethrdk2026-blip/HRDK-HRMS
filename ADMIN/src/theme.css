@@ -7579,33 +7579,6 @@ tbody tr:hover td.ps-sticky {
   .msg-back { display: inline-flex; }
 }
 
-/* ---------- Payroll > Month Shift Register & Pay (pages/MonthShiftPay.jsx) ---------- */
-.msp-rules { padding: 10px 16px; margin-bottom: 14px; font-size: 13px; color: var(--text-muted); }
-.msp-rules summary { cursor: pointer; font-weight: 600; color: var(--text); }
-.msp-rules ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.7; }
-.msp-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 14px; }
-.msp-summary .card { padding: 12px 16px; display: flex; flex-direction: column; gap: 4px; }
-.msp-summary span { font-size: 12px; color: var(--text-muted); }
-.msp-summary b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.msp-table td, .msp-table th { white-space: nowrap; }
-.msp-row { cursor: pointer; }
-.msp-row:hover td { background: var(--hover); }
-.msp-days-row td { background: var(--paper); }
-.msp-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; padding: 6px 0; }
-.msp-day { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 6px; text-align: center; background: var(--card); display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
-.msp-day-no { color: var(--text-faint); }
-.msp-day-code { font-weight: 700; font-size: 13px; }
-.msp-day-hrs { color: var(--text-muted); min-height: 14px; font-variant-numeric: tabular-nums; }
-.msp-p { background: var(--good-soft); border-color: transparent; }
-.msp-hd, .msp-l { background: var(--warn-soft); border-color: transparent; }
-.msp-a { background: var(--bad-soft); border-color: transparent; }
-.msp-wo { background: var(--teal-soft); border-color: transparent; }
-.msp-check { display: flex; align-items: flex-end; padding-bottom: 8px; }
-.msp-check label { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); cursor: pointer; }
-.msp-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-.msp-suspect { color: var(--bad); font-weight: 600; }
-.msp-warn { background: var(--warn-soft); color: var(--warn); border-color: transparent; }
-
 /* Daily Register ENTRY / EXIT columns: ENTRY green, EXIT red. */
 .att-table.att-simple td.punch-entry { background: var(--good-soft); color: var(--good); font-weight: 600; }
 .att-table.att-simple td.punch-exit { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
@@ -7890,9 +7863,6 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 }
 .lv-person > .lv-avatar, .lvm-picked > .lv-avatar { display: inline-grid; place-items: center; font-size: 12px; color: var(--ink-3); }
 .lvm-seg { align-self: start; justify-self: start; }
-.msp-ph { background: var(--brass-soft); border-color: transparent; }
-.msp-ph .msp-day-code { color: var(--brass-deep); }
-.msp-day-holiday { max-width: 64px; margin: 0 auto; font-size: 10px; font-weight: 600; line-height: 1.2; color: var(--brass-deep); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Employee App settings: "What employees see" list */
 .aps-see > div { align-items: baseline; }
@@ -7930,7 +7900,7 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .pf-chip:hover { border-color: var(--teal); color: var(--teal); }
 .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .pf-help { margin: 0; padding: 14px 20px 16px 38px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; color: var(--text); }
-.pf-help code, .msp-rules code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; background: var(--hover); padding: 1px 6px; border-radius: 4px; }
+.pf-help code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; background: var(--hover); padding: 1px 6px; border-radius: 4px; }
 .pf-ref .pf-filter { width: 100%; margin-bottom: 10px; }
 .pf-vars { max-height: 52vh; overflow: auto; display: grid; gap: 14px; padding-right: 4px; }
 .pf-var-group h3 { margin: 0 0 6px; font-size: 11px; font-weight: 650; letter-spacing: 0.05em; text-transform: uppercase; color: var(--text-faint); }
@@ -8563,61 +8533,6 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
   margin: 12px 0 8px;
 }
 
-/* Month Shift Register & Pay: tidier filters, info line, sticky name, day colours */
-.msp-pct { display: inline-flex; align-items: center; gap: 6px; }
-.msp-pct input { min-width: 0; width: 84px; }
-.msp-pct span { font-size: 13px; color: var(--text-muted); }
-.msp-checks { display: flex; flex-direction: column; gap: 8px; justify-content: flex-end; padding-bottom: 2px; }
-.msp-checks .msp-check { padding-bottom: 0; }
-.filters .msp-check input { min-width: 0; height: 16px; padding: 0; }
-.msp-info { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 14px; font-size: 13px; color: var(--text-muted); }
-.msp-info-warn { background: var(--warn-soft); color: var(--warn); padding: 6px 12px; border-radius: var(--radius-sm); }
-.msp-total small { font-size: 11px; color: var(--text-faint); }
-.msp-hidden-note { margin: 0 0 8px; font-size: 12px; color: var(--text-faint); }
-.msp-name { display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
-.msp-name small { font-size: 11px; color: var(--text-faint); }
-.msp-table .msp-stick1, .msp-table .msp-stick2 { position: sticky; z-index: 1; background: var(--card); }
-.msp-table th.msp-stick1, .msp-table th.msp-stick2 { z-index: 2; }
-.msp-table .msp-stick1 { left: 0; min-width: 104px; max-width: 104px; }
-.msp-table .msp-stick2 { left: 104px; box-shadow: inset -1px 0 0 var(--border); }
-.msp-row:hover .msp-stick1, .msp-row:hover .msp-stick2 { background: var(--hover); }
-.msp-days-row td { position: static; }
-.msp-day { overflow: hidden; }
-.msp-day .msp-day-code { color: var(--text); }
-.msp-p .msp-day-code { color: var(--good); }
-.msp-hd .msp-day-code, .msp-l .msp-day-code { color: var(--warn); }
-.msp-a { background: var(--bad-soft); }
-.msp-a .msp-day-code { color: var(--bad); }
-.msp-wo { background: var(--hover); }
-.msp-wo .msp-day-code { color: var(--text-muted); }
-.msp-day-hrs.is-short { color: #c26a12; font-weight: 600; }
-.msp-day-holiday { max-width: 100%; }
-.msp-future { background: transparent; border-style: dashed; opacity: 0.55; }
-.msp-legend { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; font-size: 11px; }
-.msp-legend span { padding: 2px 8px; border-radius: 999px; font-weight: 600; }
-.msp-legend .msp-p { color: var(--good); }
-.msp-legend .msp-hd, .msp-legend .msp-l { color: var(--warn); }
-.msp-legend .msp-a { color: var(--bad); }
-.msp-legend .msp-wo { color: var(--text-muted); }
-.msp-legend .msp-ph { color: var(--brass-deep); }
-.msp-legend-short { color: #c26a12; font-weight: 500 !important; }
-.msp-table th { min-width: 0; }
-.msp-table th.msp-stick1 { min-width: 104px; }
-.msp-table th.msp-stick2 { min-width: 160px; }
-.msp-table td.msp-stick2, .msp-table th.msp-stick2 { text-align: left; }
-.msp-table th.msp-stick1, .msp-table th.msp-stick2 { z-index: 4; }
-/* Phones: Code and Name together (264px) cover most of the screen, so only
-   the Name stays pinned; the Code column scrolls away under it. */
-@media (max-width: 720px) {
-  .msp-table .msp-stick1 { left: auto; min-width: 0; max-width: none; }
-  .msp-table th.msp-stick1 { z-index: 2; }
-  .msp-table .msp-stick2 { left: 0; }
-  .msp-table .msp-stick2 { min-width: 136px; }
-  .msp-table td.msp-stick2 .msp-name { white-space: normal; }
-}
-/* The open row's days stay in view while the table scrolls sideways. */
-.msp-days-row td > div { position: sticky; left: 12px; max-width: calc(100vw - 100px); }
-
 /* Daily Register: "+N punches" opens every punch of the day */
 .col-more .link-btn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-strong, var(--teal)); text-decoration: underline; cursor: pointer; }
 .ap-card { width: min(640px, 100%); }
@@ -8663,3 +8578,38 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
   .al-bulk .btn-primary { flex-basis: 100%; }
   .al-check { padding-bottom: 0; }
 }
+
+/* Attendance Register (pages/AttendanceRegister.jsx): status counts, also the status filter */
+.ar-status { display: inline-flex; flex-wrap: wrap; gap: 2px; margin: 0 0 14px; }
+.ar-status b { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--text); }
+/* Attendance Mark: P/L and M/L teal, C/H brass when picked (P, H/D, A as on the old Action column) */
+.mark-btn-leave.active { background: var(--teal-soft); color: var(--teal); border-color: rgba(35, 83, 71, 0.25); }
+.mark-btn-ch.active { background: var(--brass-soft); color: var(--brass-deep); border-color: rgba(181, 138, 60, 0.35); }
+.ar-table td.col-action { white-space: nowrap; }
+.ar-note { margin: 0 0 8px; font-size: 12px; color: var(--text-faint); }
+/* Attendance Register: A picked (by hand or for a day with no punch) is solid red */
+.ar-table .mark-btn-a.active,
+.ar-table .mark-btn-a.active:hover:not(:disabled) { background: #d92d20; border-color: #d92d20; color: #fff; }
+
+/* Employee Loan (pages/EmployeeLoan.jsx) */
+.pill-warn { background: var(--warn-soft); color: var(--warn); }
+.pill-warn::before { background: var(--warn); }
+.loan-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+.loan-bar .segmented { display: inline-flex; flex-wrap: wrap; gap: 2px; }
+.loan-bar .segmented b { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--text); }
+.loan-search { min-width: 220px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); font: inherit; font-size: 13px; color: var(--text); }
+.loan-table td { vertical-align: top; }
+.loan-table .loan-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.loan-who { display: flex; flex-direction: column; gap: 2px; }
+.loan-who small, .loan-asked { display: block; font-size: 11.5px; color: var(--text-faint); }
+.loan-asked { margin-top: 3px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loan-reason { max-width: 260px; white-space: normal; }
+.loan-actions { white-space: nowrap; text-align: right; }
+.loan-actions .btn + .btn { margin-left: 6px; }
+.loan-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; padding: 0 24px; }
+.loan-fields .dept-modal-label, .loan-fields .dept-modal-input { margin-left: 0; margin-right: 0; width: 100%; }
+.loan-fields .dept-modal-label { padding: 0; }
+.loan-modal .cp-note { padding: 0 24px; }
+.loan-emi { margin: 10px 24px 4px; font-size: 13px; color: var(--text-muted); }
+.loan-emi b { color: var(--text); font-size: 15px; }
+@media (max-width: 560px) { .loan-fields { grid-template-columns: 1fr; } }

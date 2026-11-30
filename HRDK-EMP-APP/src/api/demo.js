@@ -99,6 +99,24 @@ const documents = [
   { id: "d4", name: "Aadhaar Card", category: "ID proof", uploadedAt: "2021-06-12" }
 ];
 
+const loanLimits = { minAmount: 500, maxAmount: 500000, maxMonths: 36 };
+let loans = [
+  {
+    _id: "l1",
+    amount: 30000,
+    months: 6,
+    emi: 5000,
+    reason: "House repair",
+    status: "Approved",
+    approvedAmount: 24000,
+    approvedMonths: 6,
+    approvedEmi: 4000,
+    startMonth: "2026-08",
+    remarks: "Up to 2 months' salary",
+    createdAt: "2026-07-10T06:30:00.000Z"
+  }
+];
+
 function fail(status, message) {
   const error = new Error(message);
   error.status = status;
@@ -129,6 +147,20 @@ export async function demoRequest(path, { method = "GET", body } = {}) {
   const cancel = route.match(/^\/me\/leave\/(.+)\/cancel$/);
   if (cancel) {
     applications = applications.map((a) => (a._id === cancel[1] ? { ...a, status: "Cancelled" } : a));
+    return { ok: true };
+  }
+  if (route === "/me/loans" && method === "GET") return { limits: loanLimits, requests: loans };
+  if (route === "/me/loans" && method === "POST") {
+    const amount = Number(body.amount);
+    const months = Number(body.months);
+    if (loans.some((l) => l.status === "Pending")) fail(409, "You already have a loan request waiting for approval. Cancel it first to send a new one.");
+    const loan = { _id: `l${Date.now()}`, amount, months, emi: Math.ceil(amount / months), reason: body.reason, status: "Pending", remarks: "", createdAt: new Date().toISOString() };
+    loans = [loan, ...loans];
+    return loan;
+  }
+  const cancelLoan = route.match(/^\/me\/loans\/(.+)\/cancel$/);
+  if (cancelLoan) {
+    loans = loans.map((l) => (l._id === cancelLoan[1] ? { ...l, status: "Cancelled", remarks: "Cancelled by employee" } : l));
     return { ok: true };
   }
   if (route === "/me/payslips") return payslips;

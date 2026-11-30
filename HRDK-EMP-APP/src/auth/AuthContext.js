@@ -64,7 +64,7 @@ export const useAuth = () => useContext(AuthContext);
 
 // What HR lets this app show (server: Employee App settings). Everything on
 // when the server does not send them (older server, demo data).
-const ALL_ON = { attendance: true, punchTimes: true, leave: true, leaveApply: true, salary: true, chat: true, documents: true, profileEdit: true };
+const ALL_ON = { attendance: true, punchTimes: true, leave: true, leaveApply: true, salary: true, chat: true, documents: true, profileEdit: true, loan: true };
 export function useFeatures() {
   const { employee } = useAuth();
   return { ...ALL_ON, ...(employee?.features || {}) };
