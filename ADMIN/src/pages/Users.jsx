@@ -372,6 +372,22 @@ function UserAvatar({ user }) {
   );
 }
 
+// Card view: one line per department, its sub departments / sections after it.
+//   list: [{ name, subDepartments: [...] }] or [{ name, sections: [...] }]
+function AccessList({ list, subKey, none }) {
+  if (!list?.length) return <span className="us-access-none">{none}</span>;
+  return (
+    <ul className="us-access-list">
+      {list.map((d) => (
+        <li key={d.name}>
+          <span className="us-access-dept">{d.name}</span>
+          {d[subKey]?.length > 0 && <span className="us-access-subs">{d[subKey].join(", ")}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function Users() {
   const { user: me, refreshAccess } = useAuth();
   // "list": one line each, "cards": the grid. Phones start on cards (a wide list needs sideways scrolling there).
@@ -555,7 +571,7 @@ export default function Users() {
       )}
 
       {users && layout === "cards" && (
-        <div className="emp-grid">
+        <div className="us-grid">
           {users.map((user) => (
             <article key={user._id} className="card us-card">
               <div className="us-top">
@@ -565,17 +581,32 @@ export default function Users() {
                     {user.username}
                     {user._id === me._id && <span className="us-you">You</span>}
                   </span>
-                  <span className="us-dept">{departmentName(user)}</span>
-                  {user.role !== "admin" && (
-                    <span className="us-dept">Daily Register: {registerName(user)}</span>
-                  )}
+                  <span className={`us-role us-role-${user.role}`}>{roleName(user)}</span>
                 </span>
-                <span className={`us-role us-role-${user.role}`}>{roleName(user)}</span>
               </div>
+              <dl className="us-access">
+                <div>
+                  <dt>Department</dt>
+                  <dd>
+                    {user.role === "admin" ? (
+                      "All departments"
+                    ) : (
+                      <AccessList list={user.departments} subKey="subDepartments" none="No department" />
+                    )}
+                  </dd>
+                </div>
+                {user.role !== "admin" && (
+                  <div>
+                    <dt>Daily Register</dt>
+                    <dd>
+                      <AccessList list={user.registerDepartments} subKey="sections" none="All departments" />
+                    </dd>
+                  </div>
+                )}
+              </dl>
               <div className="us-foot">
                 <span className="us-since">
-                  Added {new Date(user.createdAt).toLocaleDateString("en-GB")}
-                  <br />
+                  <span>Added {new Date(user.createdAt).toLocaleDateString("en-GB")}</span>
                   <span className={user.online ? "us-online-text" : undefined}>
                     {user.online ? "Online" : `Last active ${lastActive(user)}`}
                   </span>

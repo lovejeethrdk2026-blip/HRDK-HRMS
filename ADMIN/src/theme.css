@@ -5341,10 +5341,18 @@ tbody tr:hover td.ps-sticky {
   font-weight: 600;
 }
 
+/* Users cards: wider than the employee grid so the three buttons fit on one line */
+.us-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 16px;
+}
+
 .us-card {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
   padding: 18px;
 }
 
@@ -5352,6 +5360,57 @@ tbody tr:hover td.ps-sticky {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.us-card .us-who {
+  align-items: flex-start;
+  gap: 5px;
+}
+
+/* Department / Daily Register: label above, one department per line */
+.us-access {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+
+.us-access dt {
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.us-access dd {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text);
+}
+
+.us-access-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.us-access-dept {
+  display: block;
+  font-weight: 600;
+}
+
+.us-access-subs {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.us-access-none {
+  color: var(--text-muted);
 }
 
 .us-avatar {
@@ -5385,12 +5444,6 @@ tbody tr:hover td.ps-sticky {
   font-weight: 600;
 }
 
-.us-dept {
-  margin-top: 2px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-}
-
 .us-role {
   flex: none;
   padding: 3px 10px;
@@ -5413,13 +5466,30 @@ tbody tr:hover td.ps-sticky {
   color: var(--warn);
 }
 
+/* pinned to the card bottom, so buttons line up across a row of cards */
 .us-foot {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
   padding-top: 12px;
   border-top: 1px solid var(--row-line);
+}
+
+.us-foot .us-since {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.us-foot .us-actions {
+  flex-wrap: wrap;
+}
+
+/* Delete off to the right, away from Edit / New password */
+.us-foot .btn-danger-outline {
+  margin-left: auto;
 }
 
 /* Delete user confirm: text in line with the dialog title */
