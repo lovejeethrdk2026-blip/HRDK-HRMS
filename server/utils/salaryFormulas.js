@@ -275,28 +275,68 @@ export function salaryStructure(pay, month) {
   return withPayVersion(pay?.payVersion, () => structureNow(pay, month));
 }
 
-// PF and ESIC eligibility of a monthly CTC, by the Payroll Settings of its pay
-// version (the same on Add Employee and the server):
-//   pfCompulsory: basic (PF wages) within the PF wage limit -- the Code on
-//     Social Security ceiling, Rs 25,000 a month from 17-09-2026;
-//   esic: "yes" when gross is within the ESIC ceiling (Rs 21,000), "no" above
-//     it, null when no ceiling is set in Payroll Settings (HR decides).
-// -> { pfCompulsory, basic, pfLimit, esic, gross, esicLimit }
+// PF and ESIC eligibility of a monthly CTC, worked out with the pay version's
+// own split formulas and Payroll Settings (the same on Add Employee and the
+// server). An option may be off only when the split WITHOUT it still fits in
+// the CTC and puts the employee above the limit -- e.g. a formula that raises
+// basic to Rs 25,005 when there is no PF. Otherwise the law makes it compulsory:
+//   PF: PF wages (the PF_WAGES code if the formulas have one, else BASIC)
+//     above the PF wage limit -- Rs 25,000 a month from 17-09-2026;
+//   ESIC: gross above the ESIC ceiling (Rs 21,000); null when no ceiling is
+//     set in Payroll Settings (HR decides).
+// -> { pfCompulsory, pfOffFrom, pfLimit, esic, esicOffFrom, esicLimit, basic, gross }
+//    pfOffFrom / esicOffFrom: the lowest monthly CTC at which it may be off.
 export function statutoryRule({ monthlyCtc, state, payVersion }) {
-  const s = payrollSettingsOf(payVersion);
-  const split = salaryStructure({ monthlyCtc, state, payVersion, pfApplicable: true, esicApplicable: true });
-  const basic = Number(split.basic) || 0;
-  const gross = basic + (Number(split.hra) || 0) + (Number(split.specialAllowance) || 0) + (Number(split.statutoryBonus) || 0);
-  const pfLimit = Number(s.pfWageLimit) || 0;
-  const esicLimit = Number(s.esicCeiling) || 0;
-  return {
-    pfCompulsory: pfLimit > 0 && basic <= pfLimit,
-    basic,
-    pfLimit,
-    esic: esicLimit > 0 ? (gross <= esicLimit ? "yes" : "no") : null,
-    gross: Math.round(gross * 100) / 100,
-    esicLimit
-  };
+  return withPayVersion(payVersion, () => {
+    const ctc = Number(monthlyCtc) || 0;
+    const pfLimit = settings.pfEnabled ? Number(settings.pfWageLimit) || 0 : 0;
+    const esicLimit = settings.esicEnabled ? Number(settings.esicCeiling) || 0 : 0;
+    const esicOffOk = (c) => {
+      const off = splitFor(c, state, settings.pfEnabled, false);
+      return fitsCtc(off, c) && off.gross > esicLimit;
+    };
+    const esic = esicLimit > 0 ? (esicOffOk(ctc) ? "no" : "yes") : null;
+    // PF off is checked with ESIC as the law leaves it at that CTC.
+    const pfOffOk = (c) => {
+      const esicOn = esicLimit > 0 && !esicOffOk(c);
+      const off = splitFor(c, state, false, esicOn);
+      return fitsCtc(off, c) && pfWagesOf(off) > pfLimit;
+    };
+    const pfCompulsory = pfLimit > 0 && !pfOffOk(ctc);
+    const used = splitFor(ctc, state, pfCompulsory || settings.pfEnabled, esic === "yes");
+    return {
+      pfCompulsory,
+      pfOffFrom: pfLimit > 0 ? lowestCtc(pfOffOk) : null,
+      pfLimit,
+      esic,
+      esicOffFrom: esicLimit > 0 ? lowestCtc(esicOffOk) : null,
+      esicLimit,
+      basic: pfWagesOf(used),
+      gross: Math.round(used.gross * 100) / 100
+    };
+  });
+}
+
+// A split that costs no more than the CTC (gross + employer PF + employer
+// ESIC; Rs 2 allowed for rounding).
+function fitsCtc(split, ctc) {
+  const r = split.result;
+  return split.gross + (Number(r.pfEmployer) || 0) + (Number(r.esicEmployer) || 0) <= ctc + 2;
+}
+const pfWagesOf = (split) => Number(split.values.PF_WAGES ?? split.values.BASIC) || 0;
+
+// The lowest monthly CTC (to the rupee, up to Rs 10 lakh) for which ok(ctc)
+// holds, assuming it keeps holding above that; null when it never does.
+function lowestCtc(ok) {
+  let hi = 1000000;
+  if (!ok(hi)) return null;
+  let lo = 0;
+  while (hi - lo > 1) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 // salaryStructure with the settings in place.
@@ -305,8 +345,11 @@ function structureNow({ monthlyCtc, state, pfApplicable, esicApplicable }, month
   const pf = Boolean(pfApplicable) && settings.pfEnabled;
   const esic = Boolean(esicApplicable) && settings.esicEnabled;
   const split = splitFor(ctc, state, pf, esic, month);
+  // Above the ESIC ceiling ESIC stops -- but only when the split without it
+  // still fits in the CTC (formulas may raise basic when ESIC is off).
   if (esic && settings.esicCeiling > 0 && split.gross > settings.esicCeiling) {
-    return splitFor(ctc, state, pf, false, month).result;
+    const without = splitFor(ctc, state, pf, false, month);
+    if (fitsCtc(without, ctc)) return without.result;
   }
   return split.result;
 }
@@ -324,6 +367,7 @@ function splitFor(ctc, state, pf, esic, month) {
   const { values } = runFormulas(settings.splitFormulas, vars);
   const v = (code) => Number(values[code]) || 0;
   return {
+    values, // every code the formulas worked out (PF_WAGES, HR's own ...)
     gross: v("GROSS"),
     result: {
       basic: paise(v("BASIC")),

@@ -560,7 +560,7 @@ export default function PayFormulas() {
         <div className="prs-main">
           {tab === "split" && stageSection(
             "split",
-            "A month's salary from the CTC on the employee master. Add Employee, Salary revision, histories, the salary sheet and payslips use it. Worked out top to bottom; the coded rows are needed, helper rows are yours."
+            "A month's salary from the CTC on the employee master. Add Employee, Salary revision, histories, the salary sheet and payslips use it. Worked out top to bottom; the coded rows are needed, helper rows are yours. PF / ESIC by law: Add Employee runs these rows with PF or ESIC off and allows off only when that split fits the CTC and stays above the limit (PF wage limit, ESIC ceiling). PF wages = a helper row coded PF_WAGES if you add one (e.g. BASIC + DA), else BASIC; ESIC uses GROSS."
           )}
           {tab === "month" && stageSection(
             "month",

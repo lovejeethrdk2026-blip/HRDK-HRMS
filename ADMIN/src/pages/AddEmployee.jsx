@@ -492,23 +492,32 @@ function statutoryOf(draft, saved) {
   const hints = {};
   const ctc = Number(draft.monthlyCtc);
   if (draft.monthlyCtc === "" || !(ctc >= 0)) return { fixed, hints };
+  // The rule runs the pay formulas: an option may be off only from the CTC
+  // at which the split without it fits and stays above the limit.
   const r = statutoryRule({ monthlyCtc: ctc, state: draft.state, payVersion: draft.payVersion });
-  const pfWords = `basic ${inr0(r.basic)} is within the PF wage limit ${inr0(r.pfLimit)}`;
-  if (r.pfCompulsory && (!saved || saved.pfApplicable)) {
-    fixed.pfApplicable = "Yes";
-    hints.pfApplicable = `${saved ? "Stays Yes" : "Always Yes"}: ${pfWords}.`;
-  } else if (r.pfCompulsory) {
-    hints.pfApplicable = `Note: ${pfWords}. Check with your CA whether PF now applies.`;
+  if (r.pfLimit) {
+    const pfWhy = r.pfOffFrom
+      ? `below a CTC of ${inr0(r.pfOffFrom)} the pay formulas cannot keep PF wages above the PF limit ${inr0(r.pfLimit)}`
+      : `PF wages stay within the PF limit ${inr0(r.pfLimit)}`;
+    if (r.pfCompulsory && (!saved || saved.pfApplicable)) {
+      fixed.pfApplicable = "Yes";
+      hints.pfApplicable = `${saved ? "Stays Yes" : "Always Yes"}: ${pfWhy}.`;
+    } else if (r.pfCompulsory) {
+      hints.pfApplicable = `Note: ${pfWhy}, so PF is compulsory by law. Check with your CA.`;
+    } else {
+      hints.pfApplicable = `Your choice: from a CTC of ${inr0(r.pfOffFrom)} PF wages can stay above ${inr0(r.pfLimit)}.`;
+    }
   }
-  const esicWords = `gross ${inr0(r.gross)}`;
   if (r.esic === "yes") {
     fixed.esicApplicable = "Yes";
-    hints.esicApplicable = `Always Yes: ${esicWords} is within the ESIC limit ${inr0(r.esicLimit)}.`;
+    hints.esicApplicable = r.esicOffFrom
+      ? `Always Yes: below a CTC of ${inr0(r.esicOffFrom)} gross cannot go above the ESIC limit ${inr0(r.esicLimit)}.`
+      : `Always Yes: gross stays within the ESIC limit ${inr0(r.esicLimit)}.`;
   } else if (r.esic === "no" && !saved) {
     fixed.esicApplicable = "No";
-    hints.esicApplicable = `No: ${esicWords} is above the ESIC limit ${inr0(r.esicLimit)}.`;
+    hints.esicApplicable = `No: from a CTC of ${inr0(r.esicOffFrom)} gross stays above the ESIC limit ${inr0(r.esicLimit)}.`;
   } else if (r.esic === "no") {
-    hints.esicApplicable = `${esicWords} is above the ESIC limit ${inr0(r.esicLimit)}: ESIC usually stops from the next contribution period (April / October).`;
+    hints.esicApplicable = `Gross is above the ESIC limit ${inr0(r.esicLimit)} from a CTC of ${inr0(r.esicOffFrom)}: ESIC usually stops from the next contribution period (April / October).`;
   } else {
     hints.esicApplicable = "ESIC ceiling is not set in Payroll Settings (by law ₹21,000 gross a month).";
   }
