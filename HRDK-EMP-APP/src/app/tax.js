@@ -55,6 +55,8 @@ export default function Tax() {
   const [uploading, setUploading] = useState("");
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false); // choosing what a new item is for
+  const [showFull, setShowFull] = useState(false); // no-tax employee asked for the full screen
+  const [showOther, setShowOther] = useState(false); // no-tax screen: "worked elsewhere / other income"
 
   // A fresh answer replaces the form unless the employee is in the middle of typing.
   useEffect(() => {
@@ -140,12 +142,70 @@ export default function Tax() {
   const s = v.summary;
   const regimeShown = form.regime || "new";
   const oldOnly = (key) => sectionOf[key]?.regime === "old";
+  const footer = locked ? null : <Button title={dirty ? "Save" : "Saved"} icon="checkmark" onPress={save} loading={saving} disabled={!dirty} />;
+
+  // Salary from another company this year, or other income: these can make
+  // tax due, so even the short (no tax) screen offers them.
+  const prevJob = (
+    <Section title="Previous job this year" note="Only if you worked somewhere else since 1 April (from Form 12B or their payslips).">
+      <Card>
+        <View style={{ gap: space.md }}>
+          <Field label="Company name" value={form.prevName} editable={!locked} onChangeText={(t) => set("prevName", t)} />
+          <Field label="Salary there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevGross} editable={!locked} onChangeText={(t) => set("prevGross", digits(t))} />
+          <Field label="TDS deducted there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevTds} editable={!locked} onChangeText={(t) => set("prevTds", digits(t))} />
+          <Field label="Professional tax there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevPt} editable={!locked} onChangeText={(t) => set("prevPt", digits(t, 5))} />
+          <Field label="Other income to be taxed here (₹)" keyboardType="number-pad" inputMode="numeric" value={form.otherIncome} editable={!locked} onChangeText={(t) => set("otherIncome", digits(t))} hint="For example bank interest. Leave empty if none." />
+        </View>
+      </Card>
+    </Section>
+  );
+
+  // ----- no tax this year: a short screen -----
+  if (v.noTax && !showFull) {
+    const hasOther = Boolean(form.prevGross || form.prevTds || form.otherIncome);
+    return (
+      <Screen refreshing={loading} onRefresh={() => (dirty ? null : reload())} footer={showOther || dirty ? footer : null}>
+        <ErrorText error={loadError} />
+        <Card tone="good">
+          <View style={styles.noTax}>
+            <Ionicons name="checkmark-circle" size={28} color={c.good} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[type.heading, { color: c.good }]}>No income tax for you this year</Text>
+              <Text style={[type.body, { color: c.text }]}>
+                Salary up to {rupees(v.noTaxUpTo)} a year is tax-free (new regime). No TDS is cut from your salary.
+              </Text>
+              {s ? <Text style={[type.small, { color: c.muted }]}>Your salary this year (FY {v.fy}): {rupees(s.yearGross)}</Text> : null}
+            </View>
+          </View>
+        </Card>
+
+        {showOther || hasOther ? (
+          prevJob
+        ) : (
+          <Card>
+            <View style={{ gap: space.sm }}>
+              <Text style={[type.body, { color: c.text }]}>Did you work at another company since 1 April, or do you have other income (like bank interest)?</Text>
+              <Text style={[type.small, { color: c.muted }]}>Then tax may be due. Tell HR here.</Text>
+              <Button kind="secondary" icon="add" title="Yes, add it" onPress={() => setShowOther(true)} disabled={locked} />
+            </View>
+          </Card>
+        )}
+
+        {error ? (
+          <Card tone="bad">
+            <Text style={[type.body, { color: c.bad }]}>{error}</Text>
+          </Card>
+        ) : null}
+        <Button kind="quiet" title="See full tax details" onPress={() => setShowFull(true)} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen
       refreshing={loading}
       onRefresh={() => (dirty ? null : reload())}
-      footer={locked ? null : <Button title={dirty ? "Save" : "Saved"} icon="checkmark" onPress={save} loading={saving} disabled={!dirty} />}
+      footer={footer}
     >
       <ErrorText error={loadError} />
       {locked && (
@@ -251,17 +311,7 @@ export default function Tax() {
         </Card>
       </Section>
 
-      <Section title="Previous job this year" note="Only if you worked somewhere else since 1 April (from Form 12B or their payslips).">
-        <Card>
-          <View style={{ gap: space.md }}>
-            <Field label="Company name" value={form.prevName} editable={!locked} onChangeText={(t) => set("prevName", t)} />
-            <Field label="Salary there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevGross} editable={!locked} onChangeText={(t) => set("prevGross", digits(t))} />
-            <Field label="TDS deducted there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevTds} editable={!locked} onChangeText={(t) => set("prevTds", digits(t))} />
-            <Field label="Professional tax there (₹)" keyboardType="number-pad" inputMode="numeric" value={form.prevPt} editable={!locked} onChangeText={(t) => set("prevPt", digits(t, 5))} />
-            <Field label="Other income to be taxed here (₹)" keyboardType="number-pad" inputMode="numeric" value={form.otherIncome} editable={!locked} onChangeText={(t) => set("otherIncome", digits(t))} hint="For example bank interest. Leave empty if none." />
-          </View>
-        </Card>
-      </Section>
+      {prevJob}
 
       {/* ----- investments and rent ----- */}
       <Section
@@ -383,5 +433,6 @@ const styles = StyleSheet.create({
   regime: { flex: 1, borderRadius: radius.inner, borderWidth: 1.5, padding: space.md, gap: 2 },
   note: { flexDirection: "row", gap: space.sm, alignItems: "flex-start", paddingVertical: 4 },
   itemHead: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-  itemActions: { flexDirection: "row", alignItems: "center", gap: space.sm }
+  itemActions: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  noTax: { flexDirection: "row", gap: space.md, alignItems: "flex-start" }
 });

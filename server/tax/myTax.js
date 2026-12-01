@@ -36,6 +36,9 @@ async function myTaxView(employeeId) {
     metroCities: data.rules.metroCities,
     landlordPanRent: data.rules.limits.landlordPanRent,
     sections: SECTIONS.map(({ key, label, old, new: neu, regime, note }) => ({ key, label, old, new: neu, regime, note })),
+    // No tax this year and no TDS cut: the app shows a short screen.
+    noTax: Boolean(row?.noTax),
+    noTaxUpTo: data.noTaxUpTo,
     locked: Boolean(d?.locked),
     declaration: d
       ? {

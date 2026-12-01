@@ -52,6 +52,8 @@ const taxView = () => ({
   metroCities: ["Delhi", "Mumbai", "Kolkata", "Chennai"],
   landlordPanRent: 100000,
   sections: taxSections,
+  noTax: false, // set true to see the short "no tax" screen
+  noTaxUpTo: 1275000,
   locked: false,
   declaration: taxDeclaration,
   summary: { applied: taxDeclaration.regime || "new", chosen: taxDeclaration.regime, better: "new", saving: 41600, newTax: 54600, oldTax: 96200, taxable: 1235000, yearGross: 1310000, required: 54600, deducted: 31850, remaining: 22750, perMonth: 4550, monthsLeft: 5 },

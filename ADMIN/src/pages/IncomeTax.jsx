@@ -497,6 +497,7 @@ function DeclarationDialog({ row, data, onDone, onClose }) {
 
 const FILTERS = {
   working: [
+    ["taxpayers", "Tax payers"],
     ["all", "All"],
     ["tds", "TDS this month"],
     ["attention", "Needs attention"],
@@ -504,9 +505,10 @@ const FILTERS = {
     ["oldbetter", "Old regime cheaper"]
   ],
   declarations: [
+    ["taxpayers", "Tax payers"],
     ["all", "All"],
     ["entered", "Entered"],
-    ["notentered", "Not entered"],
+    ["notentered", "Not entered (tax payers)"],
     ["tocheck", "Proofs to check"],
     ["pending", "Proofs pending"],
     ["app", "From app"]
@@ -523,7 +525,8 @@ export default function IncomeTax({ view = "working" }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState("all");
+  // Opens on the employees who pay tax: most are under the tax-free limit.
+  const [filter, setFilter] = useState("taxpayers");
   const [viewing, setViewing] = useState(null); // employeeId
   const [editing, setEditing] = useState(null); // employeeId
   const [note, setNote] = useState("");
@@ -547,7 +550,7 @@ export default function IncomeTax({ view = "working" }) {
     load();
   }, [fy, upto]);
   useLive(["tax"], load);
-  useEffect(() => setFilter("all"), [view]);
+  useEffect(() => setFilter("taxpayers"), [view]);
 
   const q = search.trim().toLowerCase();
   const rows = useMemo(() => {
@@ -555,6 +558,8 @@ export default function IncomeTax({ view = "working" }) {
     return all.filter((r) => {
       if (q && !(r.employeeId.includes(q) || r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q) || r.pan.toLowerCase().includes(q))) return false;
       switch (filter) {
+        case "taxpayers": // a search looks through everyone
+          return q ? true : !r.noTax;
         case "tds":
           return r.tds.perMonth > 0;
         case "attention":
@@ -566,7 +571,7 @@ export default function IncomeTax({ view = "working" }) {
         case "entered":
           return r.declaration.saved;
         case "notentered":
-          return !r.declaration.saved;
+          return !r.declaration.saved && !r.noTax;
         case "pending":
           return r.declaration.items.some((it) => it.status === "Declared" || it.status === "Submitted");
         case "tocheck": // proof sent, HR has not verified or rejected it yet
@@ -658,9 +663,12 @@ export default function IncomeTax({ view = "working" }) {
           {!declarations && (
             <div className="tax-summary">
               <div className="card tax-stat">
-                <span>Employees</span>
-                <b>{rows.length}</b>
-                <small>{data.upto ? `pay to ${monthText(data.upto)}, ${data.monthsLeft} month${data.monthsLeft === 1 ? "" : "s"} projected` : "whole year projected"}</small>
+                <span>Tax payers</span>
+                <b>{data.rows.filter((r) => !r.noTax).length}</b>
+                <small>
+                  {data.rows.filter((r) => r.noTax).length} of {data.rows.length} have no tax (salary up to {rupees(data.noTaxUpTo)}) ·{" "}
+                  {data.upto ? `pay to ${monthText(data.upto)}, ${data.monthsLeft} month${data.monthsLeft === 1 ? "" : "s"} projected` : "whole year projected"}
+                </small>
               </div>
               <div className="card tax-stat">
                 <span>Tax for the year</span>

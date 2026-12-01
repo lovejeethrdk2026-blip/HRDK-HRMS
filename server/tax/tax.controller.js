@@ -206,18 +206,21 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
   const allowed = only;
 
   const rows = [];
+  let noTaxCount = 0;
   for (const id of ids) {
     if (allowed && !allowed.has(id)) continue;
     const p = profileOf.get(id);
     const e = byEmp.get(id);
     const decl = declOf.get(id);
     const flags = [];
-    const flag = (level, text, hr = false) => flags.push(hr ? { level, text, hr } : { level, text });
+    // hr: only for HR (the employee app leaves it out). taxOnly: only matters
+    // when tax is due -- dropped for an employee with no tax and no TDS.
+    const flag = (level, text, hr = false, taxOnly = false) => flags.push({ level, text, ...(hr && { hr }), ...(taxOnly && { taxOnly }) });
 
     const pan = String(p?.pan || "").trim().toUpperCase();
     const panOk = PAN.test(pan);
     if (!p) flag("warn", "Not on the HRMS employee master: add the employee to get PAN and details", true);
-    if (!panOk) flag("error", `${pan ? "PAN looks wrong" : "PAN missing"}: TDS at least ${rules.noPanRate}% of taxable income (old s.206AA)`);
+    if (!panOk) flag("error", `${pan ? "PAN looks wrong" : "PAN missing"}: TDS at least ${rules.noPanRate}% of taxable income (old s.206AA)`, false, true);
     const exit = (p?.exits || []).filter((x) => !x.rejoinDate).pop();
     const exitYm = dateToYm(exit?.lastWorkingDay);
     const leftAlready = Boolean(exitYm) && (!tdsMonth || exitYm < tdsMonth);
@@ -298,22 +301,22 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
     for (const it of items) counted[it.section] = (counted[it.section] || 0) + it.counted;
     const pending = items.filter((it) => it.status === "Declared" || it.status === "Submitted");
     if (pending.length) {
-      if (afterCutoff) flag("warn", `${pending.length} proof${pending.length > 1 ? "s" : ""} not verified: not counted (from ${cutoffText} only verified proofs count)`);
-      else flag("info", `${pending.length} proof${pending.length > 1 ? "s" : ""} pending: declared amount counted until ${cutoffText}`);
+      if (afterCutoff) flag("warn", `${pending.length} proof${pending.length > 1 ? "s" : ""} not verified: not counted (from ${cutoffText} only verified proofs count)`, false, true);
+      else flag("info", `${pending.length} proof${pending.length > 1 ? "s" : ""} pending: declared amount counted until ${cutoffText}`, false, true);
     }
 
     const regime = decl?.regime || "";
     const applied = regime || "new";
-    if (!regime) flag("info", "Regime not chosen: new regime (the default) used");
+    if (!regime) flag("info", "Regime not chosen: new regime (the default) used", false, true);
     const age = ageGroup(decl?.dob, fy);
-    if (!age) flag(applied === "old" ? "warn" : "info", "Date of birth missing: taken as below 60");
+    if (!age) flag(applied === "old" ? "warn" : "info", "Date of birth missing: taken as below 60", false, true);
     const metro = decl?.metro === "Yes";
-    if (num(counted.hraRent) > 0 && !decl?.metro) flag("warn", "Metro / non-metro not set: HRA worked at 40% (non-metro)");
+    if (num(counted.hraRent) > 0 && !decl?.metro) flag("warn", "Metro / non-metro not set: HRA worked at 40% (non-metro)", false, true);
     const landlordPan = String(decl?.landlordPan || "").trim().toUpperCase();
     if (num(counted.hraRent) > rules.limits.landlordPanRent && !PAN.test(landlordPan)) {
-      flag("warn", `Rent above ${rupees(rules.limits.landlordPanRent)} a year: landlord PAN needed`);
+      flag("warn", `Rent above ${rupees(rules.limits.landlordPanRent)} a year: landlord PAN needed`, false, true);
     }
-    if (num(counted.s80GG) > 0 && annual.hra > 0) flag("warn", "80GG declared but HRA is paid: 80GG not allowed");
+    if (num(counted.s80GG) > 0 && annual.hra > 0) flag("warn", "80GG declared but HRA is paid: 80GG not allowed", false, true);
     const prev = decl?.prevEmployer || {};
     if (joinedYm > fyStart && !num(prev.gross)) flag("info", `Joined ${p.joiningDate}: previous employer's salary this year not entered (Form 12B)`);
 
@@ -345,8 +348,16 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
     if (tds.excess > 0) flag("warn", `TDS deducted is ${rupees(tds.excess)} more than the tax: stop TDS (the employee gets it back as a refund)`);
     if (tds.remaining > 0 && !left) flag("error", `${rupees(tds.remaining)} tax not yet deducted and no months left`, true);
 
+    // No tax this year and no TDS cut (here or at a previous employer): the
+    // employee is below the tax-free limit, so tax-only notes (PAN, DOB,
+    // regime, proofs) are noise. Leaving, joining and Form 12B notes stay.
+    const noTax = tds.required === 0 && ytd.tds === 0 && !num(prev.tds);
+    const shownFlags = (noTax ? flags.filter((f) => !f.taxOnly) : flags).map(({ taxOnly, ...f }) => f);
+    if (noTax) noTaxCount++;
+
     rows.push({
       employeeId: id,
+      noTax,
       code: p?.employeeId || e?.code || decl?.code || "",
       name: p?.name || e?.name || decl?.name || "",
       pan,
@@ -382,7 +393,7 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
       better,
       saving,
       tds,
-      flags
+      flags: shownFlags
     });
   }
 
@@ -394,6 +405,9 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
     tdsMonth,
     monthsLeft,
     afterCutoff,
+    // Gross salary a year up to which there is no tax (new regime rebate + standard deduction).
+    noTaxUpTo: rules.newRegime.rebateIncomeLimit + rules.newRegime.standardDeduction,
+    noTaxCount,
     months: months.map((m) => ({ month: m, posted: Boolean(pay[m]), earnings: r2(monthTotals[m] || 0), employees: (pay[m] || []).filter((r) => String(r.initials ?? "").trim()).length })),
     rules,
     sections: SECTIONS,

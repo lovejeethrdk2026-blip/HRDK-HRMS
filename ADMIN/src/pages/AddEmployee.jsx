@@ -364,6 +364,20 @@ function TdsCheck({ draft }) {
 
   if (hidden || !salary || !est) return null;
   const applies = est.tds.required > 0;
+  // Within the tax-free limit even for a full year: one line is enough (most
+  // employees). The mid-year joining reminder stays, as other income can change it.
+  if (!applies && !est.fullYear.tax) {
+    const joiningNote = est.flags.find((f) => f.level === "warn");
+    return (
+      <div className="ae-salary ae-tds ae-tds-short" aria-live="polite">
+        <p className="ae-tds-lead">
+          <span className="pill pill-good">No TDS</span> Gross {inr(est.monthlyGross)} a month ({inr(est.fullYear.gross)} a year) is within the tax-free limit of{" "}
+          {inr(est.noTaxUpTo)} (new regime).
+        </p>
+        {joiningNote && <p className="ae-tds-note">{joiningNote.text}</p>}
+      </div>
+    );
+  }
   return (
     <div className={`ae-salary ae-tds ${applies ? "ae-tds-yes" : "ae-tds-no"}`} aria-live="polite">
       <h3 className="ae-salary-title">
