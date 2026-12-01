@@ -23,6 +23,7 @@ import { MAX_DOCUMENT_BYTES } from "../employee/employeeDocuments.js";
 import { requireFeature } from "../appSettings/appSettings.route.js";
 import { changeMyPassword } from "./appPasswords.js";
 import { applyMyLoan, cancelMyLoan, myLoans } from "../loan/loan.controller.js";
+import { getMyTax, putMyTax, uploadMyProof } from "../tax/myTax.js";
 
 // Employee app (HRDK-EMP-APP) API: /api/me/... Everything after login works on
 // the logged-in employee only (me.controller.js).
@@ -54,6 +55,10 @@ router.post("/leave/:id/cancel", requireFeature("leaveApply"), cancelMyLeave);
 router.get("/loans", requireFeature("loan"), myLoans); // my loan requests (loan/loan.controller.js)
 router.post("/loans", requireFeature("loan"), applyMyLoan); // { amount, months, reason } -> Pending
 router.post("/loans/:id/cancel", requireFeature("loan"), cancelMyLoan);
+// Income Tax: my tax and TDS, regime, investments, proofs (tax/myTax.js).
+router.get("/tax", requireFeature("tax"), getMyTax);
+router.put("/tax", requireFeature("tax"), putMyTax);
+router.post("/tax/items/:itemId/proof", requireFeature("tax"), express.raw({ type: () => true, limit: MAX_DOCUMENT_BYTES }), uploadMyProof);
 router.get("/payslips", requireFeature("salary"), payslips);
 router.get("/payslips/:month", requireFeature("salary"), payslip);
 router.get("/payslips/:month/pdf-link", requireFeature("salary"), payslipPdfLink);

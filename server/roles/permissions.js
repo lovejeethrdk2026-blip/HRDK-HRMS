@@ -64,6 +64,13 @@ export const PERMISSIONS = [
       { key: "loans.view", label: "See loan requests from the employee app" },
       { key: "loans.approve", label: "Approve, reject and cancel loan requests" }
     ]
+  },
+  {
+    group: "Income Tax",
+    items: [
+      { key: "tax.view", label: "See the TDS working, declarations and tax rules (shows salaries)" },
+      { key: "tax.edit", label: "Enter declarations and verify investment proofs" }
+    ]
   }
 ];
 

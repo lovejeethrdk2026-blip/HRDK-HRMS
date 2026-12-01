@@ -315,6 +315,108 @@ function SalaryBreakdown({ draft }) {
   );
 }
 
+// TDS check under the salary split: will income tax have to be deducted from
+// this salary, and how much a month (GET /api/tax/estimate, worked with the
+// Income Tax > Tax Rules of the year). New regime (the default), no
+// investments yet; the exact working is on Income Tax > TDS Working.
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthName = (ym) => (ym ? `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "");
+const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
+
+function TdsCheck({ draft }) {
+  const [est, setEst] = useState(null);
+  const [hidden, setHidden] = useState(false); // no permission: show nothing
+  const ask = useRef(0);
+  const salary =
+    draft.monthlyCtc === ""
+      ? null
+      : salaryStructure({
+          monthlyCtc: draft.monthlyCtc,
+          state: draft.state,
+          pfApplicable: draft.pfApplicable === "Yes",
+          esicApplicable: draft.esicApplicable === "Yes",
+          payVersion: draft.payVersion
+        });
+  const params = salary && {
+    basic: salary.basic || 0,
+    hra: salary.hra || 0,
+    other: (salary.specialAllowance || 0) + (salary.statutoryBonus || 0),
+    pf: salary.pfEmployee || 0,
+    pt: salary.professionalTax || 0,
+    joiningDate: draft.joiningDate || "",
+    pan: draft.pan || ""
+  };
+  const key = params ? JSON.stringify(params) : "";
+
+  useEffect(() => {
+    if (!params) return setEst(null);
+    const id = ++ask.current;
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.get("/tax/estimate", { params });
+        if (id === ask.current) setEst(data);
+      } catch (err) {
+        if (err.response?.status === 403) setHidden(true);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [key]);
+
+  if (hidden || !salary || !est) return null;
+  const applies = est.tds.required > 0;
+  return (
+    <div className={`ae-salary ae-tds ${applies ? "ae-tds-yes" : "ae-tds-no"}`} aria-live="polite">
+      <h3 className="ae-salary-title">
+        TDS check (income tax on salary, FY {est.fy})
+        <span className={`pill ${applies ? "pill-warn" : "pill-good"}`}>{applies ? "TDS applies" : "No TDS"}</span>
+      </h3>
+      <p className="ae-tds-lead">
+        {applies
+          ? `Deduct about ${inr(est.tds.perMonth)} a month from ${monthName(est.firstTdsMonth)} (${est.tdsMonths} month${est.tdsMonths === 1 ? "" : "s"})${est.tds.noPanFloor > est.new.total ? ", at least 20% of taxable income as there is no PAN" : ""}.`
+          : `Salary this year stays within the no-tax limit: gross up to ${inr(est.noTaxUpTo)} a year pays no tax (new regime, rebate s.87A / new s.156).`}
+      </p>
+      <dl className="ae-tds-grid">
+        <div>
+          <dt>Gross a month</dt>
+          <dd>{inr(est.monthlyGross)}</dd>
+        </div>
+        <div>
+          <dt>Salary this year ({est.payMonths} month{est.payMonths === 1 ? "" : "s"})</dt>
+          <dd>{inr(est.yearGross)}</dd>
+        </div>
+        <div>
+          <dt>Taxable income (new regime)</dt>
+          <dd>{inr(est.new.taxable)}</dd>
+        </div>
+        <div>
+          <dt>Tax this year: new / old regime</dt>
+          <dd>
+            {inr(est.new.total)} / {inr(est.old.total)}
+          </dd>
+        </div>
+        <div>
+          <dt>Full year from next April</dt>
+          <dd>
+            {est.fullYear.tax
+              ? `${inr(est.fullYear.tax)} tax, ${inr(est.fullYear.perMonth)} a month${est.fullYear.noPan ? " (20% rule: no PAN)" : ""}`
+              : "No tax"}
+          </dd>
+        </div>
+      </dl>
+      {est.flags.length > 0 && (
+        <ul className="ae-tds-flags">
+          {est.flags.map((f, i) => (
+            <li key={i} className={`ae-tds-flag-${f.level}`}>
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="ae-tds-note">Estimate with the new regime (the default) and no investments. Regime, rent and investments go on Income Tax &gt; Tax Declarations.</p>
+    </div>
+  );
+}
+
 const OTHER_CITY = "__other__";
 
 // Monthly CTC below this makes PF and ESIC applicable Yes, and they cannot be
@@ -1103,6 +1205,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                   ))}
                 </div>
                 {section.id === "pay" && <SalaryBreakdown draft={draft} />}
+                {section.id === "pay" && <TdsCheck draft={draft} />}
                 {/* Fill the emergency contact from someone on the Family step. */}
                 {section.id === "emergency" && family.some((m) => m.name.trim()) && (
                   <div className="ae-nominee-add ae-emergency-pick">

@@ -139,7 +139,7 @@ export default function Me() {
           note="Personal details, address, bank and documents"
           onPress={() => router.push("/profile")}
           right={missing ? <Pill text={`${missing} missing`} tone="bad" /> : null}
-          last={!f.chat && !f.loan}
+          last={!f.chat && !f.loan && !f.tax}
         />
         {f.chat ? (
           <ListRow
@@ -147,11 +147,15 @@ export default function Me() {
             label="Chat with my manager and HR"
             note="Only your manager and HR can read it"
             onPress={() => router.push("/chat")}
-            last={!f.loan}
+            last={!f.loan && !f.tax}
           />
         ) : null}
         {f.loan ? (
-          <ListRow icon="cash-outline" label="Loan" note="Ask HR for a loan and see if it is approved" onPress={() => router.push("/loan")} last />
+          <ListRow icon="cash-outline" label="Loan" note="Ask HR for a loan and see if it is approved" onPress={() => router.push("/loan")} last={!f.tax} />
+        ) : null}
+        {/* Shown only when the server has Income Tax (its features list says tax: true). */}
+        {f.tax ? (
+          <ListRow icon="receipt-outline" label="Income Tax" note="My TDS, tax regime, investments and proofs" onPress={() => router.push("/tax")} last />
         ) : null}
       </Card>
 

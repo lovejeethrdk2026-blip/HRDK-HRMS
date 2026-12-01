@@ -25,6 +25,15 @@ const ICONS = {
       <path d="M8 8h8M8 12h8M8 16h5" />
     </svg>
   ),
+  // Income Tax: a percent sign in a box.
+  tax: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="4" width="16" height="16" rx="3" />
+      <path d="m15 9-6 6" />
+      <circle cx="9.5" cy="9.5" r="1" />
+      <circle cx="14.5" cy="14.5" r="1" />
+    </svg>
+  ),
   ledger: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="5" width="16" height="15" rx="2.5" />
@@ -140,6 +149,17 @@ export const MENU = [
           { key: "employeeLoan", label: "Employee Loan" },
           // Loan balances read from BC365 G/L 1602 (PaySheets.jsx, sheet 3).
           { key: "paySheet3", label: "Loans (BC365)" }
+        ]
+      },
+      // TDS on salary (pages/IncomeTax.jsx, pages/TaxRules.jsx).
+      {
+        key: "incomeTaxMenu",
+        label: "Income Tax",
+        icon: "tax",
+        items: [
+          { key: "tdsWorking", label: "TDS Working" },
+          { key: "taxDeclarations", label: "Tax Declarations" },
+          { key: "taxRules", label: "Tax Rules" }
         ]
       },
       // HR's own pay components (pages/PayFormulas.jsx).

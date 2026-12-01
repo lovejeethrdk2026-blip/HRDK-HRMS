@@ -17,6 +17,7 @@ export const APP_FEATURES = [
   { key: "chat", label: "Chat with manager and HR", note: "Chat screen and new-message dot" },
   { key: "loan", label: "Ask for a loan", note: "Loan under Me: send a loan request, see if HR approved it" },
   { key: "documents", label: "Letters and documents", note: "Documents HR shared, under Me" },
+  { key: "tax", label: "Income tax declaration", note: "Income Tax under Me: own tax and TDS, choose regime, declare investments and upload proofs" },
   { key: "profileEdit", label: "Correct own details", note: "Fix personal details and upload Aadhaar, PAN etc. from My profile" }
 ];
 

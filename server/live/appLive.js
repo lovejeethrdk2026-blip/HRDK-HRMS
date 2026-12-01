@@ -111,5 +111,8 @@ export async function appSaves(req) {
   if ((m = path.match(/^\/api\/attendance\/night-shift\/([^/]+)$/))) return notifyEmployee(decodeURIComponent(m[1]), "attendance");
   if (/^\/api\/(holidays|shifts)/.test(path)) return notifyAllEmployees("attendance");
   if (path.startsWith("/api/app-settings")) return notifyAllEmployees("settings");
+  // Income Tax: HR checked a declaration / changed the year's rules.
+  if ((m = path.match(/^\/api\/tax\/declarations\/[^/]+\/([^/]+)$/))) return notifyEmployee(decodeURIComponent(m[1]), "tax");
+  if (path.startsWith("/api/tax/rules")) return notifyAllEmployees("tax");
   if (path.startsWith("/api/payroll-settings")) return notifyAllEmployees("payslip");
 }

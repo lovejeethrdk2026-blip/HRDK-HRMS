@@ -8627,3 +8627,96 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-dot-pl { background: var(--teal); }
 .ar-dot-ml { background: #6b45b8; }
 .ar-dot-cl { background: #1f63a6; }
+
+/* ============================ Income Tax (TDS) ============================ */
+.tax-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tax-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
+.tax-inline select { height: 34px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); font: inherit; font-size: 13px; color: var(--text); }
+.tax-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin: 0 0 14px; }
+.tax-stat { display: flex; flex-direction: column; gap: 3px; padding: 14px 16px; }
+.tax-stat span { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); }
+.tax-stat b { font-size: 19px; font-variant-numeric: tabular-nums; color: var(--text); }
+.tax-stat small { font-size: 11.5px; color: var(--text-faint); }
+.tax-stat-main { border-color: var(--teal); box-shadow: inset 0 3px 0 var(--teal); }
+.tax-table td { vertical-align: top; }
+.tax-num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tax-table .tax-month { font-weight: 700; color: var(--teal-deep); }
+.tax-better { color: var(--green); font-weight: 700; }
+.tax-bad { color: var(--bad); font-weight: 600; }
+.tax-muted { color: var(--text-faint); }
+.tax-row { cursor: pointer; }
+.tax-row:hover td { background: var(--hover); }
+.tax-row:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.tax-strong td { font-weight: 700; background: var(--hover); }
+.tax-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.tax-modal { width: min(1080px, 100%); }
+.tax-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.tax-modal .dept-modal-title { padding: 0; }
+.tax-modal .cp-note { margin: 4px 0 8px; font-size: 12.5px; color: var(--text-muted); }
+.tax-modal .dept-modal-label { padding: 0; }
+.tax-modal .dept-modal-input { margin: 0; width: 100%; }
+.tax-modal .dept-modal-error { margin: 10px 0 0; }
+.tax-h3 { margin: 18px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+.tax-flags { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tax-flag { padding: 6px 10px; border-radius: var(--radius-sm); font-size: 12.5px; background: var(--hover); color: var(--text-muted); }
+.tax-flag-error { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.tax-flag-warn { background: var(--warn-soft); color: var(--warn); }
+.tax-tds-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.tax-tds-strip > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.tax-tds-strip span { font-size: 11px; color: var(--text-muted); }
+.tax-tds-strip b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.tax-tds-strip .tax-tds-main { border-color: var(--teal); background: var(--teal-soft); }
+.tax-calc-table .tax-law { font-size: 11.5px; color: var(--text-faint); white-space: nowrap; }
+.tax-modal .table-scroll { max-height: none; }
+.tax-modal .people-table th, .tax-modal .people-table td { text-align: left; }
+.tax-modal .people-table .tax-num { text-align: right; }
+.tax-month-table th, .tax-month-table td { padding-left: 8px; padding-right: 8px; }
+.tax-proj { color: var(--text-faint); font-style: italic; }
+.tax-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.tax-field { min-width: 0; }
+.tax-check { display: flex; align-items: flex-end; font-size: 13px; color: var(--text); }
+.tax-check input { margin-right: 6px; }
+.tax-items-table td { padding: 4px 6px; vertical-align: middle; }
+.tax-items-table .dept-modal-input { height: 34px; font-size: 13px; padding: 0 8px; }
+.tax-items-table td:first-child { min-width: 260px; }
+.tax-items-table td:nth-child(2) { min-width: 150px; }
+.tax-items-table td:nth-child(3), .tax-items-table td:nth-child(4) { width: 110px; }
+.tax-items-table td:nth-child(5) { min-width: 120px; }
+.tax-add { margin: 8px 0 12px; }
+.tax-rules-status { margin: 0 0 12px; font-size: 12.5px; color: var(--text-muted); }
+.tax-rules-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.tax-rules-card { padding: 4px 18px 16px; }
+.tax-rule { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--row-line); font-size: 13px; color: var(--text); }
+.tax-rule > span:first-child { display: flex; flex-direction: column; gap: 1px; }
+.tax-rule small { font-size: 11px; color: var(--text-faint); }
+.tax-rule-input { display: inline-flex; align-items: center; gap: 4px; color: var(--text-muted); }
+.tax-rule input, .tax-rule select, .tax-slabs input { width: 130px; height: 32px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); font: inherit; font-size: 13px; color: var(--text); text-align: right; }
+.tax-rule select { text-align: left; }
+.tax-rule .tax-rule-wide { width: 240px; text-align: left; }
+.tax-rule input:disabled, .tax-rule select:disabled, .tax-slabs input:disabled { background: var(--hover); color: var(--text-muted); }
+.tax-slabs { margin-top: 12px; }
+.tax-slabs h4 { margin: 0 0 6px; font-size: 12.5px; color: var(--text-muted); }
+.tax-slabs td { padding: 4px 8px; }
+.tax-slabs input { width: 120px; }
+.tax-slabs .btn-sm { margin-top: 6px; }
+.tax-sections { margin-top: 14px; }
+.tax-note { max-width: 420px; white-space: normal; font-size: 12px; color: var(--text-muted); }
+@media (max-width: 1100px) { .tax-summary, .tax-tds-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tax-rules-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .tax-summary, .tax-tds-strip, .tax-fields { grid-template-columns: 1fr; } .tax-rule { flex-wrap: wrap; } }
+
+/* Add Employee > Joining & pay: TDS check under the salary split. */
+.ae-tds .ae-salary-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ae-tds-lead { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+.ae-tds-yes .ae-tds-lead { color: var(--warn); }
+.ae-tds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 0; }
+.ae-tds-grid > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.ae-tds-grid dt { font-size: 11px; color: var(--text-muted); }
+.ae-tds-grid dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
+.ae-tds-flags { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.ae-tds-flags li { padding: 6px 10px; border-radius: var(--radius-sm); background: var(--hover); color: var(--text-muted); }
+.ae-tds-flags .ae-tds-flag-error { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
+.ae-tds-flags .ae-tds-flag-warn { background: var(--warn-soft); color: var(--warn); }
+.ae-tds-note { margin: 8px 0 0; font-size: 11.5px; color: var(--text-faint); }
+.tax-proof { display: block; margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
+.tax-proof a { color: var(--teal); font-weight: 600; }
+.tax-lock { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--text); }

@@ -62,6 +62,15 @@ export const cancelLeave = (id) => api(`/me/leave/${id}/cancel`, { method: "POST
 export const getLoans = () => api("/me/loans");
 export const applyLoan = (form) => api("/me/loans", { method: "POST", body: form });
 export const cancelLoan = (id) => api(`/me/loans/${id}/cancel`, { method: "POST" });
+// Income Tax: my tax and TDS this year, regime, investments (Form 12BB), proofs.
+//   GET  /me/tax  -> { fy, tdsMonth, locked, sections, declaration, summary, notes, ... }
+//   PUT  /me/tax  { regime, dob, metro, parentsSenior, landlordName, landlordPan,
+//                   prevEmployer, otherIncome, items: [{ _id?, section, item, declared }] } -> same as GET
+//   POST /me/tax/items/:id/proof?fileName=..  (raw file) -> same as GET; item "Submitted" for HR
+export const getMyTax = () => api("/me/tax");
+export const saveMyTax = (body) => api("/me/tax", { method: "PUT", body });
+export const uploadTaxProof = (itemId, asset) =>
+  apiUpload(`/me/tax/items/${encodeURIComponent(itemId)}/proof?fileName=${encodeURIComponent(asset.name || "proof")}`, asset);
 export const getPayslips = () => api("/me/payslips");
 export const getPayslip = (month) => api(`/me/payslips/${month}`);
 // { path: "/api/me/payslip-pdf/..." }: a 10-minute link to the slip PDF, opened in the browser.

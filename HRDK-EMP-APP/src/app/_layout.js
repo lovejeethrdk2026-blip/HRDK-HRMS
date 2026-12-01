@@ -29,6 +29,7 @@ export default function RootLayout() {
         <Stack.Screen name="apply-leave" options={{ title: "Apply leave", presentation: "modal" }} />
         <Stack.Screen name="loan" options={{ title: "Loan" }} />
         <Stack.Screen name="apply-loan" options={{ title: "Ask for a loan", presentation: "modal" }} />
+        <Stack.Screen name="tax" options={{ title: "Income Tax" }} />
         <Stack.Screen name="payslip/[month]" options={{ title: "Payslip" }} />
         <Stack.Screen name="profile" options={{ title: "My profile" }} />
         <Stack.Screen name="chat" options={{ title: "Chat" }} />

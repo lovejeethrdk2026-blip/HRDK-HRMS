@@ -16,8 +16,47 @@ const employee = {
   mobile: "98xxxxxx21",
   email: "",
   shift: { in: "09:30", out: "18:30" },
-  reportingManager: "SURESH SONI"
+  reportingManager: "SURESH SONI",
+  features: { tax: true } // the rest default to on (AuthContext ALL_ON)
 };
+
+// Income Tax (Me > Income Tax): a made-up year for the demo.
+const taxSections = [
+  { key: "hraRent", label: "Rent paid for the year (HRA exemption)", old: "10(13A)", new: "11 (Sch. II)", regime: "old", note: "Landlord PAN needed above ₹1 lakh rent a year." },
+  { key: "s80C", label: "80C: PPF, LIC, ELSS, tuition fees, home loan principal, NSC, SSY, 5-year FD", old: "80C", new: "123", regime: "old", note: "Up to ₹1.5 lakh with your PF." },
+  { key: "s80CCD1B", label: "80CCD(1B): own NPS, extra", old: "80CCD(1B)", new: "124", regime: "old", note: "Up to ₹50,000." },
+  { key: "s80DSelf", label: "80D: health insurance, self / spouse / children", old: "80D", new: "126", regime: "old", note: "₹25,000; ₹50,000 if 60 or older." },
+  { key: "s80DParents", label: "80D: health insurance, parents", old: "80D", new: "126", regime: "old", note: "₹25,000; ₹50,000 if a parent is 60 or older." },
+  { key: "s24b", label: "Home loan interest, self-occupied house", old: "24(b)", new: "22", regime: "old", note: "Up to ₹2 lakh." }
+];
+let taxDeclaration = {
+  regime: "",
+  dob: "",
+  metro: "",
+  parentsSenior: false,
+  landlordName: "",
+  landlordPan: "",
+  prevEmployer: { name: "", gross: 0, pt: 0, tds: 0 },
+  otherIncome: 0,
+  items: [
+    { _id: "t1", section: "s80C", item: "LIC policy 4471", declared: 60000, proof: 60000, status: "Verified", note: "", proofName: "lic-receipt.pdf", counted: 60000 },
+    { _id: "t2", section: "s80DSelf", item: "Mediclaim", declared: 18000, proof: 0, status: "Rejected", note: "Receipt is for last year", proofName: "mediclaim.jpg", counted: 0 }
+  ]
+};
+const taxView = () => ({
+  fy: "2026-27",
+  tdsMonth: "2026-11",
+  salaryUpTo: "2026-10",
+  proofCutoffMonth: 1,
+  afterCutoff: false,
+  metroCities: ["Delhi", "Mumbai", "Kolkata", "Chennai"],
+  landlordPanRent: 100000,
+  sections: taxSections,
+  locked: false,
+  declaration: taxDeclaration,
+  summary: { applied: taxDeclaration.regime || "new", chosen: taxDeclaration.regime, better: "new", saving: 41600, newTax: 54600, oldTax: 96200, taxable: 1235000, yearGross: 1310000, required: 54600, deducted: 31850, remaining: 22750, perMonth: 4550, monthsLeft: 5 },
+  notes: [{ level: "info", text: "Regime not chosen: new regime (the default) used" }]
+});
 
 const types = [
   { code: "CL", name: "Casual Leave", yearlyDays: 12, paid: true },
@@ -191,6 +230,17 @@ export async function demoRequest(path, { method = "GET", body } = {}) {
   if (cancelLoan) {
     loans = loans.map((l) => (l._id === cancelLoan[1] ? { ...l, status: "Cancelled", remarks: "Cancelled by employee" } : l));
     return { ok: true };
+  }
+  if (route === "/me/tax" && method === "GET") return taxView();
+  if (route === "/me/tax" && method === "PUT") {
+    const old = Object.fromEntries(taxDeclaration.items.map((it) => [it._id, it]));
+    const items = (body.items || []).map((it, i) => {
+      const before = old[it._id];
+      if (before?.status === "Verified") return before;
+      return { proof: 0, status: "Declared", note: "", proofName: "", ...before, ...it, _id: it._id || `t${Date.now()}${i}`, counted: Number(it.declared) };
+    });
+    taxDeclaration = { ...taxDeclaration, ...body, items };
+    return taxView();
   }
   if (route === "/me/payslips") return payslips;
   const slip = route.match(/^\/me\/payslips\/(\d{4}-\d{2})$/);

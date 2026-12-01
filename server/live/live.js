@@ -75,7 +75,9 @@ export function notify(area, { except } = {}) {
 const AREAS = [
   [/^\/api\/me\/(leave)/, "leave"],
   [/^\/api\/me\/loans/, "loans"],
+  [/^\/api\/me\/tax/, "tax"],
   [/^\/api\/loans/, "loans"],
+  [/^\/api\/tax/, "tax"],
   [/^\/api\/me\/(chat|messages)/, "chat"],
   [/^\/api\/me\/(details|documents|profile)/, "employees"],
   [/^\/api\/me\/password/, "employees"],
