@@ -275,6 +275,30 @@ export function salaryStructure(pay, month) {
   return withPayVersion(pay?.payVersion, () => structureNow(pay, month));
 }
 
+// PF and ESIC eligibility of a monthly CTC, by the Payroll Settings of its pay
+// version (the same on Add Employee and the server):
+//   pfCompulsory: basic (PF wages) within the PF wage limit -- the Code on
+//     Social Security ceiling, Rs 25,000 a month from 17-09-2026;
+//   esic: "yes" when gross is within the ESIC ceiling (Rs 21,000), "no" above
+//     it, null when no ceiling is set in Payroll Settings (HR decides).
+// -> { pfCompulsory, basic, pfLimit, esic, gross, esicLimit }
+export function statutoryRule({ monthlyCtc, state, payVersion }) {
+  const s = payrollSettingsOf(payVersion);
+  const split = salaryStructure({ monthlyCtc, state, payVersion, pfApplicable: true, esicApplicable: true });
+  const basic = Number(split.basic) || 0;
+  const gross = basic + (Number(split.hra) || 0) + (Number(split.specialAllowance) || 0) + (Number(split.statutoryBonus) || 0);
+  const pfLimit = Number(s.pfWageLimit) || 0;
+  const esicLimit = Number(s.esicCeiling) || 0;
+  return {
+    pfCompulsory: pfLimit > 0 && basic <= pfLimit,
+    basic,
+    pfLimit,
+    esic: esicLimit > 0 ? (gross <= esicLimit ? "yes" : "no") : null,
+    gross: Math.round(gross * 100) / 100,
+    esicLimit
+  };
+}
+
 // salaryStructure with the settings in place.
 function structureNow({ monthlyCtc, state, pfApplicable, esicApplicable }, month) {
   const ctc = Number(monthlyCtc) || 0;

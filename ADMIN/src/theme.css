@@ -8721,3 +8721,8 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .tax-proof a { color: var(--teal); font-weight: 600; }
 .tax-lock { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--text); }
 .ae-tds-short .ae-tds-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 500; color: var(--text); }
+.ae-tds-prev { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 10px 0 0; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+.ae-tds-prev-title { flex: 1 1 100%; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.ae-tds-prev label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); }
+.ae-tds-prev .detail-input { width: 170px; }
+.ae-tds-grid .ae-tds-inhand { border-color: var(--teal); background: var(--teal-soft); }

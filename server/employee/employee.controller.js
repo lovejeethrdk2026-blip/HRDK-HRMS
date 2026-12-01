@@ -11,7 +11,8 @@ import {
   payVersionIds,
   salaryStructure,
   sortableDate,
-  stateHistoryOf
+  stateHistoryOf,
+  statutoryRule
 } from "../utils/salaryFormulas.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { registerScope, profileInScope } from "../dailyRegister/registerScope.js";
@@ -101,9 +102,6 @@ const FORMATS = {
   "shift.out": [/^([01]\d|2[0-3]):[0-5]\d$/, "Shift out must be a time like 18:30"]
 };
 
-// Monthly CTC below which PF and ESIC are always applicable.
-const PF_ESIC_LIMIT = 25500;
-
 // Stored upper-case, so "abcde1234f" and "ABCDE1234F" are the same PAN.
 const UPPERCASE_PATHS = new Set(["pan", "bank.ifscCode"]);
 
@@ -121,8 +119,9 @@ function setPath(object, path, value) {
 // Checks the Add Employee form's record and turns it into what gets stored,
 // salary split included: { record } or { error } (the message for a 400).
 // defaultVersion: the pay version when the form sends none (new employee:
-// the latest; edit: the one they are on).
-function buildRecord(body, defaultVersion = "") {
+// the latest; edit: the one they are on). previous: the saved employee when
+// editing, null for a new one (PF / ESIC rule below).
+function buildRecord(body, defaultVersion = "", previous = null) {
   const missing = Object.keys(REQUIRED).find((path) => !String(getPath(body, path) ?? "").trim());
   if (missing) return { error: `${REQUIRED[missing]} is required` };
   const employeeId = String(body.employeeId ?? "").trim();
@@ -170,11 +169,24 @@ function buildRecord(body, defaultVersion = "") {
     record[path] = raw === "Yes";
   }
 
-  // Below this monthly CTC, PF and ESIC always apply (the Add Employee form
-  // locks both to Yes too).
-  if (record.monthlyCtc != null && record.monthlyCtc < PF_ESIC_LIMIT) {
-    record.pfApplicable = true;
-    record.esicApplicable = true;
+  // PF and ESIC by law (statutoryRule, Payroll Settings limits); the Add
+  // Employee form locks the same fields. A new employee: PF when basic is
+  // within the PF wage limit, ESIC yes / no by the gross ceiling. An existing
+  // one (previous): PF already on stays on while within the limit, and ESIC
+  // turns on when gross is within the ceiling; otherwise HR's choice stands.
+  if (record.monthlyCtc != null) {
+    const rule = statutoryRule({
+      monthlyCtc: record.monthlyCtc,
+      state: record.state,
+      payVersion: String(body.payVersion ?? "").trim() || defaultVersion
+    });
+    if (!previous) {
+      if (rule.pfCompulsory) record.pfApplicable = true;
+      if (rule.esic) record.esicApplicable = rule.esic === "yes";
+    } else {
+      if (rule.pfCompulsory && previous.pfApplicable) record.pfApplicable = true;
+      if (rule.esic === "yes") record.esicApplicable = true;
+    }
   }
 
   // Family members and PF nominees: only when the form sends the list (bulk
@@ -309,7 +321,7 @@ async function updateEmployee(req, res) {
   const employeeId = req.params.employeeId;
   const employee = await EmployeeProfile.findOne({ employeeId });
   if (!employee) return res.status(404).json({ message: `Employee ${employeeId} not found` });
-  const { record, error } = buildRecord({ ...bodyOf(req), employeeId }, employee.payVersion || "");
+  const { record, error } = buildRecord({ ...bodyOf(req), employeeId }, employee.payVersion || "", employee.toObject());
   if (error) return res.status(400).json({ message: error });
 
   // The form's State corrects the current stay (a move is a Transfer), and
@@ -404,15 +416,16 @@ function startPay(employee, { ctc, effectiveDate, kind, remark, payVersion }) {
     return `Effective date must be after ${since} (${current.from})`;
   }
 
-  // Below this monthly CTC, PF and ESIC always apply (as on Add Employee);
-  // above it they stay as they were.
-  const below = ctc < PF_ESIC_LIMIT;
+  // PF stays as it was; ESIC turns on when the new gross is within the ESIC
+  // ceiling (statutoryRule, as on Add Employee), else stays as it was.
+  const version = payVersion || current.payVersion || employee.payVersion || "";
+  const rule = statutoryRule({ monthlyCtc: ctc, state: employee.state, payVersion: version });
   const pay = {
     monthlyCtc: ctc,
-    pfApplicable: below || Boolean(current.pfApplicable),
-    esicApplicable: below || Boolean(current.esicApplicable),
+    pfApplicable: Boolean(current.pfApplicable),
+    esicApplicable: rule.esic === "yes" || Boolean(current.esicApplicable),
     // A revision may move the employee to another pay version; else the same one.
-    payVersion: payVersion || current.payVersion || employee.payVersion || ""
+    payVersion: version
   };
   current.to = dayBefore(effectiveDate);
   pays.push({ ...pay, kind, from: effectiveDate, to: "", remark });

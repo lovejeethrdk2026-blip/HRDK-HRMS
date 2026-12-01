@@ -1,6 +1,6 @@
 import { useState } from "react";
 import api from "../api/axios";
-import { firstPayVersion, payVersionIds, salaryStructure } from "@salary";
+import { firstPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
 import { rupees } from "./SalarySplit";
 
 // An Employees card's Salary revision form: a new monthly CTC from a date,
@@ -9,9 +9,9 @@ import { rupees } from "./SalarySplit";
 // "2026-08-01" (date input) -> "01-08-2026"
 const fromDateInput = (value) => value.split("-").reverse().join("-");
 
-// Same rule as the server (employee.controller.js): below this monthly CTC,
-// PF and ESIC always apply.
-const PF_ESIC_LIMIT = 25500;
+// Same rule as the server (employee.controller.js startPay): PF stays as it
+// was; ESIC turns on when the new gross is within the ESIC ceiling
+// (statutoryRule, Payroll Settings).
 
 // POSTs /api/employees/:employeeId/salary-revision and hands the updated
 // record to onDone (onCancel closes it).
@@ -26,14 +26,14 @@ export function SalaryRevisionForm({ employee, onDone, onCancel }) {
 
   // What the new CTC would pay in hand, in the employee's current state.
   const ctc = Number(monthlyCtc);
-  const below = ctc < PF_ESIC_LIMIT;
+  const esicByLaw = monthlyCtc !== "" && ctc > 0 && statutoryRule({ monthlyCtc: ctc, state: employee.state, payVersion }).esic === "yes";
   const preview =
     monthlyCtc !== "" && ctc > 0
       ? salaryStructure({
           monthlyCtc: ctc,
           state: employee.state,
-          pfApplicable: below || employee.pfApplicable,
-          esicApplicable: below || employee.esicApplicable,
+          pfApplicable: Boolean(employee.pfApplicable),
+          esicApplicable: esicByLaw || Boolean(employee.esicApplicable),
           payVersion
         })
       : null;

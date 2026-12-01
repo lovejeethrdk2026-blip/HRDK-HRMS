@@ -153,17 +153,21 @@ export const getWorking = handle(async (req, res) => {
 
 // The year's working for every employee (only: a Set of Matrix IDs to keep,
 // or null for all). upto: "YYYY-MM", "" (nothing posted) or undefined (auto).
-// Also used by the employee app for one employee (myTax.js).
-export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
+// Also used by the employee app for one employee (myTax.js) and by Add
+// Employee's TDS check (getEstimate). overrides: { [Matrix ID]: { basis } }
+// -- the monthly pay to project with instead of BC365's last month (a salary
+// being changed on the form).
+export async function computeWorking({ fy, upto: uptoAsked, only = null, overrides = null }) {
   const months = fyMonths(fy);
+  const onlyIds = only ? [...only] : null;
   const [{ values: rules }, pay, profiles, declarations] = await Promise.all([
     rulesFor(fy),
     payByMonth(fy),
     EmployeeProfile.find(
-      {},
+      onlyIds ? { $or: [{ initialsNo: { $in: onlyIds } }, { employeeId: { $in: onlyIds } }] } : {},
       { employeeId: 1, initialsNo: 1, name: 1, department: 1, designation: 1, pan: 1, joiningDate: 1, exits: 1, salary: 1 }
     ).lean(),
-    TaxDeclaration.find({ fy }, { __v: 0 }).lean()
+    TaxDeclaration.find(onlyIds ? { fy, employeeId: { $in: onlyIds } } : { fy }, { __v: 0 }).lean()
   ]);
 
   // Which months count as paid ("actual"); the rest of the year is projected.
@@ -231,10 +235,13 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
     const paidMonths = monthly.filter((m) => m.gross > 0);
     const last = paidMonths.at(-1);
     let basis = null;
+    const forced = overrides?.[id]?.basis;
     // Paid this year but not in the last posted month: most likely left, so
     // nothing is projected (flagged, in case they are only on unpaid leave).
-    const stopped = Boolean(last && upto && last.month < upto);
-    if (stopped) {
+    const stopped = !forced && Boolean(last && upto && last.month < upto);
+    if (forced) {
+      basis = { from: "form", month: "", basic: num(forced.basic), hra: num(forced.hra), other: num(forced.other), pf: num(forced.pf), pt: num(forced.pt) };
+    } else if (stopped) {
       flag("warn", `No pay in ${monthText(upto)} (last paid ${monthText(last.month)}): taken as left, nothing projected. Still working? Check BC365.`, true);
     } else if (last) {
       basis = { from: "bc365", month: last.month, basic: last.basic, hra: last.hra, other: last.other, pf: last.pf, pt: last.pt };
@@ -317,7 +324,7 @@ export async function computeWorking({ fy, upto: uptoAsked, only = null }) {
       flag("warn", `Rent above ${rupees(rules.limits.landlordPanRent)} a year: landlord PAN needed`, false, true);
     }
     if (num(counted.s80GG) > 0 && annual.hra > 0) flag("warn", "80GG declared but HRA is paid: 80GG not allowed", false, true);
-    const prev = decl?.prevEmployer || {};
+    const prev = { ...(decl?.prevEmployer || {}), ...(overrides?.[id]?.prev || {}) };
     if (joinedYm > fyStart && !num(prev.gross)) flag("info", `Joined ${p.joiningDate}: previous employer's salary this year not entered (Form 12B)`);
 
     // ----- tax both ways, then TDS -----
@@ -461,9 +468,15 @@ export const getEstimate = handle(async (req, res) => {
   const firstTds = [joinYm, now, months[0]].filter(Boolean).sort().pop();
   const tdsMonths = months.filter((x) => x >= firstTds).length;
 
-  const yearOf = (f) => ({
+  // Previous job this year (Form 12B) typed in the TDS check; "" = not given.
+  const given = (k) => q[k] !== undefined && String(q[k]).trim() !== "";
+  const prevIn = {};
+  if (given("prevGross")) prevIn.gross = amount("prevGross");
+  if (given("prevTds")) prevIn.tds = amount("prevTds");
+
+  const yearOf = (f, prev = {}) => ({
     salary: { gross: monthlyGross * f, basic: m.basic * f, hra: m.hra * f },
-    prev: {},
+    prev,
     pf: m.pf * f,
     pt: m.pt * f,
     otherIncome: 0,
@@ -471,42 +484,118 @@ export const getEstimate = handle(async (req, res) => {
     metro: false,
     items: {}
   });
-  const tax = computeTax(rules, yearOf(factor));
-  const tds = computeTds(rules, { tax: tax.new.total, taxable: tax.new.taxable, panOk, paid: 0, prevTds: 0, monthsLeft: tdsMonths });
   const full = computeTax(rules, yearOf(12));
   const fullTds = computeTds(rules, { tax: full.new.total, taxable: full.new.taxable, panOk, paid: 0, prevTds: 0, monthsLeft: 12 });
   const noTaxUpTo = rules.newRegime.rebateIncomeLimit + rules.newRegime.standardDeduction;
-
   const flags = [];
   const flag = (level, text) => flags.push({ level, text });
-  if (!joinYm) flag("info", "No joining date: worked for a full year");
-  else if (joinYm < now && fy === nowFy) {
-    flag("info", "Already working: TDS deducted so far is not known here; Income Tax > TDS Working has the exact monthly TDS.");
+
+  // An employee already on the master (editing): the TDS Working's figures --
+  // salary and TDS already paid from BC365, their declaration, the previous
+  // job -- with the form's salary for the months left.
+  let row = null;
+  let tdsMonth = "";
+  const code = String(q.employeeId || "").trim();
+  if (code && fy === nowFy) {
+    const profile = await EmployeeProfile.findOne({ employeeId: code }, { employeeId: 1, initialsNo: 1 }).lean();
+    const id = profile ? String(profile.initialsNo || profile.employeeId).trim() : "";
+    if (id) {
+      const data = await computeWorking({ fy, only: new Set([id]), overrides: { [id]: { basis: m, prev: prevIn } } });
+      row = data.rows[0] || null;
+      tdsMonth = data.tdsMonth;
+    }
   }
-  if (!panOk && (tax.new.total > 0 || full.new.total > 0)) {
+
+  let tax;
+  let tds;
+  let prev;
+  let payMonths;
+  let yearGross;
+  let first;
+  let tdsLeft;
+  if (row) {
+    tax = row.tax;
+    prev = row.declaration.prevEmployer;
+    const applied = row.applied;
+    tds = computeTds(rules, { tax: tax[applied].total, taxable: tax[applied].taxable, panOk, paid: row.tds.paid, prevTds: prev.tds, monthsLeft: row.salary.monthsLeft });
+    payMonths = row.salary.monthly.filter((x) => x.gross > 0).length + row.salary.monthsLeft;
+    yearGross = Math.round(row.salary.annual.gross);
+    tdsLeft = row.salary.monthsLeft;
+    first = tdsLeft ? [joinYm, tdsMonth].filter(Boolean).sort().pop() : "";
+    if (tds.paid || tds.prevTds) {
+      flag("info", `Counts TDS already deducted: ${rupees(tds.paid)} here this year${tds.prevTds ? ` and ${rupees(tds.prevTds)} at the previous job` : ""}.`);
+    }
+    if (applied === "old") flag("info", "Old regime, as chosen on the tax declaration.");
+  } else {
+    prev = { gross: prevIn.gross || 0, tds: prevIn.tds || 0 };
+    tax = computeTax(rules, yearOf(factor, prev));
+    tds = computeTds(rules, { tax: tax.new.total, taxable: tax.new.taxable, panOk, paid: 0, prevTds: prev.tds, monthsLeft: tdsMonths });
+    payMonths = Math.round(factor * 100) / 100;
+    yearGross = Math.round(monthlyGross * factor);
+    tdsLeft = tdsMonths;
+    first = tdsMonths ? firstTds : "";
+    if (!joinYm) flag("info", "No joining date: worked for a full year");
+  }
+  const applied = row?.applied || "new";
+
+  if (!panOk && (tax[applied].total > 0 || full.new.total > 0)) {
     flag("error", `${pan ? "PAN looks wrong" : "No PAN"}: TDS at least ${rules.noPanRate}% of taxable income (old s.206AA). Enter the PAN on Personal information.`);
   }
-  if (joinYm > months[0] && factor > 0) {
-    flag("warn", "Joining mid-year: if they worked elsewhere this year, enter that salary and TDS on Income Tax > Tax Declarations (Form 12B); tax may be due even if this shows none.");
+  const midYear = joinYm > months[0] && factor > 0;
+  if (midYear && !num(prev.gross) && !num(prev.tds)) {
+    flag("warn", "Joining mid-year: enter below the salary and TDS of their previous job this year (Form 12B); tax may be due even if this shows none.");
   }
-  if (tax.old.total < tax.new.total) {
+  if (tax.old.total < tax.new.total && applied === "new") {
     flag("info", `Old regime would be ${rupees(tax.new.total - tax.old.total)} cheaper with PF and PT only; HRA rent and investments may save more.`);
   }
 
   res.json({
     fy,
+    source: row ? "working" : "form",
     monthlyGross: r2(monthlyGross),
-    payMonths: Math.round(factor * 100) / 100,
-    yearGross: Math.round(monthlyGross * factor),
-    firstTdsMonth: tdsMonths ? firstTds : "",
-    tdsMonths,
+    payMonths,
+    yearGross,
+    firstTdsMonth: first,
+    tdsMonths: tdsLeft,
     noTaxUpTo,
+    midYear,
+    applied,
     new: { taxable: tax.new.taxable, total: tax.new.total },
     old: { taxable: tax.old.taxable, total: tax.old.total },
-    tds: { required: tds.required, perMonth: tds.perMonth, noPanFloor: tds.noPanFloor },
+    prevEmployer: { gross: num(prev.gross), tds: num(prev.tds) },
+    tds: { required: tds.required, perMonth: tds.perMonth, noPanFloor: tds.noPanFloor, paid: tds.paid, prevTds: tds.prevTds, remaining: tds.remaining },
     fullYear: { gross: Math.round(monthlyGross * 12), tax: full.new.total, perMonth: fullTds.perMonth, noPan: fullTds.noPanFloor > full.new.total },
     flags
   });
+});
+
+// PUT /api/tax/prev-employer { employeeId (code on the master), gross, tds }
+// From Add Employee's TDS check: the previous job's salary and TDS this year
+// (Form 12B), kept on the employee's tax declaration for the TDS Working.
+export const putPrevEmployer = handle(async (req, res) => {
+  const b = req.body || {};
+  const code = String(b.employeeId || "").trim();
+  const profile = code ? await EmployeeProfile.findOne({ employeeId: code }, { employeeId: 1, initialsNo: 1, name: 1, joiningDate: 1 }).lean() : null;
+  if (!profile) fail(404, "Save the employee first");
+  const id = String(profile.initialsNo || profile.employeeId).trim();
+  const scope = await registerScope(req);
+  if (scope && !scope.ids.includes(id)) fail(403, "This employee is outside your department");
+  const join = DATE.exec(String(profile.joiningDate || ""));
+  const joinFy = join ? fyOf(new Date(Date.UTC(+join[3], +join[2] - 1, +join[1], 12))) : fyOf();
+  const fy = joinFy > fyOf() ? joinFy : fyOf();
+  const gross = amountIn(b.gross, "Previous job salary");
+  const tds = amountIn(b.tds, "Previous job TDS");
+  const decl = await TaxDeclaration.findOne({ fy, employeeId: id });
+  if (decl?.locked) fail(409, "The tax declaration is locked; change it on Income Tax > Tax Declarations");
+  await TaxDeclaration.updateOne(
+    { fy, employeeId: id },
+    {
+      $set: { "prevEmployer.gross": gross, "prevEmployer.tds": tds, updatedBy: await username(req) },
+      $setOnInsert: { fy, employeeId: id, code: profile.employeeId, name: profile.name }
+    },
+    { upsert: true }
+  );
+  res.json({ fy, employeeId: id, prevEmployer: { gross, tds } });
 });
 
 // ---------- declarations ----------

@@ -9,7 +9,7 @@ import SalarySplit from "../components/SalarySplit";
 import EmployeeDocuments, { missingKyc, uploadDocuments } from "../components/EmployeeDocuments";
 import FamilyMembers, { emptyFamily, familyCount, familyFrom, familyRecord } from "../components/FamilyMembers";
 import PfNominees, { nomineesFrom, nomineesRecord, pfShareTotal } from "../components/PfNominees";
-import { firstPayVersion, latestPayVersion, payVersionIds, salaryStructure } from "@salary";
+import { firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
 
 // Employees > Add Employee, laid out like the HR joining sheet. Posts to
 // POST /api/employees (server/employee/employee.controller.js).
@@ -323,7 +323,10 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 const monthName = (ym) => (ym ? `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "");
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 
-function TdsCheck({ draft }) {
+// code: the employee's code when editing (the server then counts TDS already
+// deducted and their declaration). prev / onPrev: the previous job's salary
+// and TDS this year (Form 12B), saved with the employee (submit below).
+function TdsCheck({ draft, code, prev, onPrev }) {
   const [est, setEst] = useState(null);
   const [hidden, setHidden] = useState(false); // no permission: show nothing
   const ask = useRef(0);
@@ -344,9 +347,17 @@ function TdsCheck({ draft }) {
     pf: salary.pfEmployee || 0,
     pt: salary.professionalTax || 0,
     joiningDate: draft.joiningDate || "",
-    pan: draft.pan || ""
+    pan: draft.pan || "",
+    ...(code && { employeeId: code }),
+    ...(prev.touched && { prevGross: prev.gross, prevTds: prev.tds })
   };
   const key = params ? JSON.stringify(params) : "";
+  // A saved previous job (editing) fills the fields once.
+  useEffect(() => {
+    if (!est || prev.touched || prev.gross || prev.tds) return;
+    const p = est.prevEmployer || {};
+    if (p.gross || p.tds) onPrev({ gross: p.gross ? String(p.gross) : "", tds: p.tds ? String(p.tds) : "", touched: false });
+  }, [est]);
 
   useEffect(() => {
     if (!params) return setEst(null);
@@ -364,20 +375,36 @@ function TdsCheck({ draft }) {
 
   if (hidden || !salary || !est) return null;
   const applies = est.tds.required > 0;
+  const digitsOnly = (t) => String(t).replace(/[^\d]/g, "").slice(0, 9);
+  // Joining mid-year: the previous job's salary and TDS count towards the
+  // year's tax (and are saved to the tax declaration with the employee).
+  const prevFields = est.midYear ? (
+    <div className="ae-tds-prev">
+      <span className="ae-tds-prev-title">Previous job this year (Form 12B), if any</span>
+      <label>
+        Salary there (₹)
+        <input className="detail-input" inputMode="numeric" value={prev.gross} onChange={(e) => onPrev({ ...prev, gross: digitsOnly(e.target.value), touched: true })} />
+      </label>
+      <label>
+        TDS deducted there (₹)
+        <input className="detail-input" inputMode="numeric" value={prev.tds} onChange={(e) => onPrev({ ...prev, tds: digitsOnly(e.target.value), touched: true })} />
+      </label>
+    </div>
+  ) : null;
   // Within the tax-free limit even for a full year: one line is enough (most
-  // employees). The mid-year joining reminder stays, as other income can change it.
+  // employees). A mid-year joiner still gets the previous-job fields.
   if (!applies && !est.fullYear.tax) {
-    const joiningNote = est.flags.find((f) => f.level === "warn");
     return (
       <div className="ae-salary ae-tds ae-tds-short" aria-live="polite">
         <p className="ae-tds-lead">
           <span className="pill pill-good">No TDS</span> Gross {inr(est.monthlyGross)} a month ({inr(est.fullYear.gross)} a year) is within the tax-free limit of{" "}
           {inr(est.noTaxUpTo)} (new regime).
         </p>
-        {joiningNote && <p className="ae-tds-note">{joiningNote.text}</p>}
+        {prevFields}
       </div>
     );
   }
+  const inHandAfterTds = applies && est.tds.perMonth ? (salary.inHand || 0) - est.tds.perMonth : null;
   return (
     <div className={`ae-salary ae-tds ${applies ? "ae-tds-yes" : "ae-tds-no"}`} aria-live="polite">
       <h3 className="ae-salary-title">
@@ -399,8 +426,8 @@ function TdsCheck({ draft }) {
           <dd>{inr(est.yearGross)}</dd>
         </div>
         <div>
-          <dt>Taxable income (new regime)</dt>
-          <dd>{inr(est.new.taxable)}</dd>
+          <dt>Taxable income ({est.applied === "old" ? "old" : "new"} regime)</dt>
+          <dd>{inr(est.applied === "old" ? est.old.taxable : est.new.taxable)}</dd>
         </div>
         <div>
           <dt>Tax this year: new / old regime</dt>
@@ -408,6 +435,20 @@ function TdsCheck({ draft }) {
             {inr(est.new.total)} / {inr(est.old.total)}
           </dd>
         </div>
+        {est.tds.paid || est.tds.prevTds ? (
+          <div>
+            <dt>TDS already deducted</dt>
+            <dd>
+              {inr(est.tds.paid + est.tds.prevTds)} · {inr(est.tds.remaining)} left
+            </dd>
+          </div>
+        ) : null}
+        {inHandAfterTds !== null && (
+          <div className="ae-tds-inhand">
+            <dt>In hand after TDS</dt>
+            <dd>{inr(inHandAfterTds)} a month</dd>
+          </div>
+        )}
         <div>
           <dt>Full year from next April</dt>
           <dd>
@@ -417,6 +458,7 @@ function TdsCheck({ draft }) {
           </dd>
         </div>
       </dl>
+      {prevFields}
       {est.flags.length > 0 && (
         <ul className="ae-tds-flags">
           {est.flags.map((f, i) => (
@@ -426,24 +468,53 @@ function TdsCheck({ draft }) {
           ))}
         </ul>
       )}
-      <p className="ae-tds-note">Estimate with the new regime (the default) and no investments. Regime, rent and investments go on Income Tax &gt; Tax Declarations.</p>
+      <p className="ae-tds-note">
+        {est.source === "working"
+          ? "Worked like Income Tax > TDS Working: salary and TDS already paid from BC365, their tax declaration, and this form's salary for the months left."
+          : "Estimate with the new regime (the default) and no investments. Regime, rent and investments go on Income Tax > Tax Declarations."}
+      </p>
     </div>
   );
 }
 
 const OTHER_CITY = "__other__";
 
-// Monthly CTC below this makes PF and ESIC applicable Yes, and they cannot be
-// changed (server/employee/employee.controller.js applies the same rule).
-const PF_ESIC_LIMIT = 25600;
+// PF and ESIC by law (statutoryRule in server/utils/salaryFormulas.js, limits
+// from Payroll Settings; the server applies the same rule on save).
+// New employee: PF Yes when basic is within the PF wage limit; ESIC Yes / No
+// by the gross ceiling. Editing (saved = the saved employee): PF already on
+// stays on while within the limit, ESIC turns on within the ceiling; the rest
+// is HR's choice, with a hint. -> { fixed: { pfApplicable, esicApplicable }, hints }
 const STATUTORY_PATHS = ["pfApplicable", "esicApplicable"];
-const belowPfEsicLimit = (monthlyCtc) => monthlyCtc !== "" && Number(monthlyCtc) < PF_ESIC_LIMIT;
-
-// PF and ESIC forced to Yes when the draft's monthly CTC is below the limit.
-function withStatutoryRule(draft) {
-  if (!belowPfEsicLimit(draft.monthlyCtc)) return draft;
-  return { ...draft, pfApplicable: "Yes", esicApplicable: "Yes" };
+const inr0 = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
+function statutoryOf(draft, saved) {
+  const fixed = {};
+  const hints = {};
+  const ctc = Number(draft.monthlyCtc);
+  if (draft.monthlyCtc === "" || !(ctc >= 0)) return { fixed, hints };
+  const r = statutoryRule({ monthlyCtc: ctc, state: draft.state, payVersion: draft.payVersion });
+  const pfWords = `basic ${inr0(r.basic)} is within the PF wage limit ${inr0(r.pfLimit)}`;
+  if (r.pfCompulsory && (!saved || saved.pfApplicable)) {
+    fixed.pfApplicable = "Yes";
+    hints.pfApplicable = `${saved ? "Stays Yes" : "Always Yes"}: ${pfWords}.`;
+  } else if (r.pfCompulsory) {
+    hints.pfApplicable = `Note: ${pfWords}. Check with your CA whether PF now applies.`;
+  }
+  const esicWords = `gross ${inr0(r.gross)}`;
+  if (r.esic === "yes") {
+    fixed.esicApplicable = "Yes";
+    hints.esicApplicable = `Always Yes: ${esicWords} is within the ESIC limit ${inr0(r.esicLimit)}.`;
+  } else if (r.esic === "no" && !saved) {
+    fixed.esicApplicable = "No";
+    hints.esicApplicable = `No: ${esicWords} is above the ESIC limit ${inr0(r.esicLimit)}.`;
+  } else if (r.esic === "no") {
+    hints.esicApplicable = `${esicWords} is above the ESIC limit ${inr0(r.esicLimit)}: ESIC usually stops from the next contribution period (April / October).`;
+  } else {
+    hints.esicApplicable = "ESIC ceiling is not set in Payroll Settings (by law ₹21,000 gross a month).";
+  }
+  return { fixed, hints };
 }
+const withStatutoryRule = (draft, saved) => ({ ...draft, ...statutoryOf(draft, saved).fixed });
 
 // Country and State dropdowns from the country-state-city package: every
 // country, and the states of the picked one. Saved as names ("India",
@@ -892,7 +963,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   // versions shows the first (the one their pay is worked out with).
   const [draft, setDraft] = useState(() =>
     editing
-      ? withStatutoryRule({ ...draftFrom(employee), payVersion: employee.payVersion || firstPayVersion() })
+      ? withStatutoryRule({ ...draftFrom(employee), payVersion: employee.payVersion || firstPayVersion() }, employee)
       : { ...emptyDraft(), payVersion: latestPayVersion() }
   );
   // Monthly CTC follows yearly / 12 until the admin types their own figure; a
@@ -900,10 +971,11 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const [monthlyTyped, setMonthlyTyped] = useState(
     () => editing && employee.monthlyCtc !== Math.round((employee.yearlyCtc ?? 0) / 12)
   );
-  // At or above PF_ESIC_LIMIT, whether the admin has chosen PF / ESIC
-  // themselves (a saved employee has); unchosen ones go back to blank when the
-  // CTC rises past the limit.
+  // Whether the admin has chosen PF / ESIC themselves (a saved employee has);
+  // ones the law does not fix and nobody chose go back to blank when the CTC changes.
   const [statutoryPicked, setStatutoryPicked] = useState(editing);
+  // TDS check: previous job this year (Form 12B); touched = typed on this form.
+  const [taxPrev, setTaxPrev] = useState({ gross: "", tds: "", touched: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(null); // { employeeId, name } of the last save
@@ -993,9 +1065,10 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         const yearly = Number(value);
         next.monthlyCtc = value !== "" && yearly >= 0 ? String(Math.round(yearly / 12)) : "";
       }
-      if (path === "monthlyCtc" || path === "yearlyCtc") {
-        if (belowPfEsicLimit(next.monthlyCtc)) return withStatutoryRule(next);
-        if (!statutoryPicked) for (const key of STATUTORY_PATHS) next[key] = "";
+      if (["monthlyCtc", "yearlyCtc", "state", "payVersion"].includes(path)) {
+        const { fixed } = statutoryOf(next, editing ? employee : null);
+        if (!statutoryPicked) for (const key of STATUTORY_PATHS) if (!(key in fixed)) next[key] = "";
+        return { ...next, ...fixed };
       }
       return next;
     });
@@ -1005,12 +1078,25 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     setDraft({ ...emptyDraft(), payVersion: latestPayVersion() });
     setMonthlyTyped(false);
     setStatutoryPicked(false);
+    setTaxPrev({ gross: "", tds: "", touched: false });
     setPendingDocs([]);
     setFamily(emptyFamily());
     setNominees([]);
     setError("");
     setStep(0);
     setFormKey((key) => key + 1);
+  }
+
+  // The previous job typed in the TDS check goes to the employee's tax
+  // declaration once the employee is saved. -> "" or why it did not.
+  async function savePrevJob(code) {
+    if (!taxPrev.touched) return "";
+    try {
+      await api.put("/tax/prev-employer", { employeeId: code, gross: Number(taxPrev.gross) || 0, tds: Number(taxPrev.tds) || 0 });
+      return "";
+    } catch (err) {
+      return `Previous job (for TDS) not saved: ${err.response?.data?.message || err.message}`;
+    }
   }
 
   async function submit(e) {
@@ -1037,6 +1123,13 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
           family: familyRecord(family),
           pfNominees: nomineesRecord(nominees, employeeAddress)
         });
+        const prevError = await savePrevJob(data.employeeId);
+        if (prevError) {
+          setError(`Details saved. ${prevError}`);
+          window.scrollTo(0, 0);
+          return;
+        }
+        setTaxPrev((p) => ({ ...p, touched: false }));
         const { uploaded, failed } = await uploadDocuments(data.employeeId, pendingDocs);
         data.documents = [...(data.documents || []), ...uploaded];
         if (failed.length) {
@@ -1055,12 +1148,15 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         family: familyRecord(family),
         pfNominees: nomineesRecord(nominees, employeeAddress)
       });
+      const prevError = await savePrevJob(data.employeeId);
       const { failed } = await uploadDocuments(data.employeeId, pendingDocs);
       setSaved({ employeeId: data.employeeId, name: data.name });
       clearForm();
-      if (failed.length) {
-        setError(`Employee saved, but some documents did not upload (add them from Edit): ${failed.join("; ")}`);
-      }
+      const problems = [
+        prevError ? `${prevError} (enter it on Income Tax > Tax Declarations)` : "",
+        failed.length ? `some documents did not upload (add them from Edit): ${failed.join("; ")}` : ""
+      ].filter(Boolean);
+      if (problems.length) setError(`Employee saved, but ${problems.join("; ")}`);
       window.scrollTo(0, 0);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
@@ -1075,6 +1171,8 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const pickedDepartment = departments.find((d) => d.name === draft.department);
   const subOptional = Boolean(draft.department) && (!pickedDepartment || !pickedDepartment.subDepartments.length);
   const sameAsCurrent = draft.permanentSameAsCurrent === "Yes";
+  // PF / ESIC the law fixes for this draft, with the hint under each field.
+  const legal = statutoryOf(draft, editing ? employee : null);
   const filledIn = (section) =>
     visibleFields(section).filter(
       (field) =>
@@ -1206,20 +1304,13 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                       value={draft[field.path]}
                       onChange={changeField}
                       lists={{ departments, department: draft.department, subOptional, gender: draft.gender, draft }}
-                      locked={
-                        (editing && field.path === "employeeId") ||
-                        (STATUTORY_PATHS.includes(field.path) && belowPfEsicLimit(draft.monthlyCtc))
-                      }
-                      hint={
-                        STATUTORY_PATHS.includes(field.path) && belowPfEsicLimit(draft.monthlyCtc)
-                          ? "Always Yes: monthly CTC is below ₹25,500."
-                          : undefined
-                      }
+                      locked={(editing && field.path === "employeeId") || field.path in legal.fixed}
+                      hint={legal.hints[field.path]}
                     />
                   ))}
                 </div>
                 {section.id === "pay" && <SalaryBreakdown draft={draft} />}
-                {section.id === "pay" && <TdsCheck draft={draft} />}
+                {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
                 {/* Fill the emergency contact from someone on the Family step. */}
                 {section.id === "emergency" && family.some((m) => m.name.trim()) && (
                   <div className="ae-nominee-add ae-emergency-pick">

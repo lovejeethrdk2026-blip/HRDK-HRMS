@@ -61,9 +61,10 @@ export default function SalarySplit({ salary }) {
         })}
       </div>
       <div className="ss-net">
+        {/* No income tax here: TDS depends on the whole year (Add Employee's TDS check, Income Tax > TDS Working). */}
         <span className="ss-net-label">
-          In hand
-          <span className="ss-net-note">Gross earnings − deductions</span>
+          In hand before income tax (TDS)
+          <span className="ss-net-note">Gross earnings − PF, ESIC and professional tax</span>
         </span>
         <span className="ss-net-value">{rupees(salary.inHand)}</span>
       </div>

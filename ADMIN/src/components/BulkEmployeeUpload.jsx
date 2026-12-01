@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import api from "../api/axios";
+import { statutoryRule } from "@salary";
 import { COUNTRIES, STATES, STATE_OF_CITY } from "../data/places";
 
 // Add Employee > Bulk upload: a template workbook with one column per Add
@@ -18,8 +19,6 @@ const TEMPLATE_ROWS = 1000;
 // Columns holding a DD-MM-YYYY date.
 const DATE_COLUMNS = new Set(["joiningDate", "confirmationDate"]);
 
-// Monthly CTC below which PF and ESIC are always Yes (as the server applies).
-const PF_ESIC_LIMIT = 25500;
 
 // Column headings where the form's own label would be unclear or repeated.
 const HEADINGS = {
@@ -159,9 +158,11 @@ function recordFrom(values, departments) {
   }
   // Monthly CTC follows yearly / 12 when left blank, as on the form.
   if (!v.monthlyCtc && v.yearlyCtc && Number(v.yearlyCtc) >= 0) v.monthlyCtc = String(Math.round(Number(v.yearlyCtc) / 12));
-  if (v.monthlyCtc !== "" && Number(v.monthlyCtc) < PF_ESIC_LIMIT) {
-    v.pfApplicable = "Yes";
-    v.esicApplicable = "Yes";
+  // PF / ESIC by law, as the server applies to a new employee (statutoryRule).
+  if (v.monthlyCtc !== "" && Number(v.monthlyCtc) >= 0) {
+    const rule = statutoryRule({ monthlyCtc: Number(v.monthlyCtc), state: v.state, payVersion: v.payVersion });
+    if (rule.pfCompulsory) v.pfApplicable = "Yes";
+    if (rule.esic) v.esicApplicable = rule.esic === "yes" ? "Yes" : "No";
   }
 
   const record = {};
