@@ -8726,3 +8726,6 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ae-tds-prev label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); }
 .ae-tds-prev .detail-input { width: 170px; }
 .ae-tds-grid .ae-tds-inhand { border-color: var(--teal); background: var(--teal-soft); }
+/* Attendance Register: per-day amount (monthly CTC ÷ days in the month). */
+.ar-table .col-day-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.ar-table .col-day-amount .day-amount-sub { display: block; font-size: 11px; font-weight: 400; color: var(--text-faint); }

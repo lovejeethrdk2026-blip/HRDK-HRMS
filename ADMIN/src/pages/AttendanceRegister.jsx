@@ -54,8 +54,20 @@ const MARKS = [
 // Legend dot colour = the button's colour when picked (theme.css .ar-dot-*).
 const dotClass = (mark) => mark.className.replace("mark-btn-", "ar-dot-");
 
+// Days in the month of a "DD-MM-YYYY" date, Sundays included (30 for November).
+const daysInMonthOf = (display) => {
+  const [, m, y] = display.split("-").map(Number);
+  return new Date(y, m, 0).getDate();
+};
+const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
 export default function AttendanceRegister() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // Per-day amounts (monthly in hand and CTC ÷ days in the month): only for
+  // users who may see salary.
+  const seeSalary = can("employees.salary");
+  // COSEC ID (profile Initials No.) -> { ctc, inHand } a month, from the employee master.
+  const [payOf, setPayOf] = useState(null);
   // Users page "Daily Register department": one department locks the filter to it.
   const myRegister = user.role !== "admin" ? user.registerDepartments || [] : [];
   const lockedDepartment = myRegister.length === 1 ? myRegister[0].name : "";
@@ -110,6 +122,22 @@ export default function AttendanceRegister() {
       cancelled = true;
     };
   }, [date, month, reload]);
+
+  // Monthly CTC and in hand (the salary split's, before income tax) per COSEC ID.
+  useEffect(() => {
+    if (!seeSalary) return;
+    api
+      .get("/employees")
+      .then(({ data }) => {
+        const map = new Map();
+        for (const p of data || []) {
+          const id = String(p.initialsNo || p.employeeId || "").trim();
+          if (id && Number(p.monthlyCtc) > 0) map.set(id, { ctc: Number(p.monthlyCtc), inHand: Number(p.salary?.inHand) || 0 });
+        }
+        setPayOf(map);
+      })
+      .catch(() => setPayOf(new Map()));
+  }, [seeSalary]);
 
   // New punches, leave or holidays saved: reload quietly with the same filters.
   useLive(["attendance", "leave", "holidays"], () => {
@@ -275,6 +303,19 @@ export default function AttendanceRegister() {
                     Time Outside
                   </th>
                   <th className="col-action" title="Pick the day's mark. Not saved yet.">Attendance Mark</th>
+                  {seeSalary && (
+                    <>
+                      <th
+                        className="col-day-amount"
+                        title="Monthly in hand (salary split: gross − PF, ESIC, PT; before income tax) ÷ days in the month, Sundays included (30 for November)."
+                      >
+                        In Hand / Day
+                      </th>
+                      <th className="col-day-amount" title="Monthly CTC ÷ days in the month, Sundays included (30 for November). From the employee master.">
+                        CTC / Day
+                      </th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -340,6 +381,29 @@ export default function AttendanceRegister() {
                           })}
                         </span>
                       </td>
+                      {seeSalary && (() => {
+                        const pay = payOf?.get(String(doc.ID).trim());
+                        const days = daysInMonthOf(doc.Date);
+                        const cell = (amount, what) => (
+                          <td
+                            className={`col-day-amount ${amount ? "" : "punch-empty"}`}
+                            title={amount ? `${what} ${rupees(amount)} ÷ ${days} days` : `No monthly ${what} on the employee master`}
+                          >
+                            {amount ? rupees(amount / days) : payOf ? "–" : "…"}
+                            {amount ? (
+                              <small className="day-amount-sub">
+                                {rupees(amount)} ÷ {days}
+                              </small>
+                            ) : null}
+                          </td>
+                        );
+                        return (
+                          <>
+                            {cell(pay?.inHand, "in hand")}
+                            {cell(pay?.ctc, "CTC")}
+                          </>
+                        );
+                      })()}
                     </tr>
                   );
                 })}
