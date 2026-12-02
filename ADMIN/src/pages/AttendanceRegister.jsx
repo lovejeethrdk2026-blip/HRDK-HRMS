@@ -59,7 +59,32 @@ const daysInMonthOf = (display) => {
   const [, m, y] = display.split("-").map(Number);
   return new Date(y, m, 0).getDate();
 };
+// Weekday of a "DD-MM-YYYY" date: "Sunday", "Monday", ...
+const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const weekdayOf = (display) => {
+  const [d, m, y] = display.split("-").map(Number);
+  return WEEK_DAYS[new Date(y, m - 1, d).getDay()];
+};
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Day salary: In Hand / Day × the share of the day the mark pays.
+// ML counted paid like PL and C/L (HR to confirm, 2026-12-02).
+const MARK_PAID = { P: 1, "H/D": 0.5, A: 0, PL: 1, ML: 1, "C/L": 1 };
+const shareText = (n) => (n === 0.5 ? "½" : String(n));
+// { label, paid } for a row: the mark when there is one; else the day itself.
+// Weekly off and holidays are paid (the month's day count includes Sundays);
+// a punch day with no mark counts as P; Leave page leave is paid except LWP.
+function paidShareOf(mark, kind, doc) {
+  if (mark) return { label: mark, paid: MARK_PAID[mark] ?? 0 };
+  if (kind === "Present") return { label: "P (no mark)", paid: 1 };
+  if (kind === "Weekly off" || kind === "Holiday") return { label: kind, paid: 1 };
+  if (kind === "Leave") {
+    const type = doc.leave?.type || "Leave";
+    const paid = type === "LWP" ? 0 : doc.leave?.half ? 0.5 : 1;
+    return { label: `${type}${doc.leave?.half ? " half day" : ""}`, paid };
+  }
+  return { label: "No mark", paid: 0 };
+}
 
 export default function AttendanceRegister() {
   const { user, can } = useAuth();
@@ -161,6 +186,15 @@ export default function AttendanceRegister() {
   );
   const count = (kind) => inView.filter((r) => r.kind === kind).length;
   const shown = dayKind ? inView.filter((r) => r.kind === dayKind) : inView;
+  // Day salary of a row (null when the employee master has no in hand).
+  const daySalaryOf = ({ doc, kind }) => {
+    const inHand = payOf?.get(String(doc.ID).trim())?.inHand;
+    if (!inHand) return null;
+    const perDay = inHand / daysInMonthOf(doc.Date);
+    const share = paidShareOf(markOf(`${doc.ID}|${doc.Date}`, kind), kind, doc);
+    return { ...share, perDay, amount: perDay * share.paid };
+  };
+  const daySalaryTotal = seeSalary ? shown.reduce((sum, row) => sum + (daySalaryOf(row)?.amount || 0), 0) : 0;
 
   return (
     <div>
@@ -294,6 +328,7 @@ export default function AttendanceRegister() {
                   <th className="col-name" title="COSEC Section (sub-department)">Section</th>
                   <th className="col-status" title="Active, or Inactive (inactive in the COSEC master or has a leaving date)">Status</th>
                   <th>Date</th>
+                  <th className="col-weekday">Day</th>
                   <th className="col-punches" title="Every IN and OUT punch recorded that day">Total Punches</th>
                   <th className="col-total" title="Every IN → OUT pair added up (lunch and time outside not counted)">Total Working</th>
                   <th className="col-lunch" title="Time out on breaks that started between 13:00 and 15:00. ×2 = went out twice. Hover a cell for the times.">
@@ -313,6 +348,12 @@ export default function AttendanceRegister() {
                       </th>
                       <th className="col-day-amount" title="Monthly CTC ÷ days in the month, Sundays included (30 for November). From the employee master.">
                         CTC / Day
+                      </th>
+                      <th
+                        className="col-day-amount"
+                        title="In Hand / Day × what the mark pays: P, PL, C/L, ML 1 · H/D ½ · A 0. No mark: punch day = P, weekly off and holiday paid, Leave page leave paid (LWP 0)."
+                      >
+                        Day Salary
                       </th>
                     </>
                   )}
@@ -344,6 +385,14 @@ export default function AttendanceRegister() {
                         </span>
                       </td>
                       <td>{doc.Date}</td>
+                      {(() => {
+                        const weekday = weekdayOf(doc.Date);
+                        return (
+                          <td className="col-weekday">
+                            <span className={`weekday-pill${weekday === "Sunday" ? " weekday-sunday" : ""}`}>{weekday}</span>
+                          </td>
+                        );
+                      })()}
                       <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
                       <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
                       <td
@@ -397,10 +446,22 @@ export default function AttendanceRegister() {
                             ) : null}
                           </td>
                         );
+                        const day = daySalaryOf({ doc, kind });
                         return (
                           <>
                             {cell(pay?.inHand, "in hand")}
                             {cell(pay?.ctc, "CTC")}
+                            <td
+                              className={`col-day-amount ${day ? (day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
+                              title={day ? `${day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
+                            >
+                              {day ? rupees(day.amount) : payOf ? "–" : "…"}
+                              {day && (
+                                <small className="day-amount-sub">
+                                  {day.label} × {shareText(day.paid)}
+                                </small>
+                              )}
+                            </td>
                           </>
                         );
                       })()}
@@ -408,6 +469,17 @@ export default function AttendanceRegister() {
                   );
                 })}
               </tbody>
+              {seeSalary && payOf && (
+                <tfoot>
+                  <tr className="ar-total-row">
+                    <td colSpan={14}>
+                      Day Salary total, {shown.length} {shown.length === 1 ? "row" : "rows"} shown
+                      {month ? "" : " (pick a Month and one employee for a month's total)"}
+                    </td>
+                    <td className="col-day-amount">{rupees(daySalaryTotal)}</td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </div>
