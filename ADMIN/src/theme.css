@@ -8730,8 +8730,12 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-table .col-day-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .ar-table .col-day-amount .day-amount-sub { display: block; font-size: 11px; font-weight: 400; color: var(--text-faint); }
 .ar-table .col-day-amount.day-amount-zero { color: #d92d20; }
+.ar-table .col-day-amount.day-amount-extra { color: var(--good); }
+.ar-table .col-day-amount.day-amount-extra .day-amount-sub { color: var(--good); font-weight: 600; }
 .ar-table .col-weekday { white-space: nowrap; text-align: center; }
 .ar-table .weekday-pill { display: inline-block; min-width: 92px; padding: 4px 10px; border-radius: 999px; border: 1px solid #bcd5ee; background: #e6f0fa; color: #1f63a6; font-size: 12px; font-weight: 600; text-align: center; }
 .ar-table .weekday-pill.weekday-sunday { border-color: #d92d20; background: #d92d20; color: #fff; }
+.ar-table .weekday-pill.weekday-holiday { border-color: #e8890c; background: #e8890c; color: #fff; }
+.ar-table .holiday-tag { display: block; max-width: 140px; margin: 4px auto 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: #b54708; }
 .ar-table .ar-total-row td { padding-top: 10px; padding-bottom: 10px; border-top: 2px solid var(--border-strong); background: var(--surface-muted, var(--card)); font-weight: 600; color: var(--text); }
 .ar-table .ar-total-row td:first-child { text-align: right; font-weight: 500; color: var(--text-muted); }

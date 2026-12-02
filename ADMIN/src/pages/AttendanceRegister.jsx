@@ -70,11 +70,22 @@ const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionD
 // Day salary: In Hand / Day × the share of the day the mark pays.
 // ML counted paid like PL and C/L (HR to confirm, 2026-12-02).
 const MARK_PAID = { P: 1, "H/D": 0.5, A: 0, PL: 1, ML: 1, "C/L": 1 };
-const shareText = (n) => (n === 0.5 ? "½" : String(n));
-// { label, paid } for a row: the mark when there is one; else the day itself.
-// Weekly off and holidays are paid (the month's day count includes Sundays);
-// a punch day with no mark counts as P; Leave page leave is paid except LWP.
+// 0.5 -> "½", 1.5 -> "1½", 2 -> "2".
+const shareText = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n) || ""}½`);
+// { label, paid, extra?, text? } for a row: the mark when there is one; else
+// the day itself. Weekly off and holidays are paid (the month's day count
+// includes Sundays); a punch day with no mark counts as P; Leave page leave is
+// paid except LWP.
+// Worked on the weekly off (the employee's own, Sunday by default) or a
+// holiday: the off day stays paid and one day extra is added, ½ for H/D
+// (HR, 2026-12-02). A mark of A, PL, ML or C/L there is paid as usual.
 function paidShareOf(mark, kind, doc) {
+  const offDay = doc.holidayName ? "Holiday" : doc.weeklyOff ? weekdayOf(doc.Date) : "";
+  const worked = mark ? mark === "P" || mark === "H/D" : kind === "Present";
+  if (offDay && worked) {
+    const extra = mark === "H/D" ? 0.5 : 1;
+    return { label: `${offDay} worked`, paid: 1 + extra, extra, text: `${offDay} worked: 1 + ${shareText(extra)} extra` };
+  }
   if (mark) return { label: mark, paid: MARK_PAID[mark] ?? 0 };
   if (kind === "Present") return { label: "P (no mark)", paid: 1 };
   if (kind === "Weekly off" || kind === "Holiday") return { label: kind, paid: 1 };
@@ -194,7 +205,15 @@ export default function AttendanceRegister() {
     const share = paidShareOf(markOf(`${doc.ID}|${doc.Date}`, kind), kind, doc);
     return { ...share, perDay, amount: perDay * share.paid };
   };
-  const daySalaryTotal = seeSalary ? shown.reduce((sum, row) => sum + (daySalaryOf(row)?.amount || 0), 0) : 0;
+  let daySalaryTotal = 0;
+  let extraDays = 0; // weekly off / holiday worked
+  if (seeSalary) {
+    for (const row of shown) {
+      const day = daySalaryOf(row);
+      daySalaryTotal += day?.amount || 0;
+      extraDays += day?.extra || 0;
+    }
+  }
 
   return (
     <div>
@@ -329,6 +348,7 @@ export default function AttendanceRegister() {
                   <th className="col-status" title="Active, or Inactive (inactive in the COSEC master or has a leaving date)">Status</th>
                   <th>Date</th>
                   <th className="col-weekday">Day</th>
+                  <th className="col-action" title="Pick the day's mark. Not saved yet.">Attendance Mark</th>
                   <th className="col-punches" title="Every IN and OUT punch recorded that day">Total Punches</th>
                   <th className="col-total" title="Every IN → OUT pair added up (lunch and time outside not counted)">Total Working</th>
                   <th className="col-lunch" title="Time out on breaks that started between 13:00 and 15:00. ×2 = went out twice. Hover a cell for the times.">
@@ -337,7 +357,6 @@ export default function AttendanceRegister() {
                   <th className="col-lunch" title="Time out of the gate apart from lunch time. ×3 = went out 3 times. Hover a cell for the times.">
                     Time Outside
                   </th>
-                  <th className="col-action" title="Pick the day's mark. Not saved yet.">Attendance Mark</th>
                   {seeSalary && (
                     <>
                       <th
@@ -351,7 +370,7 @@ export default function AttendanceRegister() {
                       </th>
                       <th
                         className="col-day-amount"
-                        title="In Hand / Day × what the mark pays: P, PL, C/L, ML 1 · H/D ½ · A 0. No mark: punch day = P, weekly off and holiday paid, Leave page leave paid (LWP 0)."
+                        title="In Hand / Day × what the mark pays: P, PL, C/L, ML 1 · H/D ½ · A 0. No mark: punch day = P, weekly off and holiday paid, Leave page leave paid (LWP 0). Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½)."
                       >
                         Day Salary
                       </th>
@@ -386,29 +405,20 @@ export default function AttendanceRegister() {
                       </td>
                       <td>{doc.Date}</td>
                       {(() => {
+                        // Sunday red; a company holiday (Holidays page) orange, with its name below.
                         const weekday = weekdayOf(doc.Date);
+                        const tone = weekday === "Sunday" ? " weekday-sunday" : doc.holidayName ? " weekday-holiday" : "";
                         return (
                           <td className="col-weekday">
-                            <span className={`weekday-pill${weekday === "Sunday" ? " weekday-sunday" : ""}`}>{weekday}</span>
+                            <span className={`weekday-pill${tone}`}>{weekday}</span>
+                            {doc.holidayName && (
+                              <span className="holiday-tag" title={`Company holiday: ${doc.holidayName}`}>
+                                Holiday · {doc.holidayName}
+                              </span>
+                            )}
                           </td>
                         );
                       })()}
-                      <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
-                      <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
-                      <td
-                        className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
-                        title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
-                      >
-                        {lunchTime || "–"}
-                        {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
-                      </td>
-                      <td
-                        className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
-                        title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
-                      >
-                        {outsideTime || "–"}
-                        {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
-                      </td>
                       <td className="col-action">
                         <span className="mark-group" role="group" aria-label={`Attendance mark for ${doc.NAME || doc.ID} on ${doc.Date}`}>
                           {MARKS.map((mark) => {
@@ -429,6 +439,22 @@ export default function AttendanceRegister() {
                             );
                           })}
                         </span>
+                      </td>
+                      <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
+                      <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
+                      <td
+                        className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
+                        title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
+                      >
+                        {lunchTime || "–"}
+                        {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
+                      </td>
+                      <td
+                        className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
+                        title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
+                      >
+                        {outsideTime || "–"}
+                        {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
                       </td>
                       {seeSalary && (() => {
                         const pay = payOf?.get(String(doc.ID).trim());
@@ -452,15 +478,11 @@ export default function AttendanceRegister() {
                             {cell(pay?.inHand, "in hand")}
                             {cell(pay?.ctc, "CTC")}
                             <td
-                              className={`col-day-amount ${day ? (day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
-                              title={day ? `${day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
+                              className={`col-day-amount ${day ? (day.extra ? "day-amount-extra" : day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
+                              title={day ? `${day.text || day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
                             >
                               {day ? rupees(day.amount) : payOf ? "–" : "…"}
-                              {day && (
-                                <small className="day-amount-sub">
-                                  {day.label} × {shareText(day.paid)}
-                                </small>
-                              )}
+                              {day && <small className="day-amount-sub">{day.text || `${day.label} × ${shareText(day.paid)}`}</small>}
                             </td>
                           </>
                         );
@@ -474,6 +496,7 @@ export default function AttendanceRegister() {
                   <tr className="ar-total-row">
                     <td colSpan={14}>
                       Day Salary total, {shown.length} {shown.length === 1 ? "row" : "rows"} shown
+                      {extraDays ? `, incl. ${shareText(extraDays)} extra ${extraDays > 1 ? "days" : "day"} for weekly off / holiday worked` : ""}
                       {month ? "" : " (pick a Month and one employee for a month's total)"}
                     </td>
                     <td className="col-day-amount">{rupees(daySalaryTotal)}</td>
