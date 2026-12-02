@@ -1063,13 +1063,23 @@ function LeaveTypes({ types, onSaved, can }) {
     );
   };
 
+  const inUse = types.filter((t) => t.active).length;
+  const onRegister = types.filter((t) => t.active && t.inRegister).length;
+
   return (
     <div className="lv-panel">
-      <div className="lv-toolbar">
-        <p className="lv-hint lv-hint-flat">
-          Days a year are the default for every employee, each financial year (April–March); Employee Leave Setup gives an employee their own.
-          "Attendance Register" puts the leave on the register's mark buttons; its pay decides that day's salary there.
-        </p>
+      <div className="lv-types-head">
+        <div className="lv-types-stats">
+          <span>
+            <b>{types.length}</b> leave types
+          </span>
+          <span>
+            <b>{inUse}</b> in use
+          </span>
+          <span>
+            <b>{onRegister}</b> on the Attendance Register
+          </span>
+        </div>
         {editable && (
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
             + Add leave type
@@ -1081,98 +1091,159 @@ function LeaveTypes({ types, onSaved, can }) {
           <span>{error}</span>
         </div>
       )}
-      <div className="lv-type-grid">
-        {types.map((t) => {
-          const d = draft(t);
-          const unlimited = t.code === "LWP";
-          return (
-            <article key={t.code} className={`lv-type-card ${t.active ? "" : "is-off"}`}>
-              <header>
-                <span className={`lv-type lv-type-lg lv-tone-${tone(t.code)}`}>{t.code}</span>
-                {t.fixed ? <span className="lv-tag">Built in</span> : <span className="lv-tag lv-tag-own">Added by HR</span>}
-              </header>
-              {editable && !t.fixed ? (
-                <input className="lv-type-name-input" aria-label={`${t.code} name`} value={d.name} onChange={(e) => change(t, "name", e.target.value)} />
-              ) : (
-                <h3>{t.name}</h3>
-              )}
-              {editable && !t.fixed ? (
-                <div className="lvm-seg lv-type-payseg" role="group" aria-label={`${t.code} pay`}>
-                  {PAY_OPTIONS.map(([share, label]) => (
-                    <button
-                      key={share}
-                      type="button"
-                      className={Number(d.payShare) === share ? "active" : undefined}
-                      aria-pressed={Number(d.payShare) === share}
-                      onClick={() => change(t, "payShare", share)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-              <p className="lv-type-pay">{payText(editable && !t.fixed ? Number(d.payShare) : t.payShare)}</p>
 
-              <div className="lv-type-days">
-                {unlimited ? (
-                  <b>No limit</b>
-                ) : editable ? (
-                  <label>
-                    <input
-                      type="number"
-                      min="0"
-                      max="366"
-                      step="0.5"
-                      aria-label={`${t.name} days a year`}
-                      value={d.yearlyDays}
-                      onChange={(e) => change(t, "yearlyDays", e.target.value)}
-                    />
-                    <span>days a year</span>
-                  </label>
-                ) : (
-                  <b>{t.yearlyDays} days a year</b>
-                )}
-              </div>
-
-              {editable ? (
-                <div className="lv-type-switches">
-                  {t.code !== "LWP" && (
-                    <label>
-                      <input type="checkbox" checked={t.active} disabled={saving === t.code} onChange={(e) => save(t, { active: e.target.checked })} /> In use
-                    </label>
+      <div className="table-scroll">
+        <table className="people-table lv-table lv-types-table">
+          <thead>
+            <tr>
+              <th>Leave</th>
+              <th>Pay</th>
+              <th>Days a year</th>
+              <th>In use</th>
+              <th title="Shown as a mark button in the Attendance Register">Attendance Register</th>
+              {editable && <th aria-label="Save" />}
+            </tr>
+          </thead>
+          <tbody>
+            {types.map((t) => {
+              const d = draft(t);
+              const unlimited = t.code === "LWP";
+              const own = editable && !t.fixed;
+              const share = own ? Number(d.payShare) : t.payShare;
+              const daysChanged = String(d.yearlyDays) !== String(t.yearlyDays);
+              return (
+                <tr key={t.code} className={t.active ? undefined : "is-off"}>
+                  <td className="lv-types-dim">
+                    <div className="lv-types-leave">
+                      <span className={`lv-type lv-type-lg lv-tone-${tone(t.code)}`}>{t.code}</span>
+                      <div>
+                        {own ? (
+                          <input
+                            className={`lv-types-name ${d.name !== t.name ? "is-changed" : ""}`}
+                            aria-label={`${t.code} name`}
+                            value={d.name}
+                            onChange={(e) => change(t, "name", e.target.value)}
+                          />
+                        ) : (
+                          <div className="lv-who">{t.name}</div>
+                        )}
+                        <div className={`lv-tag ${t.fixed ? "" : "lv-tag-own"}`}>
+                          {t.fixed ? "Built in" : "Added by HR"}
+                          {t.active ? "" : " · not in use"}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="lv-types-dim">
+                    {own ? (
+                      <div className="lvm-seg lv-types-payseg" role="group" aria-label={`${t.code} pay`}>
+                        {PAY_OPTIONS.map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            className={share === value ? "active" : undefined}
+                            aria-pressed={share === value}
+                            onClick={() => change(t, "payShare", value)}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={`lv-pay-pill lv-pay-${share === 1 ? "full" : share === 0.5 ? "half" : "none"}`}>
+                        {PAY_OPTIONS.find(([value]) => value === share)?.[1] || "Unpaid"}
+                      </span>
+                    )}
+                    <div className="lv-sub">{payText(share)}</div>
+                  </td>
+                  <td className="lv-types-dim">
+                    {unlimited ? (
+                      <span className="lv-types-muted">No limit</span>
+                    ) : editable ? (
+                      <label className="lv-types-days">
+                        <input
+                          type="number"
+                          min="0"
+                          max="366"
+                          step="0.5"
+                          className={`lv-setup-input ${daysChanged ? "is-changed" : ""}`}
+                          aria-label={`${t.name} days a year`}
+                          value={d.yearlyDays}
+                          onChange={(e) => change(t, "yearlyDays", e.target.value)}
+                        />
+                        <span>days</span>
+                      </label>
+                    ) : (
+                      <b>{t.yearlyDays} days</b>
+                    )}
+                  </td>
+                  <td>
+                    {unlimited ? (
+                      <span className="lv-types-muted">Always</span>
+                    ) : editable ? (
+                      <Switch label={`${t.name} in use`} value={t.active} disabled={saving === t.code} onChange={(on) => save(t, { active: on })} />
+                    ) : (
+                      <span>{t.active ? "Yes" : "No"}</span>
+                    )}
+                  </td>
+                  <td>
+                    {editable ? (
+                      <Switch
+                        label={`${t.name} on the Attendance Register`}
+                        value={t.inRegister}
+                        disabled={saving === t.code}
+                        onChange={(on) => save(t, { inRegister: on })}
+                      />
+                    ) : (
+                      <span>{t.inRegister ? "Yes" : "No"}</span>
+                    )}
+                  </td>
+                  {editable && (
+                    <td className="lv-types-save">
+                      {dirty(t) ? (
+                        <div className="lv-types-actions">
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-ghost"
+                            disabled={saving === t.code}
+                            onClick={() =>
+                              setDrafts((all) => {
+                                const next = { ...all };
+                                delete next[t.code];
+                                return next;
+                              })
+                            }
+                          >
+                            Undo
+                          </button>
+                          <button type="button" className="btn btn-sm btn-primary" disabled={saving === t.code} onClick={() => saveDraft(t)}>
+                            {saving === t.code ? "Saving…" : "Save"}
+                          </button>
+                        </div>
+                      ) : savedCode === t.code ? (
+                        <span className="lv-saved">Saved</span>
+                      ) : null}
+                    </td>
                   )}
-                  <label title="Show this leave as a mark button in the Attendance Register">
-                    <input
-                      type="checkbox"
-                      checked={t.inRegister}
-                      disabled={saving === t.code}
-                      onChange={(e) => save(t, { inRegister: e.target.checked })}
-                    />{" "}
-                    Attendance Register
-                  </label>
-                </div>
-              ) : (
-                <p className="lv-type-pay">
-                  {t.active ? "In use" : "Not in use"}
-                  {t.inRegister ? " · Attendance Register mark" : ""}
-                </p>
-              )}
-
-              {editable && !unlimited && (
-                <footer>
-                  {dirty(t) ? (
-                    <button type="button" className="btn btn-sm btn-primary" disabled={saving === t.code} onClick={() => saveDraft(t)}>
-                      {saving === t.code ? "Saving…" : "Save"}
-                    </button>
-                  ) : savedCode === t.code ? (
-                    <span className="lv-saved">Saved</span>
-                  ) : null}
-                </footer>
-              )}
-            </article>
-          );
-        })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
+
+      <ul className="lv-types-notes">
+        <li>
+          <b>Days a year</b> is the default for every employee, each financial year (April–March). Give an employee their own days in Employee Leave
+          Setup.
+        </li>
+        <li>
+          <b>Attendance Register</b> puts the leave on the register&apos;s mark buttons; its pay decides that day&apos;s salary there.
+        </li>
+        <li>
+          <b>In use</b> off hides the leave from applying and from the app. LWP (leave without pay) is always in use.
+        </li>
+      </ul>
 
       {adding && (
         <AddTypeDialog
@@ -1185,6 +1256,26 @@ function LeaveTypes({ types, onSaved, can }) {
         />
       )}
     </div>
+  );
+}
+
+// On / off switch (same look as Payroll Settings).
+function Switch({ label, value, onChange, disabled }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={value}
+      aria-label={label}
+      disabled={disabled}
+      className={`prs-toggle ${value ? "is-on" : ""}`}
+      onClick={() => onChange(!value)}
+    >
+      <span className="prs-toggle-track">
+        <span className="prs-toggle-knob" />
+      </span>
+      <span className="prs-toggle-word">{value ? "On" : "Off"}</span>
+    </button>
   );
 }
 
