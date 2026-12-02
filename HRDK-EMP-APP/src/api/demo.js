@@ -62,14 +62,14 @@ const taxView = () => ({
 
 const types = [
   { code: "CL", name: "Casual Leave", yearlyDays: 12, paid: true },
-  { code: "SL", name: "Sick Leave", yearlyDays: 7, paid: true },
+  { code: "ML", name: "Medical Leave", yearlyDays: 7, paid: true },
   { code: "PL", name: "Privilege Leave", yearlyDays: 15, paid: true },
   { code: "LWP", name: "Leave Without Pay", yearlyDays: 0, paid: false }
 ];
 
 let applications = [
   { _id: "a1", type: "CL", fromDate: "2026-10-06", toDate: "2026-10-07", halfDay: false, days: 2, reason: "Family function", status: "Approved", remarks: "", decidedBy: "suresh" },
-  { _id: "a2", type: "SL", fromDate: "2026-11-03", toDate: "2026-11-03", halfDay: true, days: 0.5, reason: "Doctor visit", status: "Approved", remarks: "", decidedBy: "suresh" }
+  { _id: "a2", type: "ML", fromDate: "2026-11-03", toDate: "2026-11-03", halfDay: true, days: 0.5, reason: "Doctor visit", status: "Approved", remarks: "", decidedBy: "suresh" }
 ];
 
 function balances() {

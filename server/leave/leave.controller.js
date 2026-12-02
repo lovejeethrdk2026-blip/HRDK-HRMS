@@ -2,7 +2,7 @@ import Employee from "../dailyRegister/models/Employee.js";
 import { registerScope } from "../dailyRegister/registerScope.js";
 import User from "../users/models/User.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
-import { DEFAULT_LEAVE_TYPES, FIXED_LEAVE_CODES, LeaveAdjustment, LeaveApplication, LeaveType } from "./models/Leave.js";
+import { DEFAULT_LEAVE_TYPES, FIXED_LEAVE_CODES, LeaveAdjustment, LeaveApplication, LeaveQuota, LeaveType } from "./models/Leave.js";
 import { clearLeaveCache, fyOf, isIsoDate, leaveDays } from "./leaveDays.js";
 
 // Leave page: leave types, applications (apply -> approve / reject / cancel)
@@ -10,6 +10,7 @@ import { clearLeaveCache, fyOf, isIsoDate, leaveDays } from "./leaveDays.js";
 // Daily Register departments (Users page) sees and handles only those employees.
 
 const CODE = /^[A-Z][A-Z0-9]{0,5}$/;
+const PAY_SHARES = [1, 0.5, 0];
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -43,11 +44,12 @@ async function scopeIds(req) {
   return scope ? new Set(scope.ids) : null;
 }
 
-// Every type: the built-in ones first (PL, CL, SL, LWP; always there and in
-// use, only their days change), then those HR added, oldest first. Each has
-// fixed: true / false. Earned Leave (EL) from before is the same leave as PL:
-// renamed once, with any applications and adjustments that used it.
-async function allTypes() {
+// Every type: the built-in ones first (PL, CL, SL, LWP; always there, only
+// their days, In use and Attendance Register button change; LWP is always in
+// use), then those HR added, oldest first. Each has fixed: true / false,
+// payShare (1, 0.5 or 0) and inRegister. Earned Leave (EL) from before is the
+// same leave as PL: renamed once, with any applications and adjustments that used it.
+export async function allTypes() {
   if ((await LeaveType.exists({ code: "EL" })) && !(await LeaveType.exists({ code: "PL" }))) {
     await LeaveType.updateOne({ code: "EL" }, { $set: { code: "PL", name: "Privilege Leave" } });
     await LeaveApplication.updateMany({ type: "EL" }, { $set: { type: "PL" } });
@@ -56,9 +58,13 @@ async function allTypes() {
   for (const type of DEFAULT_LEAVE_TYPES) {
     if (!(await LeaveType.exists({ code: type.code }))) await LeaveType.create(type).catch(() => {});
   }
-  await LeaveType.updateMany({ code: { $in: FIXED_LEAVE_CODES }, active: false }, { $set: { active: true } });
+  // LWP is the unpaid fallback: always in use. (PL, CL and SL may be switched off.)
+  await LeaveType.updateOne({ code: "LWP", active: false }, { $set: { active: true } });
   const types = await LeaveType.find({}, { _id: 0, __v: 0, updatedAt: 0 }).sort({ createdAt: 1 }).lean();
-  const strip = ({ createdAt, ...t }) => ({ ...t, fixed: FIXED_LEAVE_CODES.includes(t.code) });
+  const strip = ({ createdAt, ...t }) => {
+    const payShare = PAY_SHARES.includes(t.payShare) ? t.payShare : t.paid ? 1 : 0;
+    return { ...t, payShare, paid: payShare > 0, inRegister: t.inRegister ?? payShare > 0, fixed: FIXED_LEAVE_CODES.includes(t.code) };
+  };
   return [
     ...FIXED_LEAVE_CODES.map((code) => types.find((t) => t.code === code)).filter(Boolean),
     ...types.filter((t) => !FIXED_LEAVE_CODES.includes(t.code))
@@ -88,32 +94,49 @@ function typeFields(body, { creating }) {
       fail(400, "Days a year must be between 0 and 366");
     }
   }
-  if (body.paid !== undefined) fields.paid = Boolean(body.paid);
+  // payShare 1 (paid), 0.5 (half paid) or 0 (unpaid); the older `paid` flag follows it.
+  if (body.payShare !== undefined) {
+    fields.payShare = Number(body.payShare);
+    if (!PAY_SHARES.includes(fields.payShare)) fail(400, "Pay must be paid, half paid or unpaid");
+    fields.paid = fields.payShare > 0;
+  } else if (body.paid !== undefined) {
+    fields.paid = Boolean(body.paid);
+    fields.payShare = fields.paid ? 1 : 0;
+  }
+  if (body.inRegister !== undefined) fields.inRegister = Boolean(body.inRegister);
   if (body.active !== undefined) fields.active = Boolean(body.active);
   return fields;
 }
 
-// POST /api/leave/types { code, name, yearlyDays, paid } -- a type HR adds
-// beside the built-in PL, CL, SL and LWP (e.g. ML Maternity Leave).
+// POST /api/leave/types { code, name, yearlyDays, payShare, inRegister } -- a
+// type HR adds beside the built-in PL, CL, SL and LWP (e.g. ML Medical Leave).
 export const createType = handle(async (req, res) => {
   await allTypes();
   const fields = typeFields(req.body || {}, { creating: true });
+  if (fields.payShare === undefined) Object.assign(fields, { payShare: 1, paid: true });
+  if (fields.inRegister === undefined) fields.inRegister = fields.payShare > 0;
   if (await LeaveType.exists({ code: fields.code })) fail(409, `There is already a ${fields.code} leave type`);
   await LeaveType.create(fields);
   res.status(201).json({ types: await allTypes() });
 });
 
-// PUT /api/leave/types/:code -- built-in types: { yearlyDays } only (LWP has
-// no limit); added types: { name?, yearlyDays?, paid?, active? }.
+// PUT /api/leave/types/:code -- built-in types: { yearlyDays?, active?,
+// inRegister? } (LWP: inRegister only; it has no limit and is always in use);
+// added types: { name?, yearlyDays?, payShare?, active?, inRegister? }.
 export const updateType = handle(async (req, res) => {
   await allTypes();
   const code = req.params.code;
   const builtIn = FIXED_LEAVE_CODES.includes(code);
-  if (code === "LWP") fail(400, "Leave Without Pay is built in and has no limit");
+  const body = req.body || {};
   const fields = builtIn
-    ? typeFields({ yearlyDays: req.body?.yearlyDays }, { creating: false })
-    : typeFields(req.body || {}, { creating: false });
-  if (!Object.keys(fields).length) fail(400, "Nothing to change");
+    ? typeFields(
+        code === "LWP"
+          ? { inRegister: body.inRegister }
+          : { yearlyDays: body.yearlyDays, active: body.active, inRegister: body.inRegister },
+        { creating: false }
+      )
+    : typeFields(body, { creating: false });
+  if (!Object.keys(fields).length) fail(400, code === "LWP" ? "Leave Without Pay has no limit and is always in use" : "Nothing to change");
   const done = await LeaveType.updateOne({ code }, { $set: fields });
   if (!done.matchedCount) fail(404, `No leave type ${req.params.code}`);
   res.json({ types: await allTypes() });
@@ -163,10 +186,18 @@ export const listApplications = handle(async (req, res) => {
   res.json(rows);
 });
 
+// The employee's days a year of `type`: their own (Employee Leave Setup) or
+// the type's default.
+async function quotaOf(employeeId, type) {
+  const own = await LeaveQuota.findOne({ employeeId, type: type.code }, { _id: 0, days: 1 }).lean();
+  return own ? own.days : type.yearlyDays;
+}
+
 // Days of `type` this employee has left in financial year `fy`, not counting
 // application `exceptId`; Infinity for an unpaid type without a yearly limit.
 async function daysLeft(employeeId, type, fy, exceptId) {
-  if (!type.paid && !type.yearlyDays) return Infinity;
+  const quota = await quotaOf(employeeId, type);
+  if (!type.paid && !quota) return Infinity;
   const [adjustment, taken] = await Promise.all([
     LeaveAdjustment.findOne({ employeeId, fy, type: type.code }).lean(),
     LeaveApplication.find({
@@ -180,7 +211,7 @@ async function daysLeft(employeeId, type, fy, exceptId) {
     .flatMap((app) => leaveDays(app))
     .filter((day) => fyOf(day.date) === fy)
     .reduce((sum, day) => sum + day.value, 0);
-  return type.yearlyDays + (adjustment?.days || 0) - used;
+  return quota + (adjustment?.days || 0) - used;
 }
 
 // Throws when the days asked for are more than the balance in any financial year they fall in.
@@ -288,8 +319,9 @@ export const cancelLeave = handle(async (req, res) => {
 // ---------- balances ----------
 
 // GET /api/leave/balances?fy=2026 -> { fy, types, rows: [{ employeeId, name,
-// department, section, balances: { CL: { quota, adjust, used, pending, left } } }] }
-// (left: null for an unpaid type with no yearly limit).
+// department, section, balances: { CL: { quota, own, adjust, used, pending, left } } }] }
+// (quota: the employee's own days a year when set (own: true), else the
+// type's; left: null for an unpaid type with no yearly limit).
 export const listBalances = handle(async (req, res) => {
   const fy = Number(req.query.fy) || fyOf(new Date().toISOString().slice(0, 10));
   const ids = await scopeIds(req);
@@ -297,7 +329,7 @@ export const listBalances = handle(async (req, res) => {
   const fyStart = `${fy}-04-01`;
   const fyEnd = `${fy + 1}-03-31`;
 
-  const [types, employees, apps, adjustments] = await Promise.all([
+  const [types, employees, apps, adjustments, quotas] = await Promise.all([
     allTypes(),
     Employee.find(idFilter, { _id: 0, employeeId: 1, name: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }).lean(),
     LeaveApplication.find({
@@ -306,8 +338,10 @@ export const listBalances = handle(async (req, res) => {
       fromDate: { $lte: fyEnd },
       toDate: { $gte: fyStart }
     }).lean(),
-    LeaveAdjustment.find({ ...idFilter, fy }).lean()
+    LeaveAdjustment.find({ ...idFilter, fy }).lean(),
+    LeaveQuota.find(idFilter, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean()
   ]);
+  const ownDays = new Map(quotas.map((q) => [`${q.employeeId}|${q.type}`, q.days]));
 
   const used = new Map(); // "id|CL|Approved" -> days
   for (const app of apps) {
@@ -328,14 +362,17 @@ export const listBalances = handle(async (req, res) => {
         const extra = adjust.get(`${id}|${type.code}`);
         const taken = used.get(`${id}|${type.code}|Approved`) || 0;
         const pending = used.get(`${id}|${type.code}|Pending`) || 0;
-        const limited = type.paid || type.yearlyDays > 0;
+        const own = ownDays.get(`${id}|${type.code}`);
+        const quota = own ?? type.yearlyDays;
+        const limited = type.paid || quota > 0;
         balances[type.code] = {
-          quota: type.yearlyDays,
+          quota,
+          own: own !== undefined,
           adjust: extra?.days || 0,
           note: extra?.note || "",
           used: taken,
           pending,
-          left: limited ? type.yearlyDays + (extra?.days || 0) - taken - pending : null
+          left: limited ? quota + (extra?.days || 0) - taken - pending : null
         };
       }
       return { employeeId: id, name: e.name || "", department: e.department || "", section: e.section || "", balances };
@@ -343,6 +380,52 @@ export const listBalances = handle(async (req, res) => {
     .sort((a, b) => a.name.localeCompare(b.name));
 
   res.json({ fy, types, rows });
+});
+
+// ---------- each employee's own days a year (Employee Leave Setup) ----------
+
+// GET /api/leave/quotas -> [{ employeeId, type, days }]: employees with their
+// own days a year (the rest get each type's default), in this user's departments.
+export const listQuotas = handle(async (req, res) => {
+  const ids = await scopeIds(req);
+  const rows = await LeaveQuota.find(ids ? { employeeId: { $in: [...ids] } } : {}, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean();
+  res.json(rows);
+});
+
+// PUT /api/leave/quotas { employeeIds: [...], type, days } -- sets those
+// employees' own days a year of `type` (0 = they don't get it); days null or
+// "" = back to the type's default.
+export const setQuotas = handle(async (req, res) => {
+  const { employeeIds, type, days } = req.body || {};
+  const list = [...new Set((Array.isArray(employeeIds) ? employeeIds : []).map((id) => String(id ?? "").trim()).filter(Boolean))];
+  if (!list.length) fail(400, "Pick the employees");
+  if (list.length > 5000) fail(400, "Too many employees at once");
+  const leaveType = (await allTypes()).find((t) => t.code === type);
+  if (!leaveType) fail(400, "Pick a leave type");
+  if (leaveType.code === "LWP") fail(400, "Leave Without Pay has no limit");
+  const ids = await scopeIds(req);
+  if (ids && list.some((id) => !ids.has(id))) fail(403, "Some of these employees are outside your department");
+
+  const clear = days === null || days === undefined || days === "";
+  const value = Number(days);
+  if (!clear && (!Number.isFinite(value) || value < 0 || value > 366 || (value * 2) % 1)) {
+    fail(400, "Days a year must be between 0 and 366, in halves (e.g. 7 or 7.5)");
+  }
+  if (clear) {
+    await LeaveQuota.deleteMany({ employeeId: { $in: list }, type: leaveType.code });
+  } else {
+    const by = await username(req);
+    await LeaveQuota.bulkWrite(
+      list.map((employeeId) => ({
+        updateOne: {
+          filter: { employeeId, type: leaveType.code },
+          update: { $set: { days: value, updatedBy: by } },
+          upsert: true
+        }
+      }))
+    );
+  }
+  res.json({ ok: true, count: list.length });
 });
 
 // PUT /api/leave/adjustments { employeeId, fy, type, days, note }: sets (not adds) the adjustment.

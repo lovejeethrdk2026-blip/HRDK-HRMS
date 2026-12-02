@@ -299,7 +299,14 @@ export const leave = handle(async (req, res) => {
     LeaveApplication.find({ employeeId: req.employeeId }, { __v: 0 }).sort({ fromDate: -1 }).limit(100).lean()
   ]);
   const mine = balances.rows.find((row) => row.employeeId === req.employeeId);
-  res.json({ fy, types: types.filter((t) => t.active), balances: mine?.balances || {}, applications });
+  const own = mine?.balances || {};
+  // The employee's own days a year (Employee Leave Setup) as yearlyDays, so
+  // the app shows them; a paid type they get 0 days of is left out.
+  const myTypes = types
+    .filter((t) => t.active)
+    .map((t) => ({ ...t, yearlyDays: own[t.code]?.quota ?? t.yearlyDays }))
+    .filter((t) => !t.paid || t.yearlyDays > 0);
+  res.json({ fy, types: myTypes, balances: own, applications });
 });
 
 // POST /api/me/leave { type, fromDate, toDate, halfDay, reason } -> Pending,

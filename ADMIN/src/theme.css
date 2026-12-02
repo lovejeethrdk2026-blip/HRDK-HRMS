@@ -8739,3 +8739,36 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-table .holiday-tag { display: block; max-width: 140px; margin: 4px auto 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 600; color: #b54708; }
 .ar-table .ar-total-row td { padding-top: 10px; padding-bottom: 10px; border-top: 2px solid var(--border-strong); background: var(--surface-muted, var(--card)); font-weight: 600; color: var(--text); }
 .ar-table .ar-total-row td:first-child { text-align: right; font-weight: 500; color: var(--text-muted); }
+
+/* Leave Types: pay switch on an added type; Add dialog's register tick. */
+.lv-type-payseg { margin-top: 2px; }
+.lv-type-payseg button { height: 28px; padding: 0 10px; font-size: 12px; }
+.lvm-check { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--text); }
+
+/* Employee Leave Setup (pages/Leave.jsx EmployeeLeaveSetup) */
+.lv-setup-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
+.lv-setup-bulk-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); margin-right: 4px; }
+.lv-setup-bulk select, .lv-setup-bulk input { height: 32px; padding: 0 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--card); font: inherit; font-size: 13px; color: var(--text); }
+.lv-setup-bulk input { width: 120px; }
+.lv-setup-notice { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--good); }
+.lv-setup-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.lv-setup-actions { display: flex; gap: 8px; }
+.lv-setup-table td.lv-num, .lv-setup-table th.lv-num { text-align: center; }
+.lv-setup-input { width: 64px; height: 32px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--card); font: inherit; font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }
+.lv-setup-input::placeholder { color: var(--text-faint); }
+.lv-setup-input.is-own { border-color: var(--teal); font-weight: 700; }
+.lv-setup-input.is-zero { border-color: #d92d20; color: #d92d20; }
+.lv-setup-input.is-changed { background: #fff8e6; border-color: #e8890c; }
+.lv-setup-input.is-bad { background: #fdecea; border-color: #d92d20; }
+
+/* Attendance Register: spare colours for leave marks beyond PL, ML and CL
+   (Leave Types "Attendance Register"), and a leave the employee gets 0 days of. */
+.mark-btn-x1.active { background: #fdeee4; color: #b4501f; border-color: #f3c7aa; }
+.mark-btn-x2.active { background: #fbe8f1; color: #a3306b; border-color: #efbfd6; }
+.mark-btn-x3.active { background: #eceff3; color: #3f4a5a; border-color: #c9d0da; }
+.mark-btn-x4.active { background: #eef4e3; color: #55731f; border-color: #cddcb2; }
+.ar-dot-x1 { background: #b4501f; }
+.ar-dot-x2 { background: #a3306b; }
+.ar-dot-x3 { background: #3f4a5a; }
+.ar-dot-x4 { background: #55731f; }
+.ar-table .mark-btn:disabled { opacity: 0.35; cursor: not-allowed; text-decoration: line-through; }

@@ -9,8 +9,10 @@ import {
   listApplications,
   listBalances,
   listEmployees,
+  listQuotas,
   listTypes,
   setAdjustment,
+  setQuotas,
   updateType
 } from "./leave.controller.js";
 
@@ -30,8 +32,9 @@ const allowed =
 const router = express.Router();
 router.use(isLoggedIn);
 
-// Leave types (Leave > Leave types).
-router.get("/types", allowed("leave.view"), listTypes);
+// Leave types (Leave > Leave Types). The Attendance Register reads them too
+// (its mark buttons and day salary).
+router.get("/types", allowed("leave.view", "attendance.view"), listTypes);
 router.post("/types", allowed("leave.manage"), createType);
 router.put("/types/:code", allowed("leave.manage"), updateType);
 
@@ -47,5 +50,10 @@ router.post("/applications/:id/cancel", allowed("leave.approve"), cancelLeave);
 // Balances per financial year, and a per-employee adjustment (carry forward etc.).
 router.get("/balances", allowed("leave.view"), listBalances);
 router.put("/adjustments", allowed("leave.manage"), setAdjustment);
+
+// Each employee's own days a year (Leave > Employee Leave Setup); the
+// Attendance Register reads them to switch off leave an employee doesn't get.
+router.get("/quotas", allowed("leave.view", "attendance.view"), listQuotas);
+router.put("/quotas", allowed("leave.manage"), setQuotas);
 
 export default router;

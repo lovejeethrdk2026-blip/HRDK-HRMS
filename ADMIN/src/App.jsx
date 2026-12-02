@@ -50,7 +50,10 @@ const PAGES = {
   headCount: (props) => <Attendance view="headcount" {...props} />,
   nightShift: (props) => <Attendance view="night" {...props} />,
   attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
-  leave: Leave,
+  leave: Leave, // Leave > Leave: requests (apply, approve)
+  leaveTypes: (props) => <Leave view="types" {...props} />,
+  leaveSetup: (props) => <Leave view="setup" {...props} />, // each employee's own days a year
+  leaveBalances: (props) => <Leave view="balances" {...props} />,
   holidays: Holidays,
   messages: Messages,
   employees: Employees,
@@ -83,6 +86,9 @@ const CODE_OF = {
   attendanceAll: Attendance,
   headCount: Attendance,
   nightShift: Attendance,
+  leaveTypes: Leave,
+  leaveSetup: Leave,
+  leaveBalances: Leave,
   paySheet1: PaySheets,
   paySheet2: PaySheets,
   paySheet3: PaySheets,
@@ -105,6 +111,9 @@ const PAGE_PERMISSION = {
   nightShift: "attendance.view",
   attendanceRegister: "attendance.view",
   leave: "leave.view",
+  leaveTypes: "leave.view", // editing needs leave.manage
+  leaveSetup: "leave.view", // editing needs leave.manage
+  leaveBalances: "leave.view",
   holidays: "holidays.view",
   messages: "chat.team", // admin (HR) always; a manager role only if HR gives it this permission
   employees: "employees.view",

@@ -118,8 +118,12 @@ export const MENU = [
         label: "Leave",
         icon: "ledger",
         items: [
-          // Apply / approve leave, balances, leave types (pages/Leave.jsx).
-          { key: "leave", label: "Leave" },
+          // All views of pages/Leave.jsx: requests (apply / approve), leave
+          // types, each employee's own days a year, balances.
+          { key: "leave", label: "Leave Requests" },
+          { key: "leaveTypes", label: "Leave Types" },
+          { key: "leaveSetup", label: "Employee Leave Setup" },
+          { key: "leaveBalances", label: "Leave Balances" },
           // Company holidays, paid for everyone (pages/Holidays.jsx).
           { key: "holidays", label: "Holidays" }
         ]

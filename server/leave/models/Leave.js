@@ -7,14 +7,20 @@ import mongoose from "mongoose";
 
 const text = { type: String, default: "" };
 
-// A kind of leave and how many days a year everyone gets (Leave > Leave types).
+// A kind of leave and how many days a year everyone gets by default (Leave >
+// Leave Types; Employee Leave Setup sets an employee's own days).
 // yearlyDays 0 on an unpaid type means no limit (e.g. LWP).
 const leaveTypeSchema = new mongoose.Schema(
   {
     code: { type: String, required: true, unique: true }, // "CL"
     name: { type: String, required: true }, // "Casual Leave"
     yearlyDays: { type: Number, default: 0 },
-    paid: { type: Boolean, default: true },
+    paid: { type: Boolean, default: true }, // payShare > 0
+    // Share of a day's salary paid for a day of this leave: 1, 0.5 or 0.
+    // Missing on types from before 2026-12-02: paid ? 1 : 0.
+    payShare: { type: Number },
+    // An Attendance Mark button in the Attendance Register. Missing: paid types yes.
+    inRegister: { type: Boolean },
     active: { type: Boolean, default: true }
   },
   { timestamps: true, collection: "leave_types" }
@@ -59,9 +65,24 @@ const leaveAdjustmentSchema = new mongoose.Schema(
 );
 leaveAdjustmentSchema.index({ employeeId: 1, fy: 1, type: 1 }, { unique: true });
 
+// One employee's own days a year of one type, in place of the type's default,
+// every financial year (Leave > Employee Leave Setup). 0 = this employee does
+// not get that leave. No row = the type's default.
+const leaveQuotaSchema = new mongoose.Schema(
+  {
+    employeeId: { type: String, required: true },
+    type: { type: String, required: true },
+    days: { type: Number, required: true },
+    updatedBy: text
+  },
+  { timestamps: true, collection: "leave_quotas" }
+);
+leaveQuotaSchema.index({ employeeId: 1, type: 1 }, { unique: true });
+
 export const LeaveType = mongoose.model("LeaveType", leaveTypeSchema);
 export const LeaveApplication = mongoose.model("LeaveApplication", leaveApplicationSchema);
 export const LeaveAdjustment = mongoose.model("LeaveAdjustment", leaveAdjustmentSchema);
+export const LeaveQuota = mongoose.model("LeaveQuota", leaveQuotaSchema);
 
 // Built-in leave types: always there; HR only sets how many days a year each
 // one gives (Leave > Leave types). LWP is the unpaid fallback when a balance

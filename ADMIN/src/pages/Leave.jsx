@@ -99,9 +99,30 @@ function Modal({ title, subtitle, onClose, busy, wide, children, footer, onSubmi
   );
 }
 
-export default function Leave() {
+// Each view is its own item in the Leave menu (App.jsx: leave, leaveTypes,
+// leaveSetup, leaveBalances).
+const VIEWS = {
+  requests: {
+    title: "Leave",
+    subtitle: "Apply and approve leave. Sundays are not counted."
+  },
+  types: {
+    title: "Leave Types",
+    subtitle: "Every kind of leave: its code, pay, default days a year and whether it is an Attendance Register mark."
+  },
+  setup: {
+    title: "Employee Leave Setup",
+    subtitle: "Each employee's own days a year of each leave. Blank = the leave type's default; 0 = the employee doesn't get it."
+  },
+  balances: {
+    title: "Leave Balances",
+    subtitle: "What each employee has left this financial year (April–March). Sundays are not counted."
+  }
+};
+
+export default function Leave({ view = "requests" }) {
   const { can } = useAuth();
-  const [tab, setTab] = useState("applications");
+  const page = VIEWS[view] || VIEWS.requests;
   const [types, setTypes] = useState([]);
   const [employees, setEmployees] = useState([]);
   const [apps, setApps] = useState(null); // every application, all statuses
@@ -124,13 +145,13 @@ export default function Leave() {
   // Live refresh: an employee applied / cancelled in the app, or another HR
   // user approved.
   useLive(["leave"], () => {
-    loadApps();
+    if (view === "requests") loadApps();
     loadTypes().catch(() => {});
   });
 
   useEffect(() => {
     loadTypes().catch((err) => setError(errorText(err)));
-    loadApps();
+    if (view === "requests") loadApps();
     api
       .get("/leave/employees")
       .then(({ data }) => setEmployees(Array.isArray(data) ? data : []))
@@ -150,20 +171,14 @@ export default function Leave() {
     };
   }, [apps, today, month]);
 
-  const tabs = [
-    ["applications", "Requests", summary.pending],
-    ["balances", "Balances"],
-    ["types", "Leave types"]
-  ];
-
   return (
     <div className="lv-page">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Leave</h1>
-          <p className="page-subtitle">Apply and approve leave, and see what each employee has left this financial year. Sundays are not counted.</p>
+          <h1 className="page-title">{page.title}</h1>
+          <p className="page-subtitle">{page.subtitle}</p>
         </div>
-        {can("leave.apply") && (
+        {view === "requests" && can("leave.apply") && (
           <div className="page-header-actions">
             <button type="button" className="btn btn-primary" onClick={() => setApplying(true)}>
               + Apply leave
@@ -178,12 +193,13 @@ export default function Leave() {
         </div>
       )}
 
+      {view === "requests" && (
       <div className="lv-stats">
-        <button type="button" className="lv-stat lv-stat-pending" onClick={() => setTab("applications")}>
+        <div className="lv-stat lv-stat-pending">
           <span>Waiting for approval</span>
           <b>{apps ? summary.pending : "–"}</b>
-          <small>{summary.pending ? "Open Requests to decide" : "Nothing pending"}</small>
-        </button>
+          <small>{summary.pending ? "Decide them below" : "Nothing pending"}</small>
+        </div>
         <div className="lv-stat">
           <span>On leave today</span>
           <b>{apps ? summary.awayToday.length : "–"}</b>
@@ -197,19 +213,12 @@ export default function Leave() {
           <small>leave days in {MONTHS[Number(month.slice(5)) - 1]}</small>
         </div>
       </div>
+      )}
 
-      <div className="lv-tabs" role="tablist" aria-label="Leave view">
-        {tabs.map(([key, label, count]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? "active" : undefined} onClick={() => setTab(key)}>
-            {label}
-            {count ? <span className="lv-tab-count">{count}</span> : null}
-          </button>
-        ))}
-      </div>
-
-      {tab === "applications" && <Applications apps={apps} types={types} can={can} onChanged={loadApps} onError={setError} />}
-      {tab === "balances" && <Balances employees={employees} can={can} />}
-      {tab === "types" && <LeaveTypes types={types} onSaved={setTypes} can={can} />}
+      {view === "requests" && <Applications apps={apps} types={types} can={can} onChanged={loadApps} onError={setError} />}
+      {view === "balances" && <Balances employees={employees} can={can} />}
+      {view === "types" && <LeaveTypes types={types} onSaved={setTypes} can={can} />}
+      {view === "setup" && <EmployeeLeaveSetup types={types} employees={employees} can={can} />}
 
       {applying && (
         <ApplyDialog
@@ -218,7 +227,6 @@ export default function Leave() {
           onClose={() => setApplying(false)}
           onSaved={() => {
             setApplying(false);
-            setTab("applications");
             loadApps();
           }}
         />
@@ -700,7 +708,9 @@ function Balances({ employees, can }) {
                   {types.map((t) => (
                     <th key={t.code} title={t.name} className="lv-num">
                       <span className={`lv-type lv-tone-${tone(t.code)}`}>{t.code}</span>
-                      <div className="lv-sub">{t.yearlyDays ? `${t.yearlyDays}/yr` : "no limit"}</div>
+                      <div className="lv-sub" title="Default; an employee's own days (Employee Leave Setup) show on hover">
+                        {t.yearlyDays ? `${t.yearlyDays}/yr` : t.paid ? "0/yr" : "no limit"}
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -718,7 +728,7 @@ function Balances({ employees, can }) {
                     {types.map((t) => {
                       const b = row.balances[t.code];
                       const title = [
-                        `${t.name}: ${b.quota} a year`,
+                        `${t.name}: ${b.quota} a year${b.own ? " (employee's own, Employee Leave Setup)" : ""}`,
                         b.adjust ? `adjustment ${b.adjust > 0 ? "+" : ""}${b.adjust}${b.note ? ` (${b.note})` : ""}` : "",
                         `taken ${b.used}`,
                         b.pending ? `pending ${b.pending}` : ""
@@ -792,7 +802,7 @@ function AdjustDialog({ fy, row, type, onClose, onSaved }) {
   return (
     <Modal
       title={`Adjust ${type.code} for ${row.name}`}
-      subtitle={`FY ${fyLabel(fy)} · ${type.yearlyDays} a year, taken ${b.used}${b.pending ? `, pending ${b.pending}` : ""}`}
+      subtitle={`FY ${fyLabel(fy)} · ${b.quota} a year${b.own ? " (own)" : ""}, taken ${b.used}${b.pending ? `, pending ${b.pending}` : ""}`}
       onClose={onClose}
       busy={saving}
       onSubmit={submit}
@@ -835,21 +845,31 @@ function AdjustDialog({ fy, row, type, onClose, onSaved }) {
 
 // ---------- Leave types ----------
 
-// PL, CL, SL and LWP are built in: HR sets their days a year. Types HR adds
-// can also be renamed, made paid / unpaid and switched off.
+// Pay of a day of leave: the share of the day's salary paid.
+const PAY_OPTIONS = [
+  [1, "Paid"],
+  [0.5, "Half paid"],
+  [0, "Unpaid"]
+];
+const payText = (share) =>
+  share === 1 ? "Paid leave" : share === 0.5 ? "Half paid: half the day's salary" : "Unpaid: salary is cut for these days";
+
+// PL, CL, SL and LWP are built in: HR sets their days a year, In use (not
+// LWP) and whether each is an Attendance Register mark. Types HR adds (ML,
+// Comp-off, ...) can also be renamed and made paid, half paid or unpaid.
 function LeaveTypes({ types, onSaved, can }) {
   const editable = can("leave.manage");
-  const [drafts, setDrafts] = useState({}); // code -> { name, yearlyDays, paid }
+  const [drafts, setDrafts] = useState({}); // code -> { name, yearlyDays, payShare }
   const [error, setError] = useState("");
   const [saving, setSaving] = useState("");
   const [savedCode, setSavedCode] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const draft = (t) => drafts[t.code] || { name: t.name, yearlyDays: t.yearlyDays, paid: t.paid };
+  const draft = (t) => drafts[t.code] || { name: t.name, yearlyDays: t.yearlyDays, payShare: t.payShare };
   const change = (t, key, value) => setDrafts((d) => ({ ...d, [t.code]: { ...draft(t), [key]: value } }));
   const dirty = (t) => {
     const d = drafts[t.code];
-    return d && (Number(d.yearlyDays) !== t.yearlyDays || d.name !== t.name || d.paid !== t.paid);
+    return d && (Number(d.yearlyDays) !== t.yearlyDays || d.name !== t.name || Number(d.payShare) !== t.payShare);
   };
 
   async function save(t, patch) {
@@ -874,13 +894,21 @@ function LeaveTypes({ types, onSaved, can }) {
 
   const saveDraft = (t) => {
     const d = draft(t);
-    save(t, t.fixed ? { yearlyDays: Number(d.yearlyDays || 0) } : { name: d.name.trim(), yearlyDays: Number(d.yearlyDays || 0), paid: d.paid });
+    save(
+      t,
+      t.fixed
+        ? { yearlyDays: Number(d.yearlyDays || 0) }
+        : { name: d.name.trim(), yearlyDays: Number(d.yearlyDays || 0), payShare: Number(d.payShare) }
+    );
   };
 
   return (
     <div className="lv-panel">
       <div className="lv-toolbar">
-        <p className="lv-hint lv-hint-flat">Days a year apply to every employee for each financial year (April–March). Changes show in Balances straight away.</p>
+        <p className="lv-hint lv-hint-flat">
+          Days a year are the default for every employee, each financial year (April–March); Employee Leave Setup gives an employee their own.
+          "Attendance Register" puts the leave on the register's mark buttons; its pay decides that day's salary there.
+        </p>
         {editable && (
           <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
             + Add leave type
@@ -907,7 +935,22 @@ function LeaveTypes({ types, onSaved, can }) {
               ) : (
                 <h3>{t.name}</h3>
               )}
-              <p className="lv-type-pay">{t.paid ? "Paid leave" : "Unpaid: salary is cut for these days"}</p>
+              {editable && !t.fixed ? (
+                <div className="lvm-seg lv-type-payseg" role="group" aria-label={`${t.code} pay`}>
+                  {PAY_OPTIONS.map(([share, label]) => (
+                    <button
+                      key={share}
+                      type="button"
+                      className={Number(d.payShare) === share ? "active" : undefined}
+                      aria-pressed={Number(d.payShare) === share}
+                      onClick={() => change(t, "payShare", share)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="lv-type-pay">{payText(editable && !t.fixed ? Number(d.payShare) : t.payShare)}</p>
 
               <div className="lv-type-days">
                 {unlimited ? (
@@ -930,15 +973,28 @@ function LeaveTypes({ types, onSaved, can }) {
                 )}
               </div>
 
-              {editable && !t.fixed && (
+              {editable ? (
                 <div className="lv-type-switches">
-                  <label>
-                    <input type="checkbox" checked={d.paid} onChange={(e) => change(t, "paid", e.target.checked)} /> Paid
-                  </label>
-                  <label>
-                    <input type="checkbox" checked={t.active} disabled={saving === t.code} onChange={(e) => save(t, { active: e.target.checked })} /> In use
+                  {t.code !== "LWP" && (
+                    <label>
+                      <input type="checkbox" checked={t.active} disabled={saving === t.code} onChange={(e) => save(t, { active: e.target.checked })} /> In use
+                    </label>
+                  )}
+                  <label title="Show this leave as a mark button in the Attendance Register">
+                    <input
+                      type="checkbox"
+                      checked={t.inRegister}
+                      disabled={saving === t.code}
+                      onChange={(e) => save(t, { inRegister: e.target.checked })}
+                    />{" "}
+                    Attendance Register
                   </label>
                 </div>
+              ) : (
+                <p className="lv-type-pay">
+                  {t.active ? "In use" : "Not in use"}
+                  {t.inRegister ? " · Attendance Register mark" : ""}
+                </p>
               )}
 
               {editable && !unlimited && (
@@ -972,7 +1028,7 @@ function LeaveTypes({ types, onSaved, can }) {
 }
 
 function AddTypeDialog({ existing, onClose, onSaved }) {
-  const [form, setForm] = useState({ code: "", name: "", yearlyDays: "", paid: true });
+  const [form, setForm] = useState({ code: "", name: "", yearlyDays: "", payShare: 1, inRegister: true });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const taken = existing.includes(form.code);
@@ -993,7 +1049,7 @@ function AddTypeDialog({ existing, onClose, onSaved }) {
   return (
     <Modal
       title="Add leave type"
-      subtitle="Beside PL, CL, SL and LWP, e.g. Maternity Leave or Comp-off."
+      subtitle="Beside PL, CL, SL and LWP, e.g. ML Medical Leave or Comp-off."
       onClose={onClose}
       busy={saving}
       onSubmit={submit}
@@ -1023,7 +1079,7 @@ function AddTypeDialog({ existing, onClose, onSaved }) {
         </div>
         <div className="lvm-step lvm-grow">
           <label htmlFor="lvm-name">Name</label>
-          <input id="lvm-name" placeholder="Maternity Leave" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input id="lvm-name" placeholder="Medical Leave" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </div>
       </div>
       <div className="lvm-row">
@@ -1034,21 +1090,302 @@ function AddTypeDialog({ existing, onClose, onSaved }) {
         </div>
         <div className="lvm-step lvm-grow">
           <span className="lvm-label">Pay</span>
-          <div className="lvm-seg" role="group" aria-label="Paid or unpaid">
-            <button type="button" className={form.paid ? "active" : undefined} aria-pressed={form.paid} onClick={() => setForm({ ...form, paid: true })}>
-              Paid
-            </button>
-            <button type="button" className={!form.paid ? "active" : undefined} aria-pressed={!form.paid} onClick={() => setForm({ ...form, paid: false })}>
-              Unpaid
-            </button>
+          <div className="lvm-seg" role="group" aria-label="Paid, half paid or unpaid">
+            {PAY_OPTIONS.map(([share, label]) => (
+              <button
+                key={share}
+                type="button"
+                className={form.payShare === share ? "active" : undefined}
+                aria-pressed={form.payShare === share}
+                onClick={() => setForm({ ...form, payShare: share })}
+              >
+                {label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
+      <label className="lvm-check">
+        <input type="checkbox" checked={form.inRegister} onChange={(e) => setForm({ ...form, inRegister: e.target.checked })} /> Show as a mark in the
+        Attendance Register
+      </label>
       {error && (
         <p className="lvm-error" role="alert">
           {error}
         </p>
       )}
     </Modal>
+  );
+}
+
+// ---------- Employee Leave Setup ----------
+
+// Each employee's own days a year of each leave (server: leave_quotas, every
+// financial year). A blank cell uses the leave type's default; 0 = the
+// employee doesn't get that leave (Balances, the app and the Attendance
+// Register follow it). Edit cells and Save, or set everyone shown at once.
+function EmployeeLeaveSetup({ types, employees, can }) {
+  const editable = can("leave.manage");
+  const confirm = useConfirm();
+  const [quotas, setQuotas] = useState(null); // Map("id|CL" -> days)
+  const [edits, setEdits] = useState({}); // "id|CL" -> "" | "7"
+  const [search, setSearch] = useState("");
+  const [department, setDepartment] = useState("");
+  const [section, setSection] = useState("");
+  const [bulk, setBulk] = useState({ type: "", days: "" });
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function load() {
+    try {
+      const { data } = await api.get("/leave/quotas");
+      setQuotas(new Map((Array.isArray(data) ? data : []).map((q) => [`${q.employeeId}|${q.type}`, q.days])));
+      setError("");
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+  useEffect(() => {
+    load();
+  }, []);
+  useLive(["leave"], () => load());
+
+  // LWP has no limit, so it has no days to set.
+  const columns = types.filter((t) => t.active && t.code !== "LWP");
+  const departments = [...new Set(employees.map((e) => e.department).filter(Boolean))].sort();
+  const sections = [...new Set(employees.filter((e) => !department || e.department === department).map((e) => e.section).filter(Boolean))].sort();
+  const q = search.trim().toLowerCase();
+  const rows = employees.filter(
+    (e) =>
+      (!department || e.department === department) &&
+      (!section || e.section === section) &&
+      (!q || e.name.toLowerCase().includes(q) || String(e.employeeId).toLowerCase().includes(q))
+  );
+
+  const savedText = (key) => (quotas?.has(key) ? String(quotas.get(key)) : "");
+  const valueOf = (key) => edits[key] ?? savedText(key);
+  const changed = Object.keys(edits).filter((key) => edits[key].trim() !== savedText(key));
+  const badDays = (v) => {
+    const n = Number(v);
+    return v.trim() !== "" && !(Number.isFinite(n) && n >= 0 && n <= 366 && (n * 2) % 1 === 0);
+  };
+  const invalid = changed.some((key) => badDays(edits[key]));
+
+  const put = (employeeIds, type, days) => api.put("/leave/quotas", { employeeIds, type, days: days.trim() === "" ? null : Number(days) });
+
+  async function saveEdits() {
+    // One request per leave type and value.
+    const groups = new Map();
+    for (const key of changed) {
+      const [id, type] = key.split("|");
+      const days = edits[key].trim();
+      const group = groups.get(`${type}|${days}`) || { type, days, ids: [] };
+      group.ids.push(id);
+      groups.set(`${type}|${days}`, group);
+    }
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      for (const group of groups.values()) await put(group.ids, group.type, group.days);
+      setEdits({});
+      setNotice(`Saved ${plural(changed.length, "change")}.`);
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function applyBulk(useDefault) {
+    const type = columns.find((t) => t.code === bulk.type);
+    if (!type || !rows.length) return;
+    const days = useDefault ? "" : bulk.days;
+    if (!useDefault && (days.trim() === "" || badDays(days))) return setError("Write the days a year (0 to 366, halves allowed)");
+    const who = `${plural(rows.length, "employee")} shown${department ? ` (${section || department})` : ""}`;
+    const sure = await confirm({
+      title: useDefault ? `Use the default ${type.code} for ${who}?` : `Set ${type.code} to ${days} a year for ${who}?`,
+      message: useDefault
+        ? `They go back to ${type.name}'s default of ${type.yearlyDays} days a year.`
+        : `${type.name}: ${days} days a year for each of them, every financial year.${Number(days) === 0 ? " 0 = they don't get this leave." : ""}`,
+      confirmLabel: useDefault ? "Use default" : "Set days"
+    });
+    if (!sure) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await put(
+        rows.map((e) => e.employeeId),
+        type.code,
+        days
+      );
+      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.endsWith(`|${type.code}`))));
+      setNotice(useDefault ? `${type.code}: default for ${who}.` : `${type.code}: ${days} a year for ${who}.`);
+      await load();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="lv-panel">
+      <div className="lv-toolbar">
+        <div className="lv-filters">
+          <label>
+            Department
+            <select
+              value={department}
+              onChange={(e) => {
+                setDepartment(e.target.value);
+                setSection("");
+              }}
+            >
+              <option value="">All departments</option>
+              {departments.map((d) => (
+                <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Section
+            <select value={section} onChange={(e) => setSection(e.target.value)}>
+              <option value="">All sections</option>
+              {sections.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <input className="lv-search" type="search" placeholder="Search name or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search employees" />
+      </div>
+
+      {editable && columns.length > 0 && (
+        <div className="lv-setup-bulk">
+          <span className="lv-setup-bulk-title">Everyone shown ({rows.length})</span>
+          <select value={bulk.type} onChange={(e) => setBulk({ ...bulk, type: e.target.value })} aria-label="Leave type">
+            <option value="">Leave type…</option>
+            {columns.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.code} · {t.name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="number"
+            min="0"
+            max="366"
+            step="0.5"
+            placeholder="Days a year"
+            value={bulk.days}
+            onChange={(e) => setBulk({ ...bulk, days: e.target.value })}
+            aria-label="Days a year"
+          />
+          <button type="button" className="btn btn-sm btn-primary" disabled={saving || !bulk.type || !rows.length} onClick={() => applyBulk(false)}>
+            Set days
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={saving || !bulk.type || !rows.length} onClick={() => applyBulk(true)}>
+            Use default
+          </button>
+        </div>
+      )}
+
+      {error && (
+        <div className="error-banner" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+      {notice && !error && <p className="lv-setup-notice">{notice}</p>}
+
+      {!quotas ? (
+        <Loader text="Loading leave setup…" />
+      ) : !rows.length ? (
+        <div className="lv-empty">
+          <b>No employees match.</b>
+        </div>
+      ) : (
+        <>
+          <div className="lv-setup-bar">
+            <p className="lv-hint lv-hint-flat">
+              Grey number = the leave type&apos;s default. Type a number to give this employee their own days; clear it to go back to the default. 0 =
+              doesn&apos;t get this leave.
+            </p>
+            {editable && (
+              <div className="lv-setup-actions">
+                {changed.length > 0 && (
+                  <button type="button" className="btn btn-sm btn-ghost" disabled={saving} onClick={() => setEdits({})}>
+                    Undo
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm btn-primary" disabled={saving || !changed.length || invalid} onClick={saveEdits}>
+                  {saving ? "Saving…" : changed.length ? `Save ${plural(changed.length, "change")}` : "Saved"}
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="table-scroll">
+            <table className="people-table lv-table lv-setup-table">
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  {columns.map((t) => (
+                    <th key={t.code} title={`${t.name} · ${payText(t.payShare)}`} className="lv-num">
+                      <span className={`lv-type lv-tone-${tone(t.code)}`}>{t.code}</span>
+                      <div className="lv-sub">default {t.yearlyDays}</div>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((e) => (
+                  <tr key={e.employeeId}>
+                    <td>
+                      <div className="lv-who">{e.name}</div>
+                      <div className="lv-sub">
+                        {e.employeeId}
+                        {e.department ? ` · ${e.department}` : ""}
+                        {e.section ? ` · ${e.section}` : ""}
+                      </div>
+                    </td>
+                    {columns.map((t) => {
+                      const key = `${e.employeeId}|${t.code}`;
+                      const value = valueOf(key);
+                      const isChanged = edits[key] !== undefined && edits[key].trim() !== savedText(key);
+                      const own = value.trim() !== "";
+                      const classes = ["lv-setup-input", own && "is-own", isChanged && "is-changed", badDays(value) && "is-bad", own && Number(value) === 0 && "is-zero"];
+                      return (
+                        <td key={t.code} className="lv-num">
+                          {editable ? (
+                            <input
+                              className={classes.filter(Boolean).join(" ")}
+                              type="number"
+                              min="0"
+                              max="366"
+                              step="0.5"
+                              placeholder={String(t.yearlyDays)}
+                              value={value}
+                              onChange={(ev) => setEdits((current) => ({ ...current, [key]: ev.target.value }))}
+                              aria-label={`${t.code} days a year for ${e.name}`}
+                            />
+                          ) : own ? (
+                            <b className={Number(value) === 0 ? "lv-short" : undefined}>{value}</b>
+                          ) : (
+                            <span className="lv-sub">{t.yearlyDays}</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+    </div>
   );
 }

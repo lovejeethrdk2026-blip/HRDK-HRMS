@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import Loader from "../components/Loader";
@@ -40,17 +40,32 @@ function dayKindOf(doc) {
 // The server marks a left employee "Left"; shown here as Inactive.
 const employeeStatusOf = (doc) => (doc.status === "Left" ? "Inactive" : "Active");
 
-// Attendance Mark buttons, one row each. Only the buttons so far: a pick is
-// kept on this screen and is not saved anywhere yet.
+// Attendance Mark buttons, one row each: P, H/D and A always, then every leave
+// type in use with "Attendance Register" ticked (Leave > Leave Types). `pay` =
+// share of the day's salary (a leave's pay setting). A pick is kept on this
+// screen only and is not saved anywhere yet.
 // H/D = half day (HR: "HL is HD", so no separate HL mark, 2026-11-30).
-const MARKS = [
-  { value: "P", title: "Present", className: "mark-btn-p" },
-  { value: "H/D", title: "Half day", className: "mark-btn-hd" },
-  { value: "A", title: "Absent", className: "mark-btn-a" },
-  { value: "PL", title: "Paid leave", className: "mark-btn-pl" },
-  { value: "ML", title: "Medical leave", className: "mark-btn-ml" },
-  { value: "C/L", title: "Casual leave", className: "mark-btn-cl" }
+const FIXED_MARKS = [
+  { value: "P", title: "Present", className: "mark-btn-p", pay: 1 },
+  { value: "H/D", title: "Half day", className: "mark-btn-hd", pay: 0.5 },
+  { value: "A", title: "Absent", className: "mark-btn-a", pay: 0 }
 ];
+// PL, ML and CL keep their colours; other leave takes the next spare one.
+const LEAVE_COLOURS = { PL: "mark-btn-pl", ML: "mark-btn-ml", CL: "mark-btn-cl" };
+const SPARE_COLOURS = ["mark-btn-x1", "mark-btn-x2", "mark-btn-x3", "mark-btn-x4"];
+function marksFrom(types) {
+  let spare = 0;
+  const leave = types
+    .filter((t) => t.active && t.inRegister)
+    .map((t) => ({
+      value: t.code,
+      title: t.name,
+      pay: t.payShare,
+      leave: t,
+      className: LEAVE_COLOURS[t.code] || SPARE_COLOURS[spare++ % SPARE_COLOURS.length]
+    }));
+  return [...FIXED_MARKS, ...leave];
+}
 // Legend dot colour = the button's colour when picked (theme.css .ar-dot-*).
 const dotClass = (mark) => mark.className.replace("mark-btn-", "ar-dot-");
 
@@ -68,30 +83,28 @@ const weekdayOf = (display) => {
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Day salary: In Hand / Day × the share of the day the mark pays.
-// ML counted paid like PL and C/L (HR to confirm, 2026-12-02).
-const MARK_PAID = { P: 1, "H/D": 0.5, A: 0, PL: 1, ML: 1, "C/L": 1 };
 // 0.5 -> "½", 1.5 -> "1½", 2 -> "2".
 const shareText = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n) || ""}½`);
-// { label, paid, extra?, text? } for a row: the mark when there is one; else
-// the day itself. Weekly off and holidays are paid (the month's day count
-// includes Sundays); a punch day with no mark counts as P; Leave page leave is
-// paid except LWP.
+// { label, paid, extra?, text? } for a row: the mark when there is one (its
+// pay: markPay); else the day itself. Weekly off and holidays are paid (the
+// month's day count includes Sundays); a punch day with no mark counts as P;
+// Leave page leave pays as its leave type says (payOfLeave), half for a half day.
 // Worked on the weekly off (the employee's own, Sunday by default) or a
 // holiday: the off day stays paid and one day extra is added, ½ for H/D
-// (HR, 2026-12-02). A mark of A, PL, ML or C/L there is paid as usual.
-function paidShareOf(mark, kind, doc) {
+// (HR, 2026-12-02). A mark of A or a leave there is paid as usual.
+function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
   const offDay = doc.holidayName ? "Holiday" : doc.weeklyOff ? weekdayOf(doc.Date) : "";
   const worked = mark ? mark === "P" || mark === "H/D" : kind === "Present";
   if (offDay && worked) {
     const extra = mark === "H/D" ? 0.5 : 1;
     return { label: `${offDay} worked`, paid: 1 + extra, extra, text: `${offDay} worked: 1 + ${shareText(extra)} extra` };
   }
-  if (mark) return { label: mark, paid: MARK_PAID[mark] ?? 0 };
+  if (mark) return { label: mark, paid: markPay[mark] ?? 0 };
   if (kind === "Present") return { label: "P (no mark)", paid: 1 };
   if (kind === "Weekly off" || kind === "Holiday") return { label: kind, paid: 1 };
   if (kind === "Leave") {
     const type = doc.leave?.type || "Leave";
-    const paid = type === "LWP" ? 0 : doc.leave?.half ? 0.5 : 1;
+    const paid = payOfLeave(type) * (doc.leave?.half ? 0.5 : 1);
     return { label: `${type}${doc.leave?.half ? " half day" : ""}`, paid };
   }
   return { label: "No mark", paid: 0 };
@@ -128,6 +141,29 @@ export default function AttendanceRegister() {
   const markOf = (key, kind) => marks[key] ?? (kind === "Absent" ? "A" : "");
   // Clicking the shown mark clears it (also the automatic A).
   const pickMark = (key, current, value) => setMarks((m) => ({ ...m, [key]: current === value ? "" : value }));
+
+  // Leave types (mark buttons, pay) and each employee's own days a year
+  // (Leave > Employee Leave Setup): a leave they get 0 days of is switched off.
+  const [leaveTypes, setLeaveTypes] = useState([]);
+  const [ownDays, setOwnDays] = useState(() => new Map()); // "ID|CL" -> days
+  const [leaveReload, setLeaveReload] = useState(0);
+  useEffect(() => {
+    api
+      .get("/leave/types")
+      .then(({ data }) => setLeaveTypes(data.types || []))
+      .catch(() => setLeaveTypes([]));
+    api
+      .get("/leave/quotas")
+      .then(({ data }) => setOwnDays(new Map((data || []).map((q) => [`${q.employeeId}|${q.type}`, q.days]))))
+      .catch(() => setOwnDays(new Map()));
+  }, [leaveReload]);
+  const MARKS = useMemo(() => marksFrom(leaveTypes), [leaveTypes]);
+  const markPay = useMemo(() => Object.fromEntries(MARKS.map((m) => [m.value, m.pay])), [MARKS]);
+  // Pay of a Leave page leave (any type, also one not in use any more);
+  // unknown: unpaid only for LWP.
+  const payOfLeave = (code) => leaveTypes.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1);
+  // A paid leave this employee gets no days of (own 0, or a 0 default).
+  const noDaysOf = (id, mark) => mark.leave && mark.pay > 0 && (ownDays.get(`${id}|${mark.value}`) ?? mark.leave.yearlyDays) === 0;
 
   // Open on the newest day that has punches when today has none yet (the COSEC
   // feed can lag), or every employee would show as absent.
@@ -180,6 +216,7 @@ export default function AttendanceRegister() {
     quiet.current = true;
     setReload((n) => n + 1);
   });
+  useLive(["leave"], () => setLeaveReload((n) => n + 1));
 
   const rows = records.map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) }));
   const departments = [...new Set([...records.map((d) => d.department), department].filter(Boolean))].sort();
@@ -202,7 +239,7 @@ export default function AttendanceRegister() {
     const inHand = payOf?.get(String(doc.ID).trim())?.inHand;
     if (!inHand) return null;
     const perDay = inHand / daysInMonthOf(doc.Date);
-    const share = paidShareOf(markOf(`${doc.ID}|${doc.Date}`, kind), kind, doc);
+    const share = paidShareOf(markOf(`${doc.ID}|${doc.Date}`, kind), kind, doc, markPay, payOfLeave);
     return { ...share, perDay, amount: perDay * share.paid };
   };
   let daySalaryTotal = 0;
@@ -370,7 +407,7 @@ export default function AttendanceRegister() {
                       </th>
                       <th
                         className="col-day-amount"
-                        title="In Hand / Day × what the mark pays: P, PL, C/L, ML 1 · H/D ½ · A 0. No mark: punch day = P, weekly off and holiday paid, Leave page leave paid (LWP 0). Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½)."
+                        title={`In Hand / Day × what the mark pays: ${MARKS.map((m) => `${m.value} ${shareText(m.pay)}`).join(" · ")} (leave pay from Leave > Leave Types). No mark: punch day = P, weekly off and holiday paid, Leave page leave as its type pays. Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½).`}
                       >
                         Day Salary
                       </th>
@@ -425,13 +462,15 @@ export default function AttendanceRegister() {
                             const key = `${doc.ID}|${doc.Date}`;
                             const current = markOf(key, kind);
                             const active = current === mark.value;
+                            const noDays = !active && noDaysOf(doc.ID, mark);
                             return (
                               <button
                                 key={mark.value}
                                 type="button"
                                 className={`mark-btn ${mark.className}${active ? " active" : ""}`}
-                                title={mark.title}
+                                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : mark.title}
                                 aria-pressed={active}
+                                disabled={noDays}
                                 onClick={() => pickMark(key, current, mark.value)}
                               >
                                 {mark.value}
