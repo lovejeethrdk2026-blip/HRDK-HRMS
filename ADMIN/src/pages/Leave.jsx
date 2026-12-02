@@ -624,13 +624,77 @@ function ApplyDialog({ types, employees, onClose, onSaved }) {
 
 // ---------- Balances ----------
 
+// Ticked employees, or everyone shown when none is ticked: the rows a bulk
+// action works on (Leave Balances, Employee Leave Setup).
+function useTicks(rows) {
+  const [ticked, setTicked] = useState(() => new Set());
+  const shownTicked = rows.filter((r) => ticked.has(r.employeeId));
+  const all = rows.length > 0 && shownTicked.length === rows.length;
+  const toggle = (id) =>
+    setTicked((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const toggleAll = () =>
+    setTicked((current) => {
+      const next = new Set(current);
+      for (const r of rows) {
+        if (all) next.delete(r.employeeId);
+        else next.add(r.employeeId);
+      }
+      return next;
+    });
+  return {
+    ticked,
+    target: shownTicked.length ? shownTicked : rows,
+    label: shownTicked.length ? `Ticked (${shownTicked.length})` : `Everyone shown (${rows.length})`,
+    all,
+    some: shownTicked.length > 0 && !all,
+    toggle,
+    toggleAll,
+    clear: () => setTicked(new Set())
+  };
+}
+
+// Header tick box that also shows "some ticked".
+function TickAll({ ticks, label }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = ticks.some;
+  }, [ticks.some]);
+  return <input ref={ref} type="checkbox" className="lv-tick" checked={ticks.all} onChange={ticks.toggleAll} aria-label={label} />;
+}
+
+// Half days allowed, up to a year either way.
+const badDaysText = (v) => {
+  const text = String(v ?? "").trim();
+  const n = Number(text);
+  return text === "" || !Number.isFinite(n) || Math.abs(n) > 366 || (n * 2) % 1 !== 0;
+};
+
+// Days left = quota + adjustment − taken − pending, so the adjustment that
+// leaves `left` days is left − quota + taken + pending.
+const adjustFor = (b, left) => left - b.quota + b.used + b.pending;
+
+// Days left of each leave per employee for a financial year. With
+// leave.manage: type a cell's days left and Save (the adjustment is worked
+// out), or set one leave for the ticked employees (everyone shown when none
+// is ticked) at once.
 function Balances({ employees, can }) {
+  const editable = can("leave.manage");
+  const confirm = useConfirm();
   const [fy, setFy] = useState(currentFy);
   const [data, setData] = useState(null);
   const [search, setSearch] = useState("");
   const [department, setDepartment] = useState("");
+  const [section, setSection] = useState("");
+  const [edits, setEdits] = useState({}); // "id|CL" -> days left typed
+  const [bulk, setBulk] = useState({ type: "", mode: "left", days: "", note: "" });
   const [error, setError] = useState("");
-  const [adjusting, setAdjusting] = useState(null); // { row, type }
+  const [notice, setNotice] = useState("");
+  const [saving, setSaving] = useState(false);
 
   async function load() {
     try {
@@ -644,16 +708,100 @@ function Balances({ employees, can }) {
 
   useEffect(() => {
     setData(null);
+    setEdits({});
+    setNotice("");
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fy]);
   useLive(["leave", "employees"], () => load());
 
   const departments = [...new Set(employees.map((e) => e.department).filter(Boolean))].sort();
+  const sections = [...new Set(employees.filter((e) => !department || e.department === department).map((e) => e.section).filter(Boolean))].sort();
   const q = search.trim().toLowerCase();
-  const rows = (data?.rows || []).filter((r) => (!department || r.department === department) && (!q || r.name.toLowerCase().includes(q) || r.employeeId.includes(q)));
+  const rows = (data?.rows || []).filter(
+    (r) =>
+      (!department || r.department === department) &&
+      (!section || r.section === section) &&
+      (!q || r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q))
+  );
+  const ticks = useTicks(rows);
   const types = (data?.types || []).filter((t) => t.active);
+  // LWP and other unpaid leave without a limit have no days left to set.
+  const settable = types.filter((t) => t.code !== "LWP");
   const years = [currentFy() + 1, currentFy(), currentFy() - 1, currentFy() - 2];
+  const byId = new Map((data?.rows || []).map((r) => [r.employeeId, r]));
+
+  // Edited cells whose days left differ from the balance.
+  const changed = Object.entries(edits).filter(([key, value]) => {
+    const [id, code] = key.split("|");
+    const b = byId.get(id)?.balances[code];
+    return b && b.left !== null && String(value).trim() !== "" && Number(value) !== b.left;
+  });
+  const invalid = changed.some(([key, value]) => {
+    const [id, code] = key.split("|");
+    return badDaysText(value) || badDaysText(adjustFor(byId.get(id).balances[code], Number(value)));
+  });
+
+  async function saveItems(items, message) {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await api.put("/leave/adjustments/bulk", { fy, items });
+      setNotice(message);
+      await load();
+      return true;
+    } catch (err) {
+      setError(errorText(err));
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveEdits() {
+    const items = changed.map(([key, value]) => {
+      const [employeeId, type] = key.split("|");
+      const b = byId.get(employeeId).balances[type];
+      return { employeeId, type, days: adjustFor(b, Number(value)), note: b.note };
+    });
+    if (await saveItems(items, `Saved ${plural(items.length, "balance")}.`)) setEdits({});
+  }
+
+  async function applyBulk() {
+    const type = settable.find((t) => t.code === bulk.type);
+    if (!type) return;
+    const days = Number(bulk.days);
+    if (bulk.mode !== "clear" && badDaysText(bulk.days)) return setError("Write the days (halves allowed, e.g. 5 or 2.5; minus to take away)");
+    const targets = ticks.target.filter((r) => r.balances[type.code] && r.balances[type.code].left !== null);
+    if (!targets.length) return;
+    const items = targets.map((r) => {
+      const b = r.balances[type.code];
+      const adjust = bulk.mode === "left" ? adjustFor(b, days) : bulk.mode === "add" ? b.adjust + days : 0;
+      return { employeeId: r.employeeId, type: type.code, days: adjust, note: bulk.mode === "clear" ? "" : bulk.note.trim() || b.note };
+    });
+    const tooBig = items.find((item) => badDaysText(item.days));
+    if (tooBig) return setError(`${tooBig.employeeId}: that would need an adjustment of ${tooBig.days} days`);
+    const who = plural(items.length, "employee");
+    const what =
+      bulk.mode === "left"
+        ? `set ${type.code} days left to ${days}`
+        : bulk.mode === "add"
+          ? `${days >= 0 ? "add" : "take away"} ${Math.abs(days)} ${type.code} ${Math.abs(days) === 1 ? "day" : "days"}`
+          : `clear the ${type.code} adjustment`;
+    const sure = await confirm({
+      title: `${what[0].toUpperCase()}${what.slice(1)} for ${who}?`,
+      message: `FY ${fyLabel(fy)}. ${
+        bulk.mode === "clear" ? "Their balance goes back to their days a year minus what they took." : "Saved as each employee's adjustment for this year."
+      }${bulk.note.trim() && bulk.mode !== "clear" ? ` Note: ${bulk.note.trim()}` : ""}`,
+      confirmLabel: "Save"
+    });
+    if (!sure) return;
+    if (await saveItems(items, `${type.code}: ${what} for ${who}.`)) {
+      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.endsWith(`|${type.code}`))));
+      ticks.clear();
+    }
+  }
 
   return (
     <div className="lv-panel">
@@ -671,10 +819,25 @@ function Balances({ employees, can }) {
           </label>
           <label>
             Department
-            <select value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <select
+              value={department}
+              onChange={(e) => {
+                setDepartment(e.target.value);
+                setSection("");
+              }}
+            >
               <option value="">All departments</option>
               {departments.map((d) => (
                 <option key={d}>{d}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Section
+            <select value={section} onChange={(e) => setSection(e.target.value)}>
+              <option value="">All sections</option>
+              {sections.map((s) => (
+                <option key={s}>{s}</option>
               ))}
             </select>
           </label>
@@ -682,11 +845,46 @@ function Balances({ employees, can }) {
         <input className="lv-search" type="search" placeholder="Search name or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search employees" />
       </div>
 
+      {editable && data && settable.length > 0 && (
+        <div className="lv-setup-bulk">
+          <span className="lv-setup-bulk-title">{ticks.label}</span>
+          <select value={bulk.type} onChange={(e) => setBulk({ ...bulk, type: e.target.value })} aria-label="Leave type">
+            <option value="">Leave type…</option>
+            {settable.map((t) => (
+              <option key={t.code} value={t.code}>
+                {t.code} · {t.name}
+              </option>
+            ))}
+          </select>
+          <select value={bulk.mode} onChange={(e) => setBulk({ ...bulk, mode: e.target.value })} aria-label="What to do">
+            <option value="left">Set days left to</option>
+            <option value="add">Add days (minus takes away)</option>
+            <option value="clear">Clear adjustment</option>
+          </select>
+          {bulk.mode !== "clear" && (
+            <>
+              <input type="number" step="0.5" placeholder="Days" value={bulk.days} onChange={(e) => setBulk({ ...bulk, days: e.target.value })} aria-label="Days" />
+              <input
+                className="lv-setup-note"
+                placeholder="Note (e.g. carried forward)"
+                value={bulk.note}
+                onChange={(e) => setBulk({ ...bulk, note: e.target.value })}
+                aria-label="Note"
+              />
+            </>
+          )}
+          <button type="button" className="btn btn-sm btn-primary" disabled={saving || !bulk.type || !ticks.target.length} onClick={applyBulk}>
+            Save for {ticks.target.length}
+          </button>
+        </div>
+      )}
+
       {error && (
         <div className="error-banner" role="alert">
           <span>{error}</span>
         </div>
       )}
+      {notice && !error && <p className="lv-setup-notice">{notice}</p>}
 
       {!data ? (
         <Loader text="Loading balances…" />
@@ -696,14 +894,33 @@ function Balances({ employees, can }) {
         </div>
       ) : (
         <>
-          <p className="lv-hint">
-            Each cell shows days <b>left</b> of the year's quota. Hover for taken, pending and adjustment
-            {can("leave.manage") ? "; click a cell to adjust it (e.g. PL carried forward)." : "."}
-          </p>
+          <div className="lv-setup-bar">
+            <p className="lv-hint lv-hint-flat">
+              Each cell shows days <b>left</b> of the year&apos;s quota; hover for taken, pending and adjustment.
+              {editable ? " Type new days left in any cells and Save, or tick employees and use the bar above." : ""}
+            </p>
+            {editable && (
+              <div className="lv-setup-actions">
+                {changed.length > 0 && (
+                  <button type="button" className="btn btn-sm btn-ghost" disabled={saving} onClick={() => setEdits({})}>
+                    Undo
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm btn-primary" disabled={saving || !changed.length || invalid} onClick={saveEdits}>
+                  {saving ? "Saving…" : changed.length ? `Save ${plural(changed.length, "change")}` : "Saved"}
+                </button>
+              </div>
+            )}
+          </div>
           <div className="table-scroll">
             <table className="people-table lv-table lv-balances">
               <thead>
                 <tr>
+                  {editable && (
+                    <th className="lv-tick-col">
+                      <TickAll ticks={ticks} label="Tick every employee shown" />
+                    </th>
+                  )}
                   <th>Employee</th>
                   {types.map((t) => (
                     <th key={t.code} title={t.name} className="lv-num">
@@ -717,7 +934,18 @@ function Balances({ employees, can }) {
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.employeeId}>
+                  <tr key={row.employeeId} className={ticks.ticked.has(row.employeeId) ? "is-ticked" : undefined}>
+                    {editable && (
+                      <td className="lv-tick-col">
+                        <input
+                          type="checkbox"
+                          className="lv-tick"
+                          checked={ticks.ticked.has(row.employeeId)}
+                          onChange={() => ticks.toggle(row.employeeId)}
+                          aria-label={`Tick ${row.name}`}
+                        />
+                      </td>
+                    )}
                     <td>
                       <div className="lv-who">{row.name}</div>
                       <div className="lv-sub">
@@ -737,12 +965,21 @@ function Balances({ employees, can }) {
                         .join(" · ");
                       const text = b.left === null ? b.used || "–" : b.left;
                       const low = b.left !== null && b.left < 0;
+                      const key = `${row.employeeId}|${t.code}`;
+                      const value = edits[key] ?? (b.left === null ? "" : String(b.left));
+                      const isChanged = edits[key] !== undefined && String(edits[key]).trim() !== "" && Number(edits[key]) !== b.left;
+                      const bad = edits[key] !== undefined && String(edits[key]).trim() !== "" && badDaysText(edits[key]);
                       return (
                         <td key={t.code} className="lv-num" title={title}>
-                          {can("leave.manage") ? (
-                            <button type="button" className={`lv-cell ${low ? "lv-short" : ""}`} onClick={() => setAdjusting({ row, type: t })}>
-                              {text}
-                            </button>
+                          {editable && b.left !== null && t.code !== "LWP" ? (
+                            <input
+                              className={["lv-setup-input", low && "is-zero", isChanged && "is-changed", bad && "is-bad"].filter(Boolean).join(" ")}
+                              type="number"
+                              step="0.5"
+                              value={value}
+                              onChange={(e) => setEdits((current) => ({ ...current, [key]: e.target.value }))}
+                              aria-label={`${t.code} days left for ${row.name}`}
+                            />
                           ) : (
                             <span className={low ? "lv-short" : ""}>{text}</span>
                           )}
@@ -763,83 +1000,7 @@ function Balances({ employees, can }) {
           </div>
         </>
       )}
-
-      {adjusting && (
-        <AdjustDialog
-          fy={fy}
-          {...adjusting}
-          onClose={() => setAdjusting(null)}
-          onSaved={() => {
-            setAdjusting(null);
-            load();
-          }}
-        />
-      )}
     </div>
-  );
-}
-
-function AdjustDialog({ fy, row, type, onClose, onSaved }) {
-  const b = row.balances[type.code];
-  const [days, setDays] = useState(String(b.adjust || 0));
-  const [note, setNote] = useState(b.note || "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const after = (Number(b.quota) || 0) + (Number(days) || 0) - (Number(b.used) || 0);
-
-  async function submit() {
-    setSaving(true);
-    setError("");
-    try {
-      await api.put("/leave/adjustments", { employeeId: row.employeeId, fy, type: type.code, days: Number(days), note });
-      onSaved();
-    } catch (err) {
-      setError(errorText(err));
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      title={`Adjust ${type.code} for ${row.name}`}
-      subtitle={`FY ${fyLabel(fy)} · ${b.quota} a year${b.own ? " (own)" : ""}, taken ${b.used}${b.pending ? `, pending ${b.pending}` : ""}`}
-      onClose={onClose}
-      busy={saving}
-      onSubmit={submit}
-      footer={
-        <>
-          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={saving}>
-            Cancel
-          </button>
-          <button type="submit" className="btn btn-primary" disabled={saving}>
-            {saving ? "Saving…" : "Save adjustment"}
-          </button>
-        </>
-      }
-    >
-      <div className="lvm-step">
-        <label htmlFor="lvm-adj-days">Extra days (use minus to take away)</label>
-        <input id="lvm-adj-days" type="number" step="0.5" value={days} onChange={(e) => setDays(e.target.value)} autoFocus required />
-      </div>
-      <div className="lvm-step">
-        <label htmlFor="lvm-adj-note">Note</label>
-        <input id="lvm-adj-note" placeholder="e.g. carried forward from last year" value={note} onChange={(e) => setNote(e.target.value)} />
-      </div>
-      <div className="lvm-summary">
-        <div>
-          <span>Left after this</span>
-          <b>{Math.round(after * 10) / 10} days</b>
-          <small>
-            {b.quota} a year {Number(days) >= 0 ? "+" : "−"} {Math.abs(Number(days) || 0)} adjustment − {b.used} taken
-          </small>
-        </div>
-      </div>
-      {error && (
-        <p className="lvm-error" role="alert">
-          {error}
-        </p>
-      )}
-    </Modal>
   );
 }
 
@@ -1162,6 +1323,7 @@ function EmployeeLeaveSetup({ types, employees, can }) {
       (!section || e.section === section) &&
       (!q || e.name.toLowerCase().includes(q) || String(e.employeeId).toLowerCase().includes(q))
   );
+  const ticks = useTicks(rows);
 
   const savedText = (key) => (quotas?.has(key) ? String(quotas.get(key)) : "");
   const valueOf = (key) => edits[key] ?? savedText(key);
@@ -1201,10 +1363,14 @@ function EmployeeLeaveSetup({ types, employees, can }) {
 
   async function applyBulk(useDefault) {
     const type = columns.find((t) => t.code === bulk.type);
-    if (!type || !rows.length) return;
+    const targets = ticks.target;
+    if (!type || !targets.length) return;
     const days = useDefault ? "" : bulk.days;
     if (!useDefault && (days.trim() === "" || badDays(days))) return setError("Write the days a year (0 to 366, halves allowed)");
-    const who = `${plural(rows.length, "employee")} shown${department ? ` (${section || department})` : ""}`;
+    const who =
+      targets.length === rows.length
+        ? `${plural(rows.length, "employee")} shown${department ? ` (${section || department})` : ""}`
+        : `${plural(targets.length, "ticked employee")}`;
     const sure = await confirm({
       title: useDefault ? `Use the default ${type.code} for ${who}?` : `Set ${type.code} to ${days} a year for ${who}?`,
       message: useDefault
@@ -1218,11 +1384,12 @@ function EmployeeLeaveSetup({ types, employees, can }) {
     setNotice("");
     try {
       await put(
-        rows.map((e) => e.employeeId),
+        targets.map((e) => e.employeeId),
         type.code,
         days
       );
       setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.endsWith(`|${type.code}`))));
+      ticks.clear();
       setNotice(useDefault ? `${type.code}: default for ${who}.` : `${type.code}: ${days} a year for ${who}.`);
       await load();
     } catch (err) {
@@ -1266,7 +1433,7 @@ function EmployeeLeaveSetup({ types, employees, can }) {
 
       {editable && columns.length > 0 && (
         <div className="lv-setup-bulk">
-          <span className="lv-setup-bulk-title">Everyone shown ({rows.length})</span>
+          <span className="lv-setup-bulk-title">{ticks.label}</span>
           <select value={bulk.type} onChange={(e) => setBulk({ ...bulk, type: e.target.value })} aria-label="Leave type">
             <option value="">Leave type…</option>
             {columns.map((t) => (
@@ -1285,10 +1452,10 @@ function EmployeeLeaveSetup({ types, employees, can }) {
             onChange={(e) => setBulk({ ...bulk, days: e.target.value })}
             aria-label="Days a year"
           />
-          <button type="button" className="btn btn-sm btn-primary" disabled={saving || !bulk.type || !rows.length} onClick={() => applyBulk(false)}>
-            Set days
+          <button type="button" className="btn btn-sm btn-primary" disabled={saving || !bulk.type || !ticks.target.length} onClick={() => applyBulk(false)}>
+            Set days for {ticks.target.length}
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" disabled={saving || !bulk.type || !rows.length} onClick={() => applyBulk(true)}>
+          <button type="button" className="btn btn-sm btn-ghost" disabled={saving || !bulk.type || !ticks.target.length} onClick={() => applyBulk(true)}>
             Use default
           </button>
         </div>
@@ -1331,6 +1498,11 @@ function EmployeeLeaveSetup({ types, employees, can }) {
             <table className="people-table lv-table lv-setup-table">
               <thead>
                 <tr>
+                  {editable && (
+                    <th className="lv-tick-col">
+                      <TickAll ticks={ticks} label="Tick every employee shown" />
+                    </th>
+                  )}
                   <th>Employee</th>
                   {columns.map((t) => (
                     <th key={t.code} title={`${t.name} · ${payText(t.payShare)}`} className="lv-num">
@@ -1342,7 +1514,18 @@ function EmployeeLeaveSetup({ types, employees, can }) {
               </thead>
               <tbody>
                 {rows.map((e) => (
-                  <tr key={e.employeeId}>
+                  <tr key={e.employeeId} className={ticks.ticked.has(e.employeeId) ? "is-ticked" : undefined}>
+                    {editable && (
+                      <td className="lv-tick-col">
+                        <input
+                          type="checkbox"
+                          className="lv-tick"
+                          checked={ticks.ticked.has(e.employeeId)}
+                          onChange={() => ticks.toggle(e.employeeId)}
+                          aria-label={`Tick ${e.name}`}
+                        />
+                      </td>
+                    )}
                     <td>
                       <div className="lv-who">{e.name}</div>
                       <div className="lv-sub">

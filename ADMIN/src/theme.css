@@ -8772,3 +8772,9 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-dot-x3 { background: #3f4a5a; }
 .ar-dot-x4 { background: #55731f; }
 .ar-table .mark-btn:disabled { opacity: 0.35; cursor: not-allowed; text-decoration: line-through; }
+
+/* Leave Balances / Employee Leave Setup: tick boxes for bulk saves. */
+.lv-tick-col { width: 36px; text-align: center; }
+.lv-tick { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
+.lv-table tr.is-ticked td { background: var(--teal-soft); }
+.lv-setup-bulk input.lv-setup-note { width: 220px; }

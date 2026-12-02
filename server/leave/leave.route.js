@@ -12,6 +12,7 @@ import {
   listQuotas,
   listTypes,
   setAdjustment,
+  setAdjustments,
   setQuotas,
   updateType
 } from "./leave.controller.js";
@@ -50,6 +51,7 @@ router.post("/applications/:id/cancel", allowed("leave.approve"), cancelLeave);
 // Balances per financial year, and a per-employee adjustment (carry forward etc.).
 router.get("/balances", allowed("leave.view"), listBalances);
 router.put("/adjustments", allowed("leave.manage"), setAdjustment);
+router.put("/adjustments/bulk", allowed("leave.manage"), setAdjustments);
 
 // Each employee's own days a year (Leave > Employee Leave Setup); the
 // Attendance Register reads them to switch off leave an employee doesn't get.

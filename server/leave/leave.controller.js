@@ -428,6 +428,40 @@ export const setQuotas = handle(async (req, res) => {
   res.json({ ok: true, count: list.length });
 });
 
+// PUT /api/leave/adjustments/bulk { fy, items: [{ employeeId, type, days, note }] }
+// -- sets (not adds) many adjustments at once (Leave Balances: edited cells,
+// or one leave for the selected employees). The page works out each `days`
+// from the balance it shows (e.g. "set days left to 5").
+export const setAdjustments = handle(async (req, res) => {
+  const { fy, items } = req.body || {};
+  const year = Number(fy);
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) fail(400, "Pick the financial year");
+  if (!Array.isArray(items) || !items.length) fail(400, "Nothing to save");
+  if (items.length > 20000) fail(400, "Too many at once");
+  const codes = new Set((await allTypes()).filter((t) => t.code !== "LWP").map((t) => t.code));
+  const ids = await scopeIds(req);
+  const rows = items.map((item) => {
+    const employeeId = String(item?.employeeId ?? "").trim();
+    const value = Number(item?.days);
+    if (!employeeId) fail(400, "An item has no employee");
+    if (!codes.has(item?.type)) fail(400, `Pick a leave type (${item?.type || "none"} can't be adjusted)`);
+    if (!Number.isFinite(value) || Math.abs(value) > 366 || (value * 2) % 1) fail(400, `${employeeId} ${item.type}: days must be a number like 3 or -1.5`);
+    if (ids && !ids.has(employeeId)) fail(403, `${employeeId} is outside your department`);
+    return { employeeId, type: item.type, days: value, note: String(item?.note ?? "").trim().slice(0, 200) };
+  });
+  const by = await username(req);
+  await LeaveAdjustment.bulkWrite(
+    rows.map((row) => ({
+      updateOne: {
+        filter: { employeeId: row.employeeId, fy: year, type: row.type },
+        update: { $set: { days: row.days, note: row.note, updatedBy: by } },
+        upsert: true
+      }
+    }))
+  );
+  res.json({ ok: true, count: rows.length });
+});
+
 // PUT /api/leave/adjustments { employeeId, fy, type, days, note }: sets (not adds) the adjustment.
 export const setAdjustment = handle(async (req, res) => {
   const { employeeId, fy, type, days, note = "" } = req.body || {};
