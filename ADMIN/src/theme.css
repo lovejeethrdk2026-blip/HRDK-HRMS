@@ -8570,6 +8570,10 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-status b { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--text); }
 .ar-table td.col-action { white-space: nowrap; }
 .ar-note { margin: 0 0 8px; font-size: 12px; color: var(--text-faint); }
+/* Attendance Register: rows not drawn yet (more are drawn on scrolling here) */
+.ar-more { margin: 0; padding: 14px 16px; font-size: 12px; color: var(--text-faint); text-align: center; }
+/* Date / Month box with a year still being typed (0020): not loaded yet */
+.filters input[aria-invalid="true"] { border-color: var(--danger, #b42318); }
 /* Attendance Register: A picked (by hand or for a day with no punch) is solid red */
 .ar-table .mark-btn-a.active,
 .ar-table .mark-btn-a.active:hover:not(:disabled) { background: #d92d20; border-color: #d92d20; color: #fff; }

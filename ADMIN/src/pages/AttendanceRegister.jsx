@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import Loader from "../components/Loader";
@@ -46,6 +46,186 @@ import {
 // the Month summary. Marks picked by hand are saved (server/attendanceMarks):
 // one per employee per day; a closed month's marks are locked until an admin
 // reopens it.
+
+// Speed: a month is ~10,000 rows (every employee x every day). Drawing them
+// all at once froze the page for seconds on every filter change, so the table
+// draws STEP rows and adds more as it is scrolled near its end; each row is
+// drawn again only when its own record or mark changes.
+const STEP = 300;
+
+// The mark a row shows: the saved one, else A for a day with no punch
+// (Absent: not on leave, weekly off or holiday). Punches arriving later drop
+// the automatic A.
+const markShown = (saved, kind) => saved?.mark ?? (kind === "Absent" ? "A" : "");
+
+// Day salary of a row (null when the employee master has no in hand).
+function daySalaryOf(doc, kind, saved, { payOf, markPay, payOfLeave }) {
+  const inHand = payOf?.get(String(doc.ID).trim())?.inHand;
+  if (!inHand) return null;
+  const perDay = inHand / daysInMonthOf(doc.Date);
+  const share = paidShareOf(markShown(saved, kind), kind, doc, markPay, payOfLeave);
+  return { ...share, perDay, amount: perDay * share.paid };
+}
+
+const when = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+// A hand-saved mark's tooltip: who saved it and when.
+const savedText = (saved) => (saved?.by || saved?.at ? ` · saved${saved.by ? ` by ${saved.by}` : ""}${saved.at ? `, ${when(saved.at)}` : ""}` : "");
+
+// "2026-11" or "2026-11-05" with a whole year from 2000 on. While a year is
+// being typed the box holds 0002, 0020, 0202 ... -- not worth a month's load.
+const wholeDate = (value) => /^\d{4}-\d{2}(-\d{2})?$/.test(value) && Number(value.slice(0, 4)) >= 2000;
+
+// The Date / Month box: what is typed shows at once, but the page loads it
+// only once accept(value) and typing has paused for a moment.
+function useTypedValue(value, apply, accept) {
+  const [typed, setTyped] = useState(value);
+  useEffect(() => setTyped(value), [value]);
+  useEffect(() => {
+    if (typed === value || !accept(typed)) return undefined;
+    const timer = setTimeout(() => apply(typed), 350);
+    return () => clearTimeout(timer);
+  }, [typed]); // eslint-disable-line react-hooks/exhaustive-deps
+  return [typed, setTyped];
+}
+
+// The nearest box that scrolls (the table's own scroll area), for drawing more
+// rows as it nears its end; null = the page.
+function scrollParentOf(el) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const { overflowY } = getComputedStyle(box);
+    if (overflowY === "auto" || overflowY === "scroll") return box;
+  }
+  return null;
+}
+
+// One register row: drawn again only when its record, its saved mark, its
+// saving state or the page's settings (ctx) change.
+const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved, busy, ctx }) {
+  const { MARKS, closed, canMark, seeSalary, payOf, noDaysOf, onPick } = ctx;
+  const key = `${doc.ID}|${doc.Date}`;
+  const current = markShown(saved, kind);
+  const punches = punchCount(doc);
+  const total = punches ? totalWorkingText(doc) : "";
+  const lunchTime = punches ? lunchTimeText(doc) : "";
+  const outs = punches ? lunchOutCount(doc) : 0;
+  const outside = punches ? outsideBreaks(doc) : [];
+  const outsideTime = punches ? outsideTimeText(doc) : "";
+  // Sunday red; a company holiday (Holidays page) orange, with its name below.
+  const weekday = weekdayOf(doc.Date);
+  const tone = weekday === "Sunday" ? " weekday-sunday" : doc.holidayName ? " weekday-holiday" : "";
+  return (
+    <tr>
+      <td className="col-emp">
+        {doc.ID}
+        {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
+      </td>
+      <td className="col-name">{doc.NAME || "–"}</td>
+      <td className="col-name">{doc.department || "–"}</td>
+      <td className="col-name">{doc.subDepartment || "–"}</td>
+      <td className="col-status">
+        <span
+          className={`pill ${employeeStatus === "Inactive" ? "pill-left" : "pill-good"}`}
+          title={employeeStatus === "Inactive" && doc.leavingDate ? `Left on ${doc.leavingDate}` : undefined}
+        >
+          {employeeStatus}
+        </span>
+      </td>
+      <td>{doc.Date}</td>
+      <td className="col-weekday">
+        <span className={`weekday-pill${tone}`}>{weekday}</span>
+        {doc.holidayName && (
+          <span className="holiday-tag" title={`Company holiday: ${doc.holidayName}`}>
+            Holiday · {doc.holidayName}
+          </span>
+        )}
+      </td>
+      <td className="col-action">
+        <span className="mark-group" role="group" aria-label={`Attendance mark for ${doc.NAME || doc.ID} on ${doc.Date}`}>
+          {MARKS.map((mark) => {
+            const active = current === mark.value;
+            const noDays = !active && noDaysOf(doc.ID, mark);
+            // Picked mark: saved by hand, or automatic (A for no punch).
+            const how = active ? (saved ? savedText(saved) || " · saved" : " · automatic (no punch)") : "";
+            const locked = closed || !canMark;
+            return (
+              <button
+                key={mark.value}
+                type="button"
+                className={`mark-btn ${mark.className}${active ? (saved ? " active" : " active is-auto") : ""}${locked ? " is-locked" : ""}`}
+                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : `${mark.title}${how}${closed ? " · month closed" : ""}`}
+                aria-pressed={active}
+                disabled={noDays || locked}
+                aria-busy={busy || undefined}
+                onClick={() => onPick(key, current, mark.value)}
+              >
+                {mark.value}
+              </button>
+            );
+          })}
+        </span>
+      </td>
+      <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
+      <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
+      <td
+        className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
+        title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
+      >
+        {lunchTime || "–"}
+        {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
+      </td>
+      <td
+        className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
+        title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
+      >
+        {outsideTime || "–"}
+        {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
+      </td>
+      {seeSalary &&
+        (() => {
+          const pay = payOf?.get(String(doc.ID).trim());
+          const days = daysInMonthOf(doc.Date);
+          const cell = (amount, what) => (
+            <td
+              className={`col-day-amount ${amount ? "" : "punch-empty"}`}
+              title={amount ? `${what} ${rupees(amount)} ÷ ${days} days` : `No monthly ${what} on the employee master`}
+            >
+              {amount ? rupees(amount / days) : payOf ? "–" : "…"}
+              {amount ? (
+                <small className="day-amount-sub">
+                  {rupees(amount)} ÷ {days}
+                </small>
+              ) : null}
+            </td>
+          );
+          const day = daySalaryOf(doc, kind, saved, ctx);
+          return (
+            <>
+              {cell(pay?.inHand, "in hand")}
+              {cell(pay?.ctc, "CTC")}
+              <td
+                className={`col-day-amount ${day ? (day.extra ? "day-amount-extra" : day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
+                title={day ? `${day.text || day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
+              >
+                {day ? rupees(day.amount) : payOf ? "–" : "…"}
+                {day && <small className="day-amount-sub">{day.text || `${day.label} × ${shareText(day.paid)}`}</small>}
+              </td>
+            </>
+          );
+        })()}
+    </tr>
+  );
+});
+
+// A live reload of the same day or month: keep the row objects that did not
+// change, so only rows with new punches are drawn again.
+function keepUnchanged(previous, next) {
+  if (!previous.length) return next;
+  const before = new Map(previous.map((doc) => [`${doc.ID}|${doc.Date}`, doc]));
+  return next.map((doc) => {
+    const old = before.get(`${doc.ID}|${doc.Date}`);
+    return old && JSON.stringify(old) === JSON.stringify(doc) ? old : doc;
+  });
+}
 
 export default function AttendanceRegister() {
   const { user, can } = useAuth();
@@ -107,10 +287,6 @@ export default function AttendanceRegister() {
   useLive(["marks"], () => setMarksReload((n) => n + 1));
 
   const closed = Boolean(monthState?.closed);
-  // The mark a row shows: the saved one, else A for a day with no punch
-  // (Absent: not on leave, weekly off or holiday). Punches arriving later drop
-  // the automatic A.
-  const markOf = (key, kind) => marks[key]?.mark ?? (kind === "Absent" ? "A" : "");
   // Clicking the shown mark clears it (also the automatic A). Shown at once,
   // put back if the save fails.
   async function pickMark(key, current, value) {
@@ -174,7 +350,6 @@ export default function AttendanceRegister() {
       setClosing(false);
     }
   }
-  const when = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 
   // Month picked: day-by-day rows, or one summary line per employee.
   const [view, setView] = useState("days"); // "days" | "summary"
@@ -199,9 +374,25 @@ export default function AttendanceRegister() {
   const markPay = useMemo(() => Object.fromEntries(MARKS.map((m) => [m.value, m.pay])), [MARKS]);
   // Pay of a Leave page leave (any type, also one not in use any more);
   // unknown: unpaid only for LWP.
-  const payOfLeave = (code) => leaveTypes.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1);
+  const payOfLeave = useCallback(
+    (code) => leaveTypes.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1),
+    [leaveTypes]
+  );
   // A paid leave this employee gets no days of (own 0, or a 0 default).
-  const noDaysOf = (id, mark) => mark.leave && mark.pay > 0 && (ownDays.get(`${id}|${mark.value}`) ?? mark.leave.yearlyDays) === 0;
+  const noDaysOf = useCallback(
+    (id, mark) => mark.leave && mark.pay > 0 && (ownDays.get(`${id}|${mark.value}`) ?? mark.leave.yearlyDays) === 0,
+    [ownDays]
+  );
+  // Rows get one click handler that never changes (so they are not all drawn
+  // again); it runs the newest pickMark.
+  const pickRef = useRef(pickMark);
+  pickRef.current = pickMark;
+  const onPick = useCallback((key, current, value) => pickRef.current(key, current, value), []);
+  // What every row needs from the page.
+  const ctx = useMemo(
+    () => ({ MARKS, markPay, payOfLeave, noDaysOf, closed, canMark, seeSalary, payOf, onPick }),
+    [MARKS, markPay, payOfLeave, noDaysOf, closed, canMark, seeSalary, payOf, onPick]
+  );
 
   // Open on the newest day that has punches when today has none yet (the COSEC
   // feed can lag), or every employee would show as absent.
@@ -220,12 +411,17 @@ export default function AttendanceRegister() {
     if (!date && !month) return undefined;
     let cancelled = false;
     setError("");
-    if (!quiet.current) setLoading(true);
+    const silent = quiet.current;
+    if (!silent) setLoading(true);
     quiet.current = false;
     const params = { view: "register", absent: "1", limit: 10000, ...(month ? { month } : { date }) };
     api
       .get("/attendance", { params })
-      .then(({ data }) => !cancelled && setRecords(data.records || []))
+      .then(({ data }) => {
+        if (cancelled) return;
+        const next = data.records || [];
+        setRecords((previous) => (silent ? keepUnchanged(previous, next) : next));
+      })
       .catch((err) => !cancelled && setError(err.response?.data?.message || err.message))
       .finally(() => !cancelled && setLoading(false));
     return () => {
@@ -256,52 +452,111 @@ export default function AttendanceRegister() {
   });
   useLive(["leave"], () => setLeaveReload((n) => n + 1));
 
-  const rows = records.map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) }));
-  const departments = [...new Set([...records.map((d) => d.department), department].filter(Boolean))].sort();
-  const sections = [
-    ...new Set([...records.filter((d) => !department || d.department === department).map((d) => d.subDepartment), section].filter(Boolean))
-  ].sort();
-  const q = search.trim().toLowerCase();
-  // The filters above narrow the rows; the day counts below are for those.
-  const inView = rows.filter(
-    ({ doc, employeeStatus }) =>
-      (!status || employeeStatus === status) &&
-      (!department || doc.department === department) &&
-      (!section || doc.subDepartment === section) &&
-      (!q || String(doc.ID).toLowerCase().includes(q) || String(doc.NAME || "").toLowerCase().includes(q))
+  // Worked out again only when the records or a filter change (not on every
+  // mark picked or rows drawn).
+  const rows = useMemo(
+    () => records.map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) })),
+    [records]
   );
-  const count = (kind) => inView.filter((r) => r.kind === kind).length;
-  const shown = dayKind ? inView.filter((r) => r.kind === dayKind) : inView;
-  // Day salary of a row (null when the employee master has no in hand).
-  const daySalaryOf = ({ doc, kind }) => {
-    const inHand = payOf?.get(String(doc.ID).trim())?.inHand;
-    if (!inHand) return null;
-    const perDay = inHand / daysInMonthOf(doc.Date);
-    const share = paidShareOf(markOf(`${doc.ID}|${doc.Date}`, kind), kind, doc, markPay, payOfLeave);
-    return { ...share, perDay, amount: perDay * share.paid };
-  };
-  let daySalaryTotal = 0;
-  let extraDays = 0; // weekly off / holiday worked
-  if (seeSalary) {
-    for (const row of shown) {
-      const day = daySalaryOf(row);
-      daySalaryTotal += day?.amount || 0;
-      extraDays += day?.extra || 0;
+  const departments = useMemo(
+    () => [...new Set([...records.map((d) => d.department), department].filter(Boolean))].sort(),
+    [records, department]
+  );
+  const sections = useMemo(
+    () =>
+      [
+        ...new Set(
+          [...records.filter((d) => !department || d.department === department).map((d) => d.subDepartment), section].filter(Boolean)
+        )
+      ].sort(),
+    [records, department, section]
+  );
+  // Search narrows the rows a moment after typing, so the box never lags.
+  const q = useDeferredValue(search).trim().toLowerCase();
+  // The filters above narrow the rows; the day counts below are for those.
+  const inView = useMemo(
+    () =>
+      rows.filter(
+        ({ doc, employeeStatus }) =>
+          (!status || employeeStatus === status) &&
+          (!department || doc.department === department) &&
+          (!section || doc.subDepartment === section) &&
+          (!q || String(doc.ID).toLowerCase().includes(q) || String(doc.NAME || "").toLowerCase().includes(q))
+      ),
+    [rows, status, department, section, q]
+  );
+  const kindCounts = useMemo(() => {
+    const counts = {};
+    for (const { kind } of inView) counts[kind] = (counts[kind] || 0) + 1;
+    return counts;
+  }, [inView]);
+  const count = (kind) => kindCounts[kind] || 0;
+  const shown = useMemo(() => (dayKind ? inView.filter((r) => r.kind === dayKind) : inView), [inView, dayKind]);
+  // Day Salary total of every row shown (drawn or not yet), and the extra
+  // days for weekly off / holiday worked.
+  const { daySalaryTotal, extraDays } = useMemo(() => {
+    let total = 0;
+    let extra = 0;
+    if (seeSalary) {
+      for (const { doc, kind } of shown) {
+        const day = daySalaryOf(doc, kind, marks[`${doc.ID}|${doc.Date}`], ctx);
+        total += day?.amount || 0;
+        extra += day?.extra || 0;
+      }
     }
-  }
+    return { daySalaryTotal: total, extraDays: extra };
+  }, [seeSalary, shown, marks, ctx]);
   // Month summary: the filtered employees (not the Present / Absent ... buttons).
-  const summary = showSummary
-    ? monthSummary(inView, {
-        markOf,
-        markPay,
-        payOfLeave,
-        inHandOf: seeSalary ? (id) => payOf?.get(id.trim())?.inHand : null,
-        leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
-      })
-    : null;
+  const summary = useMemo(
+    () =>
+      showSummary
+        ? monthSummary(inView, {
+            markOf: (key, kind) => markShown(marks[key], kind),
+            markPay,
+            payOfLeave,
+            inHandOf: seeSalary ? (id) => payOf?.get(id.trim())?.inHand : null,
+            leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
+          })
+        : null,
+    [showSummary, inView, marks, markPay, payOfLeave, seeSalary, payOf, MARKS]
+  );
   const markTitles = Object.fromEntries(MARKS.map((m) => [m.value, m.title]));
-  // A hand-saved mark's tooltip: who saved it and when.
-  const savedText = (saved) => (saved?.by || saved?.at ? ` · saved${saved.by ? ` by ${saved.by}` : ""}${saved.at ? `, ${when(saved.at)}` : ""}` : "");
+
+  // Rows drawn so far: STEP for each new filter, STEP more each time the
+  // table is scrolled near its end (live reloads keep what is drawn).
+  const drawKey = [date, month, department, section, status, dayKind, q].join("|");
+  const [draw, setDraw] = useState({ key: drawKey, count: STEP });
+  const drawn = draw.key === drawKey ? draw.count : STEP;
+  const moreRef = useRef(null);
+  useEffect(() => {
+    const el = moreRef.current;
+    if (!el) return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => entries.some((e) => e.isIntersecting) && setDraw({ key: drawKey, count: drawn + STEP }),
+      { root: scrollParentOf(el), rootMargin: "800px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [drawKey, drawn, shown.length, loading, showSummary]);
+
+  // The Date and Month boxes load once a whole date is typed (see useTypedValue).
+  const [dateTyped, setDateTyped] = useTypedValue(
+    date,
+    (value) => {
+      setDate(value);
+      setMonth("");
+    },
+    wholeDate
+  );
+  const [monthTyped, setMonthTyped] = useTypedValue(
+    month,
+    (value) => {
+      setMonth(value);
+      // Month cleared: back to one day (today).
+      setDate(value ? "" : isoOf(new Date()));
+    },
+    (value) => value === "" || wholeDate(value)
+  );
 
   return (
     <div>
@@ -362,11 +617,11 @@ export default function AttendanceRegister() {
           <input
             id="ar-date"
             type="date"
-            value={date}
-            onChange={(e) => {
-              setDate(e.target.value);
-              setMonth("");
-            }}
+            value={dateTyped}
+            min="2000-01-01"
+            aria-invalid={Boolean(dateTyped) && !wholeDate(dateTyped)}
+            title={dateTyped && !wholeDate(dateTyped) ? "Type the whole year, e.g. 2026" : undefined}
+            onChange={(e) => setDateTyped(e.target.value)}
           />
         </div>
         <div className="field-group">
@@ -374,12 +629,11 @@ export default function AttendanceRegister() {
           <input
             id="ar-month"
             type="month"
-            value={month}
-            onChange={(e) => {
-              setMonth(e.target.value);
-              // Month cleared: back to one day (today).
-              setDate(e.target.value ? "" : isoOf(new Date()));
-            }}
+            value={monthTyped}
+            min="2000-01"
+            aria-invalid={Boolean(monthTyped) && !wholeDate(monthTyped)}
+            title={monthTyped && !wholeDate(monthTyped) ? "Type the whole year, e.g. 2026" : undefined}
+            onChange={(e) => setMonthTyped(e.target.value)}
           />
         </div>
         <div className="field-group">
@@ -554,122 +808,18 @@ export default function AttendanceRegister() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map(({ doc, kind, employeeStatus }) => {
-                  const punches = punchCount(doc);
-                  const total = punches ? totalWorkingText(doc) : "";
-                  const lunchTime = punches ? lunchTimeText(doc) : "";
-                  const outs = punches ? lunchOutCount(doc) : 0;
-                  const outside = punches ? outsideBreaks(doc) : [];
-                  const outsideTime = punches ? outsideTimeText(doc) : "";
+                {shown.slice(0, drawn).map(({ doc, kind, employeeStatus }) => {
+                  const key = `${doc.ID}|${doc.Date}`;
                   return (
-                    <tr key={`${doc.ID}|${doc.Date}`}>
-                      <td className="col-emp">
-                        {doc.ID}
-                        {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
-                      </td>
-                      <td className="col-name">{doc.NAME || "–"}</td>
-                      <td className="col-name">{doc.department || "–"}</td>
-                      <td className="col-name">{doc.subDepartment || "–"}</td>
-                      <td className="col-status">
-                        <span
-                          className={`pill ${employeeStatus === "Inactive" ? "pill-left" : "pill-good"}`}
-                          title={employeeStatus === "Inactive" && doc.leavingDate ? `Left on ${doc.leavingDate}` : undefined}
-                        >
-                          {employeeStatus}
-                        </span>
-                      </td>
-                      <td>{doc.Date}</td>
-                      {(() => {
-                        // Sunday red; a company holiday (Holidays page) orange, with its name below.
-                        const weekday = weekdayOf(doc.Date);
-                        const tone = weekday === "Sunday" ? " weekday-sunday" : doc.holidayName ? " weekday-holiday" : "";
-                        return (
-                          <td className="col-weekday">
-                            <span className={`weekday-pill${tone}`}>{weekday}</span>
-                            {doc.holidayName && (
-                              <span className="holiday-tag" title={`Company holiday: ${doc.holidayName}`}>
-                                Holiday · {doc.holidayName}
-                              </span>
-                            )}
-                          </td>
-                        );
-                      })()}
-                      <td className="col-action">
-                        <span className="mark-group" role="group" aria-label={`Attendance mark for ${doc.NAME || doc.ID} on ${doc.Date}`}>
-                          {MARKS.map((mark) => {
-                            const key = `${doc.ID}|${doc.Date}`;
-                            const current = markOf(key, kind);
-                            const active = current === mark.value;
-                            const saved = marks[key];
-                            const noDays = !active && noDaysOf(doc.ID, mark);
-                            // Picked mark: saved by hand, or automatic (A for no punch).
-                            const how = active ? (saved ? savedText(saved) || " · saved" : " · automatic (no punch)") : "";
-                            const locked = closed || !canMark;
-                            return (
-                              <button
-                                key={mark.value}
-                                type="button"
-                                className={`mark-btn ${mark.className}${active ? (saved ? " active" : " active is-auto") : ""}${locked ? " is-locked" : ""}`}
-                                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : `${mark.title}${how}${closed ? " · month closed" : ""}`}
-                                aria-pressed={active}
-                                disabled={noDays || locked}
-                                aria-busy={saving.has(key) || undefined}
-                                onClick={() => pickMark(key, current, mark.value)}
-                              >
-                                {mark.value}
-                              </button>
-                            );
-                          })}
-                        </span>
-                      </td>
-                      <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches || "–"}</td>
-                      <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
-                      <td
-                        className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
-                        title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
-                      >
-                        {lunchTime || "–"}
-                        {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
-                      </td>
-                      <td
-                        className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
-                        title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
-                      >
-                        {outsideTime || "–"}
-                        {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
-                      </td>
-                      {seeSalary && (() => {
-                        const pay = payOf?.get(String(doc.ID).trim());
-                        const days = daysInMonthOf(doc.Date);
-                        const cell = (amount, what) => (
-                          <td
-                            className={`col-day-amount ${amount ? "" : "punch-empty"}`}
-                            title={amount ? `${what} ${rupees(amount)} ÷ ${days} days` : `No monthly ${what} on the employee master`}
-                          >
-                            {amount ? rupees(amount / days) : payOf ? "–" : "…"}
-                            {amount ? (
-                              <small className="day-amount-sub">
-                                {rupees(amount)} ÷ {days}
-                              </small>
-                            ) : null}
-                          </td>
-                        );
-                        const day = daySalaryOf({ doc, kind });
-                        return (
-                          <>
-                            {cell(pay?.inHand, "in hand")}
-                            {cell(pay?.ctc, "CTC")}
-                            <td
-                              className={`col-day-amount ${day ? (day.extra ? "day-amount-extra" : day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
-                              title={day ? `${day.text || day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
-                            >
-                              {day ? rupees(day.amount) : payOf ? "–" : "…"}
-                              {day && <small className="day-amount-sub">{day.text || `${day.label} × ${shareText(day.paid)}`}</small>}
-                            </td>
-                          </>
-                        );
-                      })()}
-                    </tr>
+                    <RegisterRow
+                      key={key}
+                      doc={doc}
+                      kind={kind}
+                      employeeStatus={employeeStatus}
+                      saved={marks[key]}
+                      busy={saving.has(key)}
+                      ctx={ctx}
+                    />
                   );
                 })}
               </tbody>
@@ -686,6 +836,11 @@ export default function AttendanceRegister() {
                 </tfoot>
               )}
             </table>
+            {drawn < shown.length && (
+              <p ref={moreRef} className="ar-more" role="status">
+                Showing {drawn.toLocaleString("en-IN")} of {shown.length.toLocaleString("en-IN")} rows · more appear as you scroll
+              </p>
+            )}
           </div>
         </div>
         </>

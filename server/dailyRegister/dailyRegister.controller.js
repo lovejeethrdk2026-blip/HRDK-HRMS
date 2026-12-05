@@ -139,7 +139,10 @@ async function withAbsentDays(records, { m, y, day, wanted }) {
 async function markDayKinds(rows, { m, y }) {
   const [weeklyOffs, holidays] = await Promise.all([
     employeeWeeklyOffs(),
-    Holiday.find({ date: { $regex: `^${y}-${m}-` } }, { _id: 0, date: 1, name: 1 }).lean()
+    // Kept in memory (utils/memo.js) until a Holidays page save.
+    memo("holidays", `month:${y}-${m}`, 10 * 60 * 1000, () =>
+      Holiday.find({ date: { $regex: `^${y}-${m}-` } }, { _id: 0, date: 1, name: 1 }).lean()
+    )
   ]);
   const holidayOn = new Map(holidays.map((h) => [toDisplayDate(h.date), h.name]));
   for (const row of rows) {
@@ -168,6 +171,11 @@ async function getAttendance(req, res) {
   // cache (attendanceCache.js) instead of a fresh read from Atlas.
   if (req.query.view === "register" && (month || date)) {
     const [y, m] = (month || date).split("-"); // "YYYY-MM" or "YYYY-MM-DD"
+    // A year still being typed in the date box (0020) would list every
+    // employee as absent for a month of year 20.
+    if (!/^\d{4}$/.test(y) || Number(y) < 2000 || !(Number(m) >= 1 && Number(m) <= 12)) {
+      return res.status(400).json({ message: "Pick a date from the year 2000 on." });
+    }
     const day = month ? null : toDisplayDate(date);
     const ids = scope ? new Set(scope.ids) : null;
     const wanted = (id, rowDate) =>
