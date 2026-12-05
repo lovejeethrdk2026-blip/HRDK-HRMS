@@ -8,8 +8,7 @@ import { employeeShifts } from "../dailyRegister/employeeShifts.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
 import { applyLeave, cancelLeave, listBalances, listTypes } from "../leave/leave.controller.js";
 import { LeaveApplication } from "../leave/models/Leave.js";
-import { PaySheetError } from "../paySheet/paySheet.controller.js";
-import { finishedMonths, payslipOf } from "./monthPay.js";
+import { fetchPaySheet, PaySheetError } from "../paySheet/paySheet.controller.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { appFeatures } from "../appSettings/appSettings.route.js";
 import * as stats from "../../ADMIN/src/utils/attendanceStats.js";
@@ -328,39 +327,103 @@ export const cancelMyLeave = handle(async (req, res) => {
   res.json(await run(cancelLeave, { params: { id: req.params.id }, body: { remarks: "Cancelled by employee" } }));
 });
 
-// ---------- payslips (portal/monthPay.js) ----------
-// The salary the app shows is the full monthly split from Add Employee >
-// Joining & pay (that month's CTC, the employee's pay version). No Matrix
-// punch days, no BC365.
+// ---------- payslips (Pay Sheet 1, BC365) ----------
+// The salary the app shows is what BC365 says was paid: Pay Sheet 1 rows of
+// that month whose BC Initials No. is the employee's Matrix (COSEC) ID. The
+// rows come through paySheet.controller.js, which keeps every answer in
+// MongoDB ("paysheet_cache"), so a server that can't reach the Pay Sheet app
+// (Render) still answers from what the office server fetched.
 
-const profileFor = (id) => EmployeeProfile.findOne({ $or: [{ initialsNo: id }, { employeeId: id }] }).lean();
+const round = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const sum = (rows, ...keys) => round(rows.reduce((total, row) => total + keys.reduce((s, k) => s + (Number(row[k]) || 0), 0), 0));
 
-// GET /api/me/payslips -> [{ month, net, released }] finished months, newest first
-export const payslips = handle(async (req, res) => {
-  const profile = await profileFor(req.employeeId);
-  if (!profile) return res.json([]);
-  const result = [];
-  for (const month of finishedMonths(profile)) {
-    const slip = payslipOf(profile, month);
-    if (slip) result.push({ month, net: slip.net, released: true });
+function monthRange(month) {
+  const [y, m] = month.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return [`${month}-01`, `${month}-${pad(last)}`];
+}
+
+// This employee's Pay Sheet 1 rows for a month (one per salary type).
+async function payRows(id, month) {
+  const [from, to] = monthRange(month);
+  const rows = await fetchPaySheet(1, from, to);
+  return (Array.isArray(rows) ? rows : []).filter((row) => String(row.initials ?? "").trim() === String(id));
+}
+
+// The last 12 finished months (India time), newest first.
+function payMonths() {
+  const now = new Date(Date.now() + 5.5 * 3600000);
+  const months = [];
+  for (let i = 1; i <= 12; i++) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    months.push(`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`);
   }
-  res.json(result);
+  return months;
+}
+
+// GET /api/me/payslips -> [{ month, net, released }] months BC365 paid, newest first
+// A month BC365 can't give right now is left out; only when no month comes
+// back at all is it an error.
+export const payslips = handle(async (req, res) => {
+  const months = payMonths();
+  const found = [];
+  let firstError = null;
+  // A few months at a time, so BC365 is not hit with a whole year at once.
+  for (let i = 0; i < months.length; i += 4) {
+    const batch = months.slice(i, i + 4);
+    const answers = await Promise.allSettled(batch.map((month) => payRows(req.employeeId, month)));
+    answers.forEach((answer, j) => {
+      if (answer.status === "rejected") firstError ||= answer.reason;
+      else if (answer.value.length) found.push({ month: batch[j], net: sum(answer.value, "netAmount"), released: true });
+    });
+  }
+  if (!found.length && firstError) throw firstError;
+  res.json(found);
 });
 
-// GET /api/me/payslips/:month -> { month, days, earnings, deductions, totalEarnings, totalDeductions, net }
+// GET /api/me/payslips/:month -> { month, salaryTypes, earnings, deductions, totalEarnings, totalDeductions, net }
 export const payslip = handle(async (req, res) => {
   const month = req.params.month;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail(400, "Month must be YYYY-MM");
   res.json(await payslipData(req.employeeId, month));
 });
 
-// One month's payslip figures, for the app screen and the PDF.
+// One month's payslip figures from Pay Sheet 1 (BC365), for the app screen
+// and the PDF.
 async function payslipData(id, month) {
-  const profile = await profileFor(id);
-  if (!profile) fail(404, "HR has not created your full profile yet. Ask HR.");
-  const slip = payslipOf(profile, month);
-  if (!slip) fail(404, "No payslip for this month");
-  return slip;
+  const mine = await payRows(id, month);
+  if (!mine.length) fail(404, "No payslip for this month");
+  const earnings = [
+    ["Basic", "basicWages", "basicSalary"],
+    ["House rent allowance", "houseRentAllowanceWages", "houseRentAllowanceSalary"],
+    ["Transport allowance", "transportAllowanceWages", "transportAllowanceSalary"],
+    ["Special allowance", "specialAllowanceWage", "specialAllowanceSalary"],
+    ["Incentive", "incentiveWages", "incentives"],
+    ["Bonus", "bonusWages", "bonusSalary"],
+    ["Statutory bonus", "statutoryBonus1Wages", "statutoryBonus1Salary", "statutoryBonus2Wages", "statutoryBonus2Salary"],
+    ["Stipend", "stipendWages", "stipendSalary"],
+    ["Overtime", "overtimeWages", "overtimeSalary"]
+  ]
+    .map(([label, ...keys]) => ({ label, amount: sum(mine, ...keys) }))
+    .filter((row) => row.amount);
+  const deductions = [
+    ["PF", "pfEmployee"],
+    ["ESIC", "esiEmployee"],
+    ["Professional tax", "professionalTax"],
+    ["TDS", "tdsOnSalary"]
+  ]
+    .map(([label, key]) => ({ label, amount: sum(mine, key) }))
+    .filter((row) => row.amount);
+  return {
+    month,
+    source: "bc365",
+    salaryTypes: [...new Set(mine.map((row) => row.salaryType).filter(Boolean))],
+    earnings,
+    deductions,
+    totalEarnings: sum(mine, "totalEarnings"),
+    totalDeductions: sum(mine, "totalDeductions"),
+    net: sum(mine, "netAmount")
+  };
 }
 
 // ---------- payslip PDF ----------

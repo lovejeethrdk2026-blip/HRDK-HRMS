@@ -6,9 +6,9 @@ import { payVersionIds } from "../utils/salaryFormulas.js";
 
 // Salary slip PDF for the employee app, laid out like the BC365 pay slip:
 // company header, employee details, Earnings | Deductions, gross / net and net
-// pay in words. The money is the full monthly salary from Joining & pay
-// (portal/monthPay.js, the employee's pay version); the details from the
-// employee's profile. No days or tax working on this slip.
+// pay in words. The money comes from Pay Sheet 1 (BC365, portal/me.controller.js
+// payslipData); the details from the employee's HRMS profile. BC365's Pay Sheet
+// rows hold amounts only, so days worked and the tax working are not on this slip.
 
 const LOGO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "assets", "hrdk-logo.png");
 const COMPANY = "HRDK JEWEL CRAFT LIMITED";
