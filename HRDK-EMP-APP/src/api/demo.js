@@ -129,6 +129,10 @@ function payslip(month) {
       { label: "ESIC", amount: 0 },
       { label: "Professional Tax", amount: 200 }
     ],
+    source: "bc365",
+    salaryTypes: ["Salary"],
+    totalEarnings: 30450,
+    totalDeductions: 2000,
     net: 28450
   };
 }

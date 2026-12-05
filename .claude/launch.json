@@ -31,6 +31,15 @@
         "cd HRDK-EMP-APP && npx expo start --web --port 8090"
       ],
       "port": 8090
+    },
+    {
+      "name": "emp-app-demo",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd HRDK-EMP-APP && set EXPO_PUBLIC_DEMO=1&& npx expo start --web --port 8091"
+      ],
+      "port": 8091
     }
   ]
 }
