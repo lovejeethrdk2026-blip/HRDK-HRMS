@@ -1,5 +1,6 @@
 import Attendance from "./models/Attendance.js";
 import Employee from "./models/Employee.js";
+import { ourStatuses, withOurStatus } from "./employeeStatus.js";
 
 // The Daily Register reads a whole month at a time (~6000 day records, ~1.2 MB).
 // Pulling that from Atlas on every visit took 15+ seconds, so each month asked
@@ -97,25 +98,36 @@ export function warmAttendanceCache() {
 const EMPLOYEE_TTL_MS = 5 * 60 * 1000;
 let employees = null; // { at, byId: Map(employeeId -> row) }
 let employeesLoading = null;
+let employeesGen = 0; // bumped by clearEmployeeMaster: a load begun before is not kept
 
 function loadEmployees() {
-  employeesLoading ??= Employee.find(
-    {},
-    { _id: 0, employeeId: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }
-  )
-    .lean()
-    .then((rows) => {
-      employees = { at: Date.now(), byId: new Map(rows.map((row) => [String(row.employeeId), row])) };
-      return employees.byId;
+  const gen = employeesGen;
+  employeesLoading ??= Promise.all([
+    Employee.find({}, { _id: 0, employeeId: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }).lean(),
+    ourStatuses()
+  ])
+    .then(([rows, statuses]) => {
+      // HR's own Active / Left (COSEC Employees page) over the COSEC flag.
+      const byId = new Map(rows.map((row) => [String(row.employeeId), withOurStatus(row, statuses)]));
+      if (gen === employeesGen) employees = { at: Date.now(), byId };
+      return byId;
     })
     .finally(() => (employeesLoading = null));
   return employeesLoading;
 }
 
 // employeeId -> { department, section, isActive, leavingDate }, at most
-// EMPLOYEE_TTL_MS old (re-read in the background after that).
+// EMPLOYEE_TTL_MS old (re-read in the background after that). isActive and
+// leavingDate are HR's status where one is saved, else COSEC's.
 export async function employeeMaster() {
   if (!employees) return loadEmployees();
   if (Date.now() - employees.at > EMPLOYEE_TTL_MS) loadEmployees().catch(() => {});
   return employees.byId;
+}
+
+// After HR saves an Active / Left: read the master again on next use.
+export function clearEmployeeMaster() {
+  employeesGen += 1;
+  employees = null;
+  employeesLoading = null;
 }

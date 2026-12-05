@@ -24,6 +24,7 @@ const BulkShift = pageCode(() => import("./pages/BulkShift"));
 const AppLogins = pageCode(() => import("./pages/AppLogins"));
 const Attendance = pageCode(() => import("./pages/Attendance"));
 const AttendanceRegister = pageCode(() => import("./pages/AttendanceRegister"));
+const CosecEmployees = pageCode(() => import("./pages/CosecEmployees"));
 const Dashboard = pageCode(() => import("./pages/Dashboard"));
 const Departments = pageCode(() => import("./pages/Departments"));
 const Leave = pageCode(() => import("./pages/Leave"));
@@ -51,6 +52,7 @@ const PAGES = {
   attendanceAll: (props) => <Attendance view="latest" {...props} />,
   headCount: (props) => <Attendance view="headcount" {...props} />,
   nightShift: (props) => <Attendance view="night" {...props} />,
+  cosecEmployees: CosecEmployees, // Daily Register > COSEC Employees: HR's own Active / Left
   attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
   leave: Leave, // Leave > Leave: requests (apply, approve)
   leaveTypes: (props) => <Leave view="types" {...props} />,
@@ -113,6 +115,7 @@ const PAGE_PERMISSION = {
   attendanceAll: "attendance.view",
   headCount: "attendance.view",
   nightShift: "attendance.view",
+  cosecEmployees: "attendance.view", // setting Active / Left needs attendance.status
   attendanceRegister: "attendance.view",
   leave: "leave.view",
   leaveTypes: "leave.view", // editing needs leave.manage

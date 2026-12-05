@@ -23,6 +23,13 @@ const employeeSchema = new mongoose.Schema(
       default: ""
     },
 
+    // COSEC's Section (GOLD, SILKY, OFFICE ...), active flag and leaving date
+    // ("DD-MM-YYYY" or ""), copied by cosecSync.js like the name. HR's own
+    // Active / Left (COSEC Employees page, EmployeeStatus.js) wins over these.
+    section: String,
+    isActive: Boolean,
+    leavingDate: String,
+
     // When this row was last copied from the COSEC master.
     syncedAt: {
       type: Date,

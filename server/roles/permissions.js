@@ -24,7 +24,8 @@ export const PERMISSIONS = [
       { key: "attendance.view", label: "See the daily register" },
       { key: "attendance.sync", label: "Sync from COSEC" },
       { key: "attendance.export", label: "Export to Excel" },
-      { key: "attendance.nightshift", label: "Mark night shift staff" }
+      { key: "attendance.nightshift", label: "Mark night shift staff" },
+      { key: "attendance.status", label: "Set employees Active / Left (COSEC Employees page)" }
     ]
   },
   {

@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import Employee from "../dailyRegister/models/Employee.js";
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { monthRecords } from "../dailyRegister/attendanceCache.js";
+import { ourStatuses, withOurStatus } from "../dailyRegister/employeeStatus.js";
 import { applyNightShift } from "../dailyRegister/nightShift.js";
 import { employeeShifts } from "../dailyRegister/employeeShifts.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
@@ -82,11 +83,13 @@ const handle = (fn) =>
 // ---------- who ----------
 
 async function employeeFor(id) {
-  const master = await Employee.findOne(
+  const found = await Employee.findOne(
     { employeeId: id },
     { _id: 0, employeeId: 1, name: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }
   ).lean();
-  if (!master) return null;
+  if (!found) return null;
+  // HR's own Active / Left (COSEC Employees page) over the COSEC flag.
+  const master = withOurStatus(found, await ourStatuses());
   const profile = await EmployeeProfile.findOne(
     { $or: [{ initialsNo: id }, { employeeId: id }] },
     { _id: 0, employeeId: 1, designation: 1, joiningDate: 1, reportingManager: 1, mobile: 1, shift: 1, subDepartment: 1 }

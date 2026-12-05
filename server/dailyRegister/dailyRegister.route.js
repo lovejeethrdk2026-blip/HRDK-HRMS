@@ -10,6 +10,7 @@ import {
   syncStatus,
   syncNow
 } from "./dailyRegister.controller.js";
+import { listEmployeeStatus, saveEmployeeStatus } from "./employeeStatus.controller.js";
 import { isLoggedIn } from "../middleware/auth.js";
 import { cacheGet } from "../utils/memo.js";
 
@@ -30,6 +31,10 @@ router.get("/departments", getRegisterDepartments); // COSEC departments, for th
 // Night shift staff: their punches are grouped noon to noon (nightShift.js).
 router.get("/night-shift", getNightShiftStaff);
 router.put("/night-shift/:employeeId", setNightShift);
+
+// COSEC Employees: HR's own Active / Left over the COSEC flag (employeeStatus.controller.js).
+router.get("/employee-status", listEmployeeStatus);
+router.put("/employee-status", saveEmployeeStatus);
 
 // COSEC punch sync: how the last run went, and an on-demand run.
 router.get("/sync", syncStatus);

@@ -32,6 +32,7 @@ import Punch from "./models/Punch.js";
 import CosecEmployee from "./models/CosecEmployee.js";
 import CosecDayRecord from "./models/CosecDayRecord.js";
 import Employee from "./models/Employee.js";
+import { clearEmployeeMaster } from "./attendanceCache.js";
 import { COSEC_DB_NAME } from "../config/cosecDb.js";
 import { IN_DEVICES, OUT_DEVICES, gateDirection } from "./devices.js";
 
@@ -334,13 +335,28 @@ async function syncDayKeyedRecords(nameOf, { full = false } = {}) {
 
 // ---------- employees ----------
 
-// Copies employee ID, name and department from the COSEC employee master
-// into this app's own `employees` collection (models/Employee.js); nothing
-// else from the master is kept. Rows missing from the source are kept. Only
-// employees whose name or department changed since this process last wrote
-// them are sent (like lastWritten above).
-const lastMirrored = new Map(); // employeeId -> "name|department"
-const mirrorKey = (row) => `${String(row.name || row.fullName || "").trim()}|${String(row.department || "").trim()}`;
+// Copies employee ID, name, department, section, active flag and leaving date
+// from the COSEC employee master into this app's own `employees` collection
+// (models/Employee.js), so marking someone Left in COSEC (Matrix) reaches the
+// Attendance Register, leave lists and the app within one sync. Until
+// 2026-12-05 only name and department were copied, so the active flag,
+// leaving date and section here went stale. HR's own Active / Left (COSEC
+// Employees page) still wins over these. Rows missing from the source are
+// kept. Only employees changed since this process last wrote them are sent
+// (like lastWritten above).
+const lastMirrored = new Map(); // employeeId -> mirrorKey
+function mirrorFields(row) {
+  const fields = {
+    name: String(row.name || row.fullName || "").trim(),
+    department: String(row.department || "").trim()
+  };
+  // Only what the master actually sends: a missing field keeps what is here.
+  if (typeof row.section === "string") fields.section = row.section.trim();
+  if (typeof row.isActive === "boolean") fields.isActive = row.isActive;
+  if (typeof row.leavingDate === "string" || row.leavingDate === null) fields.leavingDate = String(row.leavingDate || "").trim();
+  return fields;
+}
+const mirrorKey = (row) => JSON.stringify(mirrorFields(row));
 
 async function mirrorEmployees(allRows) {
   const now = new Date();
@@ -353,8 +369,7 @@ async function mirrorEmployees(allRows) {
           update: {
             $set: {
               employeeId: String(row.employeeId),
-              name: String(row.name || row.fullName || "").trim(),
-              department: String(row.department || "").trim(),
+              ...mirrorFields(row),
               syncedAt: now
             }
           },
@@ -365,6 +380,8 @@ async function mirrorEmployees(allRows) {
     await Employee.bulkWrite(ops, { ordered: false });
     for (const row of rows.slice(i, i + WRITE_BATCH)) lastMirrored.set(String(row.employeeId), mirrorKey(row));
   }
+  // Active / Left or section changed: the register reads the master again.
+  if (rows.length) clearEmployeeMaster();
 }
 
 let warnedMissingMaster = false;
@@ -376,7 +393,7 @@ let warnedMissingMaster = false;
 async function loadEmployees() {
   let rows = await CosecEmployee.find(
     {},
-    { _id: 0, employeeId: 1, name: 1, fullName: 1, department: 1 }
+    { _id: 0, employeeId: 1, name: 1, fullName: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }
   ).lean();
   rows = rows.filter((row) => row.employeeId);
 

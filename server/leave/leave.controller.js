@@ -1,5 +1,6 @@
 import Employee from "../dailyRegister/models/Employee.js";
 import { registerScope } from "../dailyRegister/registerScope.js";
+import { ourStatuses, withOurStatus } from "../dailyRegister/employeeStatus.js";
 import User from "../users/models/User.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { DEFAULT_LEAVE_TYPES, FIXED_LEAVE_CODES, LeaveAdjustment, LeaveApplication, LeaveQuota, LeaveType } from "./models/Leave.js";
@@ -157,8 +158,11 @@ export const listEmployees = handle(async (req, res) => {
     isActive: 1,
     leavingDate: 1
   }).lean();
+  // HR's own Active / Left (COSEC Employees page) over the COSEC flag.
+  const statuses = await ourStatuses();
   res.json(
     rows
+      .map((row) => withOurStatus(row, statuses))
       .filter((row) => row.isActive !== false && !row.leavingDate)
       .map((row) => ({
         employeeId: String(row.employeeId),
@@ -329,7 +333,7 @@ export const listBalances = handle(async (req, res) => {
   const fyStart = `${fy}-04-01`;
   const fyEnd = `${fy + 1}-03-31`;
 
-  const [types, employees, apps, adjustments, quotas] = await Promise.all([
+  const [types, employees, apps, adjustments, quotas, statuses] = await Promise.all([
     allTypes(),
     Employee.find(idFilter, { _id: 0, employeeId: 1, name: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }).lean(),
     LeaveApplication.find({
@@ -339,7 +343,8 @@ export const listBalances = handle(async (req, res) => {
       toDate: { $gte: fyStart }
     }).lean(),
     LeaveAdjustment.find({ ...idFilter, fy }).lean(),
-    LeaveQuota.find(idFilter, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean()
+    LeaveQuota.find(idFilter, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean(),
+    ourStatuses()
   ]);
   const ownDays = new Map(quotas.map((q) => [`${q.employeeId}|${q.type}`, q.days]));
 
@@ -354,6 +359,7 @@ export const listBalances = handle(async (req, res) => {
   const adjust = new Map(adjustments.map((a) => [`${a.employeeId}|${a.type}`, a]));
 
   const rows = employees
+    .map((e) => withOurStatus(e, statuses))
     .filter((e) => e.isActive !== false && !e.leavingDate)
     .map((e) => {
       const id = String(e.employeeId);

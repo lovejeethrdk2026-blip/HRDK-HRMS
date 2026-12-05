@@ -8767,6 +8767,13 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .lv-table tr.is-ticked td { background: var(--teal-soft); }
 .lv-setup-bulk input.lv-setup-note { width: 220px; }
 
+/* Daily Register > COSEC Employees */
+.ce-bulk-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-faint); }
+.lv-setup-bulk .ce-bulk-field input { width: 150px; }
+.ce-sub { font-size: 11px; color: var(--text-faint); white-space: nowrap; }
+.ce-actions { white-space: nowrap; }
+.ce-actions .btn + .btn { margin-left: 4px; }
+
 /* Leave Types: one row per leave. */
 .lv-types-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
 .lv-types-stats { display: flex; flex-wrap: wrap; gap: 8px; }

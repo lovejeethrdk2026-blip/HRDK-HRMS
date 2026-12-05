@@ -103,9 +103,11 @@ export const MENU = [
         key: "attendanceMenu",
         label: "Daily Register",
         icon: "check",
-        // All four are views of pages/Attendance.jsx.
+        // Views of pages/Attendance.jsx, apart from COSEC Employees.
         items: [
           { key: "attendanceAll", label: "All Employees" },
+          // Everyone on the COSEC master, with HR's own Active / Left (pages/CosecEmployees.jsx).
+          { key: "cosecEmployees", label: "COSEC Employees" },
           { key: "headCount", label: "Head Count" },
           { key: "attendance", label: "Daily Register" },
           { key: "nightShift", label: "Night Shift" }
