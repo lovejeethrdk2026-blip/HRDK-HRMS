@@ -5,6 +5,10 @@ import MongoStore from "connect-mongo";
 // the browser only keeps and sends the login cookie if it is SameSite=None +
 // Secure. Render sets RENDER=true; CROSS_SITE_COOKIE=1 forces it elsewhere
 // (needs https). Locally the admin goes through the Vite proxy, same site.
+// It is also Partitioned (CHIPS): browsers that block third-party cookies
+// (Incognito, Samsung Internet, Chrome with that setting) dropped the plain
+// cookie, so login "worked" and was lost at once; a partitioned cookie is
+// kept for the admin site only, which is all the login needs.
 const crossSite = process.env.RENDER === "true" || process.env.CROSS_SITE_COOKIE === "1";
 
 // Every API request needs its login session. Read from MongoDB each time, that
@@ -96,6 +100,22 @@ const store = new CachedMongoStore({
 // everywhere, new password, new role, user deleted).
 export const forgetUserSessions = (userId, exceptSid) => store.forgetUser(userId, exceptSid);
 
+// Removes the login cookie. Cross-site it must carry the same SameSite=None,
+// Secure and Partitioned as the cookie itself or the browser ignores it. It
+// also removes the plain (not partitioned) cookie browsers kept from before
+// 2026-12-05: browsers send that older cookie first, so a stale id in it would
+// hide a fresh login. keepCurrent: only that old cookie (used at login, where
+// express-session is about to set the new one).
+export function clearLoginCookie(res, { keepCurrent = false } = {}) {
+  if (!crossSite) {
+    if (!keepCurrent) res.clearCookie("connect.sid");
+    return;
+  }
+  const options = { path: "/", httpOnly: true, secure: true, sameSite: "none" };
+  res.clearCookie("connect.sid", options);
+  if (!keepCurrent) res.clearCookie("connect.sid", { ...options, partitioned: true });
+}
+
 // Login sessions, saved in MongoDB so a server restart does not log anyone out.
 const sessionMiddleware = session({
   proxy: crossSite, // behind Render's https proxy: trust X-Forwarded-Proto for the Secure cookie
@@ -106,7 +126,7 @@ const sessionMiddleware = session({
   store,
   cookie: {
     httpOnly: true,
-    ...(crossSite ? { sameSite: "none", secure: true } : {}),
+    ...(crossSite ? { sameSite: "none", secure: true, partitioned: true } : {}),
     maxAge: 1000 * 60 * 60 * 8 // 8 hours
   }
 });

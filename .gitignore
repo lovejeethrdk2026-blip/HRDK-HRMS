@@ -7,3 +7,5 @@ server/uploads/
 # company data - keep out of public repo
 reports/
 /*.xlsx
+# data backups made before changing payroll/tax data (employee data)
+/backup-*/

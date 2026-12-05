@@ -5,7 +5,7 @@ import Role from "../roles/models/Role.js";
 import { accessFor } from "../roles/roles.controller.js";
 import { departmentAccess, registerAccess, validateAccess } from "./userAccess.js";
 import { ONLINE_MS, clearLastSeen } from "../middleware/lastSeen.js";
-import { forgetUserSessions } from "../config/session.js";
+import { clearLoginCookie, forgetUserSessions } from "../config/session.js";
 
 // Admin passwords: bcrypt cost 12 (old cost-10 hashes still log in fine).
 const HASH_COST = 12;
@@ -142,6 +142,7 @@ export const login = async (req, res) => {
     req.session.role = user.role;
     await new Promise((resolve, reject) => req.session.save((err) => (err ? reject(err) : resolve())));
 
+    clearLoginCookie(res, { keepCurrent: true }); // a pre-Partitioned cookie would shadow this login
     res.json({ message: "Login successful", username: user.username, role: user.role });
   } catch (error) {
     serverError(res, error);
@@ -152,7 +153,7 @@ export const login = async (req, res) => {
 export const logout = async (req, res) => {
   if (req.session.userId) await clearLastSeen(req.session.userId).catch(() => {});
   req.session.destroy(() => {
-    res.clearCookie("connect.sid");
+    clearLoginCookie(res);
     res.json({ message: "Logged out" });
   });
 };
@@ -168,7 +169,7 @@ export const logoutAll = async (req, res) => {
 
     // also end this request's session, so it is not saved again
     req.session.destroy(() => {
-      res.clearCookie("connect.sid");
+      clearLoginCookie(res);
       res.json({ message: "Logged out from all devices", sessionsEnded: result.deletedCount });
     });
   } catch (error) {
