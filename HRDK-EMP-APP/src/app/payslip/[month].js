@@ -51,7 +51,16 @@ export default function Payslip() {
               <Legend color={c.gold} label="Earned" value={rupees(data.totalEarnings)} />
               <Legend color={c.bad} label="Deducted" value={rupees(data.totalDeductions)} />
             </View>
-            {data.salaryTypes?.length ? <Text style={[type.small, { color: c.muted }]}>Paid as {data.salaryTypes.join(" and ").toLowerCase()}</Text> : null}
+            {data.salaryTypes?.length || data.source === "bc365" ? (
+              <Text style={[type.small, { color: c.muted }]}>
+                {[
+                  data.salaryTypes?.length ? `Paid as ${data.salaryTypes.join(" and ").toLowerCase()}` : "",
+                  data.source === "bc365" ? "from BC365" : ""
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </Text>
+            ) : null}
           </Card>
 
           {data.days ? (

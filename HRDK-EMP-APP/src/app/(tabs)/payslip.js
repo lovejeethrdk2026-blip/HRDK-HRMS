@@ -9,6 +9,7 @@ import { radius, space, type, useTheme } from "../../ui/theme";
 
 // Salary: the last month paid in hand as the headline (and how it moved from
 // the month before), a bar per month to see the trend, and every payslip.
+// Amounts are what BC365 (Pay Sheet 1) says was paid -- server portal/me.controller.js.
 export default function Salary() {
   const c = useTheme();
   const { data, error, loading, reload } = useLoad(getPayslips, [], { live: ["payslip"] });
@@ -26,7 +27,7 @@ export default function Salary() {
   const shown = bars.find((b) => b.month === focus) || latest;
 
   return (
-    <Screen safeTop title="Salary" subtitle="Paid in hand each month" refreshing={loading} onRefresh={reload}>
+    <Screen safeTop title="Salary" subtitle="Paid in hand each month, from BC365"refreshing={loading} onRefresh={reload}>
       <ErrorText error={error} />
 
       {!data && loading ? (
