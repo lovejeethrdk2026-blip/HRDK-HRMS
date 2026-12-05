@@ -13,6 +13,9 @@ import {
   getMe
 } from "./users.controller.js";
 import { isLoggedIn, authorize } from "../middleware/auth.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 const router = express.Router();
 
@@ -40,6 +43,6 @@ router.put("/:id", isLoggedIn, authorize("admin"), updateUser);
 router.delete("/:id", isLoggedIn, authorize("admin"), deleteUser);
 
 // any logged-in user
-router.get("/me", isLoggedIn, getMe);
+router.get("/me", isLoggedIn, cacheGet("users", MIN), getMe);
 
 export default router;

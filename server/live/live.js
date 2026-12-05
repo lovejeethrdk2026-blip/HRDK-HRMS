@@ -1,6 +1,7 @@
 import { Server } from "socket.io";
 import sessionMiddleware from "../config/session.js";
 import { appSaves, startAppLive } from "./appLive.js";
+import { forgetArea } from "../utils/memo.js";
 
 // Live refresh for the admin app (Socket.IO). The server only says WHAT kind
 // of data changed ("attendance", "leave", ...), never the data itself; each
@@ -54,6 +55,8 @@ export function startLive(httpServer, origins) {
 
 // Tell every open admin page that this kind of data changed.
 export function notify(area, { except } = {}) {
+  // Server-side caches of this area are old now (utils/memo.js).
+  forgetArea(area);
   if (!io || !area) return;
   if (except) fromSocket.set(area, except);
   else fromSocket.delete(area);
@@ -78,10 +81,13 @@ const AREAS = [
   [/^\/api\/me\/tax/, "tax"],
   [/^\/api\/loans/, "loans"],
   [/^\/api\/tax/, "tax"],
+  [/^\/api\/fnf/, "fnf"],
   [/^\/api\/me\/(chat|messages)/, "chat"],
   [/^\/api\/me\/(details|documents|profile)/, "employees"],
   [/^\/api\/me\/password/, "employees"],
   [/^\/api\/employees/, "employees"],
+  // Before /api/attendance, which would match it too.
+  [/^\/api\/attendance-marks/, "marks"],
   [/^\/api\/attendance/, "attendance"],
   [/^\/api\/leave/, "leave"],
   [/^\/api\/holidays/, "holidays"],
@@ -104,9 +110,14 @@ export function areaOf(path) {
 // Express middleware: after a save answers OK, tell the admin pages.
 export function liveSaves(req, res, next) {
   if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+  // Cached reads of this area (utils/memo.js) are dropped as the save starts
+  // and again once it is done, so the page reloading after it reads fresh data.
+  const savedArea = areaOf(req.originalUrl.split("?")[0]);
+  forgetArea(savedArea);
   res.on("finish", () => {
+    forgetArea(savedArea);
     if (res.statusCode >= 400) return;
-    const area = areaOf(req.originalUrl.split("?")[0]);
+    const area = savedArea;
     if (area) notify(area, { except: req.get("x-socket-id") || undefined });
     appSaves(req).catch((error) => console.error("App live refresh:", error.message));
   });

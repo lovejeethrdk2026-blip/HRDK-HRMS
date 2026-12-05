@@ -9,6 +9,9 @@ import {
   checkComponents,
   checkStage
 } from "../utils/salaryFormulas.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 // Payroll Settings (HR / admin only): PF, ESIC, PT switches and rates, basic
 // and HRA %, bonus, minimum wages. One document; the salary formulas
@@ -137,7 +140,7 @@ router.use(isLoggedIn);
 
 // GET /api/payroll-settings -> { values, defaults }. Every signed-in user: the
 // admin app needs them to show salary splits the same way the server does.
-router.get("/", async (req, res, next) => {
+router.get("/", cacheGet("payroll", 5 * MIN), async (req, res, next) => {
   try {
     res.json(answer(await PayrollSettings.findOne({ key: "main" }).lean()));
   } catch (err) {

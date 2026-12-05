@@ -37,6 +37,8 @@ const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
 const IncomeTax = pageCode(() => import("./pages/IncomeTax"));
 const TaxRules = pageCode(() => import("./pages/TaxRules"));
+const FnfSettlement = pageCode(() => import("./pages/FnfSettlement"));
+const FnfRules = pageCode(() => import("./pages/FnfRules"));
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
 const PaySheets = pageCode(() => import("./pages/PaySheets"));
 const ReportingChart = pageCode(() => import("./pages/ReportingChart"));
@@ -73,6 +75,8 @@ const PAGES = {
   tdsWorking: IncomeTax, // Payroll > Income Tax: each employee's TDS on salary
   taxDeclarations: (props) => <IncomeTax view="declarations" {...props} />,
   taxRules: TaxRules, // slabs, rebate, limits per year (admin edits)
+  fnf: FnfSettlement, // Payroll > F&F Settlement: full and final settlement of leavers
+  fnfRules: FnfRules, // encashment, gratuity, notice rules (admin edits)
   payFormulas: PayFormulas, // Payroll > Pay Formulas: HR's own pay components (admin only)
   financialSummary: FinancialSummary,
   users: Users, // admin only (top-right menu)
@@ -133,6 +137,8 @@ const PAGE_PERMISSION = {
   tdsWorking: "tax.view",
   taxDeclarations: "tax.view",
   taxRules: "tax.view", // read-only unless admin
+  fnf: "fnf.view", // editing needs fnf.edit, approving fnf.approve
+  fnfRules: "fnf.view", // read-only unless admin
   payFormulas: "admin",
   financialSummary: "paysheet.reports",
   users: "admin",

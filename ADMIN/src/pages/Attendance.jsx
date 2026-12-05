@@ -37,6 +37,18 @@ const VIEW_TITLES = {
 
 // view: "detail" (Daily Register), "latest" (All Employees), "headcount" or
 // "night" (the detail view, night shift staff only).
+// After a reload, rows that did not change keep their old object, so the
+// table (AttendanceTable draws memoized chunks of rows) redraws only what
+// changed -- a live refresh of a whole month no longer redraws ~6000 rows.
+function keepUnchanged(previous, next) {
+  if (!previous.length) return next;
+  const before = new Map(previous.map((doc) => [`${doc.ID}|${doc.Date}`, doc]));
+  return next.map((doc) => {
+    const old = before.get(`${doc.ID}|${doc.Date}`);
+    return old && JSON.stringify(old) === JSON.stringify(doc) ? old : doc;
+  });
+}
+
 export default function Attendance({ view = "detail", onNavigate }) {
   const { user, can } = useAuth(); // Sync and Export show only when the role allows them
   // Users page "Daily Register department": that user sees only this department.
@@ -48,6 +60,9 @@ export default function Attendance({ view = "detail", onNavigate }) {
   // Night Shift has the same date/month filters as the Daily Register.
   const isDetail = mode === "detail" || mode === "night";
   const [records, setRecords] = useState([]);
+  // Counts loads that are not background refreshes: the table starts drawing
+  // from the top again for those (see its key below).
+  const [loadCount, setLoadCount] = useState(0);
   const [employeeId, setEmployeeId] = useState("");
   // Night Shift opens on yesterday: a shift is dated by the day it started, so
   // today's morning punches belong to yesterday's row and tonight's shift has
@@ -81,7 +96,8 @@ export default function Attendance({ view = "detail", onNavigate }) {
 
     try {
       const { data } = await api.get("/attendance/latest", { params: { view: "register" } });
-      setRecords(data);
+      setRecords((previous) => keepUnchanged(previous, data));
+      if (!silent) setLoadCount((n) => n + 1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -112,12 +128,15 @@ export default function Attendance({ view = "detail", onNavigate }) {
       // Everything on one page: the server sends up to 10000 register rows
       // (a whole month) at once; any further pages are fetched and joined.
       const first = (await api.get("/attendance", { params: { ...params, page: 1 } })).data;
-      let rows = first.records;
-      for (let p = 2; p <= first.totalPages; p++) {
-        const next = (await api.get("/attendance", { params: { ...params, page: p } })).data;
-        rows = rows.concat(next.records);
-      }
-      setRecords(rows);
+      // Any further pages all at once, not one after another.
+      const more = await Promise.all(
+        Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) =>
+          api.get("/attendance", { params: { ...params, page: i + 2 } })
+        )
+      );
+      const rows = first.records.concat(...more.map(({ data }) => data.records));
+      setRecords((previous) => keepUnchanged(previous, rows));
+      if (!silent) setLoadCount((n) => n + 1);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -485,7 +504,13 @@ export default function Attendance({ view = "detail", onNavigate }) {
 
       {mode !== "headcount" && !isFirstLoad && !error && shown.length > 0 && (
         <div className="card card-table">
-          <AttendanceTable records={shown} hideName={Boolean(filteredName)} register status={mode === "latest"} />
+          <AttendanceTable
+            key={[mode, loadCount, department, section, status, searchText].join("|")}
+            records={shown}
+            hideName={Boolean(filteredName)}
+            register
+            status={mode === "latest"}
+          />
         </div>
       )}
 

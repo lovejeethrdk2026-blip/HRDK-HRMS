@@ -11,6 +11,9 @@ import {
   syncNow
 } from "./dailyRegister.controller.js";
 import { isLoggedIn } from "../middleware/auth.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 const router = express.Router();
 
@@ -20,7 +23,7 @@ router.use(isLoggedIn);
 // Daily Register.
 router.get("/", getAttendance);
 router.get("/latest", getLatestAttendance);
-router.get("/range", getAttendanceRange); // first/last day that has data
+router.get("/range", cacheGet("attendance", 5 * MIN), getAttendanceRange); // first/last day that has data
 router.get("/headcount", getHeadCount); // employees who punched, per day of a financial year
 router.get("/departments", getRegisterDepartments); // COSEC departments, for the Users page
 

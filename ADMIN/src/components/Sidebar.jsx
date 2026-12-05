@@ -166,6 +166,17 @@ export const MENU = [
           { key: "taxRules", label: "Tax Rules" }
         ]
       },
+      // Full and final settlement of employees who left (pages/FnfSettlement.jsx,
+      // pages/FnfRules.jsx).
+      {
+        key: "fnfMenu",
+        label: "F&F Settlement",
+        icon: "ledger",
+        items: [
+          { key: "fnf", label: "F&F Settlement" },
+          { key: "fnfRules", label: "F&F Rules" }
+        ]
+      },
       // HR's own pay components (pages/PayFormulas.jsx).
       { key: "payFormulas", label: "Pay Formulas", icon: "sheet" }
     ]

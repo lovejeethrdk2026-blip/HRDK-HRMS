@@ -3,6 +3,9 @@ import { isLoggedIn } from "../middleware/auth.js";
 import { accessFor } from "../roles/roles.controller.js";
 import Holiday from "./models/Holiday.js";
 import User from "../users/models/User.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 // Signed-in users whose role has one of these permissions (admins always do).
 const allowed =
@@ -24,7 +27,7 @@ router.use(isLoggedIn);
 
 // GET /api/holidays?year=2026 -> [{ _id, date, name }], oldest first; every
 // year when year is left out.
-router.get("/", allowed("holidays.view", "holidays.manage"), async (req, res, next) => {
+router.get("/", allowed("holidays.view", "holidays.manage"), cacheGet("holidays", 5 * MIN), async (req, res, next) => {
   try {
     const year = /^\d{4}$/.test(String(req.query.year ?? "")) ? req.query.year : "";
     const filter = year ? { date: { $regex: `^${year}-` } } : {};

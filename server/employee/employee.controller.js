@@ -18,6 +18,7 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { registerScope, profileInScope } from "../dailyRegister/registerScope.js";
 import { renameInDrive } from "./employeeDocuments.js";
 import { clearShiftCache } from "../dailyRegister/employeeShifts.js";
+import { fnfBlocksUndo } from "../fnf/fnf.controller.js";
 
 // Only the employee code and name are required (the record is keyed by the
 // code): path -> label for the "... is required" message. Every other field
@@ -989,6 +990,9 @@ async function undoExit(req, res) {
   if (!employee) return res.status(404).json({ message: `Employee ${req.params.employeeId} not found` });
   const open = openExitOf(employee);
   if (!open) return res.status(400).json({ message: `${employee.name} has not left` });
+  // An approved or paid F&F for this exit stops it; a draft goes with it.
+  const blocked = await fnfBlocksUndo(employee.employeeId, open.lastWorkingDay);
+  if (blocked) return res.status(400).json({ message: blocked });
 
   for (const [field, history] of historiesOf(employee)) {
     if (history.at(-1).to === open.lastWorkingDay) history.at(-1).to = "";

@@ -20,6 +20,9 @@ import { isLoggedIn } from "../middleware/auth.js";
 import { appPasswordStatus, generateAppPasswords, listAppLogins, setAppAccess, setAppPassword } from "../portal/appPasswords.js";
 import { monthPayHistory } from "../portal/monthPay.js";
 import { accessFor } from "../roles/roles.controller.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 // Only a signed-in user whose role has this permission (admins always do).
 const allowed = (permission) => async (req, res, next) => {
@@ -39,7 +42,7 @@ const router = express.Router();
 router.use(isLoggedIn);
 
 // Employees page.
-router.get("/", listEmployees);
+router.get("/", cacheGet(["employees", "fnf", "loans", "tax"], 2 * MIN), listEmployees);
 // App logins page: every employee's app password state, and new first
 // passwords for many at once.
 router.get("/app-logins", allowed("employees.add"), listAppLogins);

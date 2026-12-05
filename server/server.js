@@ -12,9 +12,12 @@ import sessionMiddleware from "./config/session.js";
 import compression from "compression";
 import { startAttendanceWatcher } from "./dailyRegister/attendanceWatcher.js";
 import { warmAttendanceCache } from "./dailyRegister/attendanceCache.js";
+import { warmHeadCounts } from "./dailyRegister/headCountCache.js";
+import { storedLatestDays } from "./dailyRegister/dailyRegister.controller.js";
 import { startCosecSync } from "./dailyRegister/cosecSync.js";
 import { startPaySheetApp } from "./paySheet/paySheetApp.js";
 import dailyRegisterRoutes from "./dailyRegister/dailyRegister.route.js";
+import attendanceMarkRoutes from "./attendanceMarks/attendanceMarks.route.js";
 import departmentRoutes from "./department/department.route.js";
 import employeeRoutes from "./employee/employee.route.js";
 import paySheetRoutes from "./paySheet/paySheet.route.js";
@@ -25,6 +28,7 @@ import driveRoutes from "./drive/drive.route.js";
 import leaveRoutes from "./leave/leave.route.js";
 import loanRoutes from "./loan/loan.route.js";
 import taxRoutes from "./tax/tax.route.js";
+import fnfRoutes from "./fnf/fnf.route.js";
 import holidayRoutes from "./holidays/holidays.route.js";
 import payrollSettingsRoutes from "./payrollSettings/payrollSettings.route.js";
 import appSettingsRoutes from "./appSettings/appSettings.route.js";
@@ -80,6 +84,8 @@ app.post("/api/me/auth/refresh", loginGuard({ name: "refresh", perIp: 30 }));
 app.use("/api/users", userRoutes);
 app.use("/api/roles", roleRoutes);
 app.use("/api/attendance", dailyRegisterRoutes);
+// Attendance Register: saved marks (P, H/D, A, leave) and closed months.
+app.use("/api/attendance-marks", attendanceMarkRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/paysheets", paySheetRoutes);
@@ -88,6 +94,7 @@ app.use("/api/drive", driveRoutes);
 app.use("/api/leave", leaveRoutes);
 app.use("/api/loans", loanRoutes); // Employee Loan page: loan requests from the app
 app.use("/api/tax", taxRoutes); // Income Tax: TDS on salary working, declarations, tax rules
+app.use("/api/fnf", fnfRoutes); // F&F Settlement: full and final settlement of employees who left
 // Company holidays: Diwali, Holi, 15 August ... (Holidays page).
 app.use("/api/holidays", holidayRoutes);
 // PF / ESIC / PT rates and switches for the salary formulas (HR only to change).
@@ -128,6 +135,10 @@ connectDB()
     startAttendanceWatcher();
     // This month's Daily Register read ahead into memory.
     warmAttendanceCache();
+    // ...and the Dashboard's head count for this financial year.
+    warmHeadCounts();
+    // ...and each employee's newest day (Daily Register > Latest).
+    storedLatestDays().catch((error) => console.error("Latest view warm-up failed:", error.message));
     // Raw COSEC punches -> this app's per-day attendance records.
     startCosecSync();
     // Current year's Pay Sheets fetched ahead, so the pages open at once.

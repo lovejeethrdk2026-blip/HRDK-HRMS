@@ -7,6 +7,9 @@ import {
   listDepartments
 } from "./department.controller.js";
 import { isLoggedIn } from "../middleware/auth.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 const router = express.Router();
 
@@ -14,7 +17,7 @@ const router = express.Router();
 router.use(isLoggedIn);
 
 // Department page: departments and their sub-departments, all added there.
-router.get("/", listDepartments);
+router.get("/", cacheGet("departments", 5 * MIN), listDepartments);
 // "+ Add Department" dialog.
 router.post("/", createDepartment);
 // Delete button on a department.

@@ -5,6 +5,7 @@ import Role from "../roles/models/Role.js";
 import { accessFor } from "../roles/roles.controller.js";
 import { departmentAccess, registerAccess, validateAccess } from "./userAccess.js";
 import { ONLINE_MS, clearLastSeen } from "../middleware/lastSeen.js";
+import { forgetUserSessions } from "../config/session.js";
 
 // Admin passwords: bcrypt cost 12 (old cost-10 hashes still log in fine).
 const HASH_COST = 12;
@@ -162,6 +163,7 @@ export const logoutAll = async (req, res) => {
     const result = await mongoose.connection
       .collection("sessions")
       .deleteMany({ "session.userId": req.session.userId });
+    forgetUserSessions(req.session.userId);
     await clearLastSeen(req.session.userId);
 
     // also end this request's session, so it is not saved again
@@ -201,6 +203,7 @@ export const changePassword = async (req, res) => {
     await mongoose.connection
       .collection("sessions")
       .deleteMany({ "session.userId": req.session.userId, _id: { $ne: req.sessionID } });
+    forgetUserSessions(req.session.userId, req.sessionID);
 
     res.json({ message: "Password changed" });
   } catch (error) {
@@ -229,6 +232,7 @@ export const resetPassword = async (req, res) => {
 
     // 4. log that user out everywhere, so they must login with the new password
     await mongoose.connection.collection("sessions").deleteMany({ "session.userId": user._id.toString() });
+    forgetUserSessions(user._id.toString());
     await clearLastSeen(user._id.toString());
 
     res.json({ message: `New password set for ${user.username}` });
@@ -299,6 +303,7 @@ export const updateUser = async (req, res) => {
     await mongoose.connection
       .collection("sessions")
       .updateMany({ "session.userId": user._id.toString() }, { $set: { "session.role": role } });
+    forgetUserSessions(user._id.toString());
 
     res.json({ message: `${user.username} updated` });
   } catch (error) {
@@ -328,6 +333,7 @@ export const deleteUser = async (req, res) => {
     // 4. delete, and log that user out everywhere
     await user.deleteOne();
     await mongoose.connection.collection("sessions").deleteMany({ "session.userId": user._id.toString() });
+    forgetUserSessions(user._id.toString());
 
     res.json({ message: `${user.username} deleted` });
   } catch (error) {

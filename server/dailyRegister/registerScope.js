@@ -1,6 +1,7 @@
 import User from "../users/models/User.js";
 import Employee from "./models/Employee.js";
 import { registerAccess } from "../users/userAccess.js";
+import { memo } from "../utils/memo.js";
 
 // A user given "Daily Register departments" on the Users page sees only those
 // COSEC departments (and, where picked, only those sections): in the Daily
@@ -16,9 +17,17 @@ export function sameDepartment(a, b) {
 
 // -> null (everyone), or { departments: [{ name, sections }], ids: ["10395", ...] }
 // for this request's user.
+// Kept in memory a minute per user (utils/memo.js; a Users page save clears it),
+// as most requests of such a user ask for it.
 export async function registerScope(req) {
   if (!req.session?.userId || req.session.role === "admin") return null;
-  const user = await User.findById(req.session.userId, {
+  return memo("users", `registerScope:${req.session.userId}`, 60 * 1000, () => readScope(req.session.userId), {
+    keepOld: true
+  });
+}
+
+async function readScope(userId) {
+  const user = await User.findById(userId, {
     role: 1,
     registerDepartment: 1,
     registerDepartments: 1

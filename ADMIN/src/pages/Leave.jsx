@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import { useConfirm } from "../components/ConfirmDialog";
+import EmployeePicker from "../components/EmployeePicker";
 import Loader from "../components/Loader";
 import { useLive } from "../api/live";
 
@@ -362,118 +363,6 @@ function Applications({ apps, types, can, onChanged, onError }) {
 
 // ---------- Apply leave popup ----------
 
-// Type-ahead employee picker: name, ID or department; arrow keys + Enter.
-function EmployeePicker({ employees, value, onChange }) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const input = useRef(null);
-  const q = query.trim().toLowerCase();
-  const matches = useMemo(
-    () =>
-      (q
-        ? employees.filter((e) => e.name.toLowerCase().includes(q) || String(e.employeeId).includes(q) || (e.department || "").toLowerCase().includes(q))
-        : employees
-      ).slice(0, 8),
-    [employees, q]
-  );
-
-  if (value) {
-    return (
-      <div className="lvm-picked">
-        <span className="lv-avatar" aria-hidden="true">
-          {initials(value.name)}
-        </span>
-        <div>
-          <b>{value.name}</b>
-          <span>
-            {value.employeeId}
-            {value.department ? ` · ${value.department}` : ""}
-            {value.section ? ` · ${value.section}` : ""}
-          </span>
-        </div>
-        <button
-          type="button"
-          className="lvm-link"
-          onClick={() => {
-            onChange(null);
-            setTimeout(() => input.current?.focus(), 0);
-          }}
-        >
-          Change
-        </button>
-      </div>
-    );
-  }
-
-  const pick = (e) => {
-    onChange(e);
-    setQuery("");
-    setOpen(false);
-  };
-  return (
-    <div className="lvm-combo">
-      <input
-        ref={input}
-        id="lvm-employee"
-        autoFocus
-        autoComplete="off"
-        placeholder="Type a name, ID or department"
-        value={query}
-        role="combobox"
-        aria-expanded={open}
-        aria-controls="lvm-employee-list"
-        onChange={(e) => {
-          setQuery(e.target.value);
-          setOpen(true);
-          setActive(0);
-        }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") {
-            e.preventDefault();
-            setActive((i) => Math.min(i + 1, matches.length - 1));
-          } else if (e.key === "ArrowUp") {
-            e.preventDefault();
-            setActive((i) => Math.max(i - 1, 0));
-          } else if (e.key === "Enter" && open && matches[active]) {
-            e.preventDefault();
-            pick(matches[active]);
-          }
-        }}
-      />
-      {open && (
-        <ul id="lvm-employee-list" className="lvm-options" role="listbox">
-          {matches.length ? (
-            matches.map((e, i) => (
-              <li
-                key={e.employeeId}
-                role="option"
-                aria-selected={i === active}
-                className={i === active ? "active" : undefined}
-                onMouseDown={(ev) => {
-                  ev.preventDefault();
-                  pick(e);
-                }}
-                onMouseEnter={() => setActive(i)}
-              >
-                <b>{e.name}</b>
-                <span>
-                  {e.employeeId}
-                  {e.department ? ` · ${e.department}` : ""}
-                </span>
-              </li>
-            ))
-          ) : (
-            <li className="lvm-none">No employee matches "{query}"</li>
-          )}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 function ApplyDialog({ types, employees, onClose, onSaved }) {
   const [employee, setEmployee] = useState(null);
   const [type, setType] = useState(types[0]?.code || "");
@@ -541,7 +430,7 @@ function ApplyDialog({ types, employees, onClose, onSaved }) {
     >
       <div className="lvm-step">
         <label htmlFor="lvm-employee">Employee</label>
-        <EmployeePicker employees={employees} value={employee} onChange={setEmployee} />
+        <EmployeePicker id="lvm-employee" autoFocus employees={employees} value={employee} onChange={setEmployee} />
       </div>
 
       <div className="lvm-step">

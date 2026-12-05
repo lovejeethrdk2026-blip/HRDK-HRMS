@@ -16,6 +16,9 @@ import {
   setQuotas,
   updateType
 } from "./leave.controller.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 // Signed-in users whose role has one of these permissions (admins always do).
 const allowed =
@@ -35,7 +38,7 @@ router.use(isLoggedIn);
 
 // Leave types (Leave > Leave Types). The Attendance Register reads them too
 // (its mark buttons and day salary).
-router.get("/types", allowed("leave.view", "attendance.view"), listTypes);
+router.get("/types", allowed("leave.view", "attendance.view"), cacheGet("leave", 2 * MIN), listTypes);
 router.post("/types", allowed("leave.manage"), createType);
 router.put("/types/:code", allowed("leave.manage"), updateType);
 
@@ -49,7 +52,7 @@ router.post("/applications/:id/decision", allowed("leave.approve"), decideLeave)
 router.post("/applications/:id/cancel", allowed("leave.approve"), cancelLeave);
 
 // Balances per financial year, and a per-employee adjustment (carry forward etc.).
-router.get("/balances", allowed("leave.view"), listBalances);
+router.get("/balances", allowed("leave.view"), cacheGet(["leave", "marks", "fnf"], 2 * MIN), listBalances);
 router.put("/adjustments", allowed("leave.manage"), setAdjustment);
 router.put("/adjustments/bulk", allowed("leave.manage"), setAdjustments);
 

@@ -28,6 +28,13 @@ export const PERMISSIONS = [
     ]
   },
   {
+    group: "Attendance Register",
+    items: [
+      { key: "attendance.mark", label: "Pick and save attendance marks (P, H/D, A, leave)" },
+      { key: "attendance.close", label: "Close a month (locks its marks; only an admin can reopen)" }
+    ]
+  },
+  {
     group: "Leave",
     items: [
       { key: "leave.view", label: "See leave applications and balances" },
@@ -70,6 +77,14 @@ export const PERMISSIONS = [
     items: [
       { key: "tax.view", label: "See the TDS working, declarations and tax rules (shows salaries)" },
       { key: "tax.edit", label: "Enter declarations and verify investment proofs" }
+    ]
+  },
+  {
+    group: "F&F Settlement",
+    items: [
+      { key: "fnf.view", label: "See full and final settlements and F&F rules (shows salaries)" },
+      { key: "fnf.edit", label: "Prepare F&F drafts (change inputs and amounts)" },
+      { key: "fnf.approve", label: "Approve, send back and mark F&F paid" }
     ]
   }
 ];

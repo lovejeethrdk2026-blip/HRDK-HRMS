@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, memo, startTransition, useEffect, useState } from "react";
 import {
   FULL_DAY_HOURS,
   GRACE_MINUTES,
@@ -54,6 +54,129 @@ export function rowKey(doc) {
   return `${doc.ID}|${doc.Date}`;
 }
 
+// A month in the Daily Register is ~6000 rows; drawing them all in one go
+// froze the page for seconds (and again on every live refresh). Rows are drawn
+// CHUNK at a time, one chunk after another, so the first rows show at once and the
+// page stays usable while the rest are added. Each chunk is memoized: a chunk
+// whose rows are the same objects as before is not drawn again (Attendance.jsx
+// keeps unchanged rows' objects across live refreshes).
+const CHUNK = 200;
+const STEP = 600; // rows added per step after the first chunk
+
+function chunksOf(list) {
+  const chunks = [];
+  for (let i = 0; i < list.length; i += CHUNK) chunks.push(list.slice(i, i + CHUNK));
+  return chunks;
+}
+
+const sameRows = (a, b) => a.length === b.length && a.every((doc, i) => doc === b[i]);
+
+// One chunk of Daily Register rows (the register layout below).
+const RegisterRows = memo(
+  function RegisterRows({ rows, today, hideName, status, showDate, pairCount, simpleMore, simpleArea }) {
+    const simplePairs = Array.from({ length: pairCount }, (_, i) => i + 1);
+    return rows.map((doc) => {
+      const punches = punchCount(doc);
+      const total = totalWorkingText(doc);
+      const outs = lunchOutCount(doc);
+      const lunchTime = lunchTimeText(doc);
+      const outside = outsideBreaks(doc);
+      const outsideTime = outsideTimeText(doc);
+      return (
+        <tr key={doc._id || `${doc.ID}-${doc.Date}`} className={doc.Date === today ? "present-today" : ""}>
+          <td className="col-emp">
+            {doc.ID}
+            {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
+            {doc.leave && (
+              <span className="pill pill-good pill-night" title="Approved leave, from the Leave page">
+                {doc.leave.type}
+                {doc.leave.half ? " ½" : ""}
+              </span>
+            )}
+          </td>
+          {!hideName && <td className="col-name">{doc.NAME}</td>}
+          <td className="col-name">{doc.department || "–"}</td>
+          <td className="col-name">{doc.subDepartment || "–"}</td>
+          {status && (
+            <td className="col-status">
+              {doc.status ? <span className={`pill ${doc.status === "Left" ? "pill-left" : "pill-good"}`}>{doc.status}</span> : "–"}
+            </td>
+          )}
+          {showDate && <td>{doc.Date}</td>}
+          <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches}</td>
+          <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
+          <td
+            className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
+            title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
+          >
+            {lunchTime || "–"}
+            {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
+          </td>
+          <td
+            className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
+            title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
+          >
+            {outsideTime || "–"}
+            {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
+          </td>
+          {simplePairs.map((n) => {
+            const pair = doc[`pair${n}`] || {};
+            const guessed = !directionKnown(doc);
+            // ENTRY times green, EXIT times red.
+            const cell = (time, side) =>
+              time ? (
+                <td className={`punch-${side} ${guessed ? "punch-guess" : ""}`} title={guessed ? "Guessed: no ENTRY/EXIT machine for this day" : undefined}>
+                  {time}
+                </td>
+              ) : (
+                <td className="punch-empty">–</td>
+              );
+            return (
+              <Fragment key={n}>
+                {cell(pair.IN, "entry")}
+                {cell(pair.OUT, "exit")}
+              </Fragment>
+            );
+          })}
+          {simpleMore && (
+            <td className="col-more">
+              {(() => {
+                const extra = pairsOf(doc)
+                  .slice(MAX_PAIR_COLUMNS)
+                  .reduce((sum, pair) => sum + (pair.IN ? 1 : 0) + (pair.OUT ? 1 : 0), 0);
+                return extra ? `+${extra} punches` : "–";
+              })()}
+            </td>
+          )}
+          {simpleArea && (
+            <td
+              className={`col-area ${doc.areaPunches?.length ? "" : "punch-empty"}`}
+              title={areaPunchText(doc) || undefined}
+            >
+              {(() => {
+                // First few inline, the rest on hover (some days have dozens).
+                const list = doc.areaPunches || [];
+                if (!list.length) return "–";
+                const head = areaPunchText({ areaPunches: list.slice(0, AREA_INLINE) });
+                return list.length > AREA_INLINE ? `${head} +${list.length - AREA_INLINE} more` : head;
+              })()}
+            </td>
+          )}
+        </tr>
+      );
+    });
+  },
+  (a, b) =>
+    sameRows(a.rows, b.rows) &&
+    a.today === b.today &&
+    a.hideName === b.hideName &&
+    a.status === b.status &&
+    a.showDate === b.showDate &&
+    a.pairCount === b.pairCount &&
+    a.simpleMore === b.simpleMore &&
+    a.simpleArea === b.simpleArea
+);
+
 // hideName: drop the Name column when the page already shows the (single)
 // employee's name above the table.
 // onMark(doc, status): when given, an Action column lets the admin mark each
@@ -72,6 +195,15 @@ export default function AttendanceTable({
   status = false
 }) {
   const [allOf, setAllOf] = useState(null); // the row whose every punch is shown in a popup
+  // Rows drawn so far (see CHUNK): one more chunk at a time until all are,
+  // each as a low-priority update so typing and clicks go first. A timer, not
+  // requestAnimationFrame: that one nearly stops when the window is covered.
+  const [drawn, setDrawn] = useState(CHUNK);
+  useEffect(() => {
+    if (drawn >= records.length) return undefined;
+    const timer = setTimeout(() => startTransition(() => setDrawn((n) => n + STEP)), 0);
+    return () => clearTimeout(timer);
+  }, [drawn, records.length]);
   if (!records.length) {
     return <p className="state-panel">No attendance records found.</p>;
   }
@@ -124,96 +256,19 @@ export default function AttendanceTable({
             </tr>
           </thead>
           <tbody>
-            {records.map((doc) => {
-              const punches = punchCount(doc);
-              const total = totalWorkingText(doc);
-              const outs = lunchOutCount(doc);
-              const lunchTime = lunchTimeText(doc);
-              const outside = outsideBreaks(doc);
-              const outsideTime = outsideTimeText(doc);
-              return (
-                <tr key={doc._id || `${doc.ID}-${doc.Date}`} className={doc.Date === today ? "present-today" : ""}>
-                  <td className="col-emp">
-                    {doc.ID}
-                    {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
-                    {doc.leave && (
-                      <span className="pill pill-good pill-night" title="Approved leave, from the Leave page">
-                        {doc.leave.type}
-                        {doc.leave.half ? " ½" : ""}
-                      </span>
-                    )}
-                  </td>
-                  {!hideName && <td className="col-name">{doc.NAME}</td>}
-                  <td className="col-name">{doc.department || "–"}</td>
-                  <td className="col-name">{doc.subDepartment || "–"}</td>
-                  {status && (
-                    <td className="col-status">
-                      {doc.status ? <span className={`pill ${doc.status === "Left" ? "pill-left" : "pill-good"}`}>{doc.status}</span> : "–"}
-                    </td>
-                  )}
-                  {showDate && <td>{doc.Date}</td>}
-                  <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches}</td>
-                  <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
-                  <td
-                    className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
-                    title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
-                  >
-                    {lunchTime || "–"}
-                    {outs > 1 && <span className="lunch-times"> ×{outs}</span>}
-                  </td>
-                  <td
-                    className={`col-lunch ${outsideTime ? "" : "punch-empty"}`}
-                    title={outsideTime ? `Out ${outsideBreaksRange(doc)}${outside.length > 1 ? ` (${outside.length} times)` : ""}` : undefined}
-                  >
-                    {outsideTime || "–"}
-                    {outside.length > 1 && <span className="lunch-times"> ×{outside.length}</span>}
-                  </td>
-                  {simplePairs.map((n) => {
-                    const pair = doc[`pair${n}`] || {};
-                    const guessed = !directionKnown(doc);
-                    // ENTRY times green, EXIT times red.
-                    const cell = (time, side) =>
-                      time ? (
-                        <td className={`punch-${side} ${guessed ? "punch-guess" : ""}`} title={guessed ? "Guessed: no ENTRY/EXIT machine for this day" : undefined}>
-                          {time}
-                        </td>
-                      ) : (
-                        <td className="punch-empty">–</td>
-                      );
-                    return (
-                      <Fragment key={n}>
-                        {cell(pair.IN, "entry")}
-                        {cell(pair.OUT, "exit")}
-                      </Fragment>
-                    );
-                  })}
-                  {simpleMore && (
-                    <td className="col-more">
-                      {(() => {
-                        const extra = pairsOf(doc)
-                          .slice(MAX_PAIR_COLUMNS)
-                          .reduce((sum, pair) => sum + (pair.IN ? 1 : 0) + (pair.OUT ? 1 : 0), 0);
-                        return extra ? `+${extra} punches` : "–";
-                      })()}
-                    </td>
-                  )}
-                  {simpleArea && (
-                    <td
-                      className={`col-area ${doc.areaPunches?.length ? "" : "punch-empty"}`}
-                      title={areaPunchText(doc) || undefined}
-                    >
-                      {(() => {
-                        // First few inline, the rest on hover (some days have dozens).
-                        const list = doc.areaPunches || [];
-                        if (!list.length) return "–";
-                        const head = areaPunchText({ areaPunches: list.slice(0, AREA_INLINE) });
-                        return list.length > AREA_INLINE ? `${head} +${list.length - AREA_INLINE} more` : head;
-                      })()}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
+            {chunksOf(records.slice(0, drawn)).map((rows, i) => (
+              <RegisterRows
+                key={i}
+                rows={rows}
+                today={today}
+                hideName={hideName}
+                status={status}
+                showDate={showDate}
+                pairCount={simplePairs.length}
+                simpleMore={simpleMore}
+                simpleArea={simpleArea}
+              />
+            ))}
           </tbody>
         </table>
       </div>

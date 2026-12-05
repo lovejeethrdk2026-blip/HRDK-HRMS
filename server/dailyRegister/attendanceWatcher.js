@@ -1,5 +1,6 @@
 import Attendance from "./models/Attendance.js";
 import { applyAttendanceChange, clearAttendanceCache } from "./attendanceCache.js";
+import { applyHeadCountChange, clearHeadCountCache } from "./headCountCache.js";
 import { notify } from "../live/live.js";
 import { notifyEmployee } from "../live/appLive.js";
 
@@ -60,6 +61,7 @@ function startAttendanceWatcher() {
 
   stream.on("change", (change) => {
     applyAttendanceChange(change);
+    applyHeadCountChange(change);
     // Open Daily Register / Dashboard pages reload (a few seconds later, once
     // for a whole burst of sync writes).
     notify("attendance");
@@ -71,6 +73,7 @@ function startAttendanceWatcher() {
   stream.on("error", (error) => {
     console.error("Attendance watcher stopped:", error.message);
     clearAttendanceCache();
+    clearHeadCountCache();
     stream.close().catch(() => {});
     // Retry after a pause (e.g. network blip / Atlas failover).
     setTimeout(startAttendanceWatcher, 10000);

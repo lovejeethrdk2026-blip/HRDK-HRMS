@@ -2,7 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import Loader from "../components/Loader";
+import MonthSummary from "../components/MonthSummary";
+import { useConfirm } from "../components/ConfirmDialog";
 import { useLive } from "../api/live";
+import {
+  DAY_KINDS,
+  dayKindOf,
+  employeeStatusOf,
+  marksFrom,
+  dotClass,
+  daysInMonthOf,
+  weekdayOf,
+  rupees,
+  shareText,
+  paidShareOf,
+  monthSummary,
+  monthLabel,
+  isoOf,
+  isoFromDisplay,
+  displayFromIso
+} from "../utils/attendanceMarks";
+import { exportMonthSummary } from "../utils/exportMonthSummary";
 import {
   punchCount,
   totalWorkingText,
@@ -22,93 +42,10 @@ import {
 // employees who did not punch, marked weeklyOff / holidayName; inactive
 // employees only up to their leaving date).
 
-const pad = (n) => String(n).padStart(2, "0");
-const isoOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-// "DD-MM-YYYY" -> "YYYY-MM-DD"
-const isoFromDisplay = (display) => display.split("-").reverse().join("-");
-
-// The day's attendance. Punches win: someone who worked on a weekly off or a
-// holiday is Present.
-const DAY_KINDS = ["Present", "Absent", "Leave", "Weekly off", "Holiday"];
-function dayKindOf(doc) {
-  if (punchCount(doc)) return "Present";
-  if (doc.leave) return "Leave";
-  if (doc.holidayName) return "Holiday";
-  if (doc.weeklyOff) return "Weekly off";
-  return "Absent";
-}
-// The server marks a left employee "Left"; shown here as Inactive.
-const employeeStatusOf = (doc) => (doc.status === "Left" ? "Inactive" : "Active");
-
-// Attendance Mark buttons, one row each: P, H/D and A always, then every leave
-// type in use with "Attendance Register" ticked (Leave > Leave Types). `pay` =
-// share of the day's salary (a leave's pay setting). A pick is kept on this
-// screen only and is not saved anywhere yet.
-// H/D = half day (HR: "HL is HD", so no separate HL mark, 2026-11-30).
-const FIXED_MARKS = [
-  { value: "P", title: "Present", className: "mark-btn-p", pay: 1 },
-  { value: "H/D", title: "Half day", className: "mark-btn-hd", pay: 0.5 },
-  { value: "A", title: "Absent", className: "mark-btn-a", pay: 0 }
-];
-// PL, ML and CL keep their colours; other leave takes the next spare one.
-const LEAVE_COLOURS = { PL: "mark-btn-pl", ML: "mark-btn-ml", CL: "mark-btn-cl" };
-const SPARE_COLOURS = ["mark-btn-x1", "mark-btn-x2", "mark-btn-x3", "mark-btn-x4"];
-function marksFrom(types) {
-  let spare = 0;
-  const leave = types
-    .filter((t) => t.active && t.inRegister)
-    .map((t) => ({
-      value: t.code,
-      title: t.name,
-      pay: t.payShare,
-      leave: t,
-      className: LEAVE_COLOURS[t.code] || SPARE_COLOURS[spare++ % SPARE_COLOURS.length]
-    }));
-  return [...FIXED_MARKS, ...leave];
-}
-// Legend dot colour = the button's colour when picked (theme.css .ar-dot-*).
-const dotClass = (mark) => mark.className.replace("mark-btn-", "ar-dot-");
-
-// Days in the month of a "DD-MM-YYYY" date, Sundays included (30 for November).
-const daysInMonthOf = (display) => {
-  const [, m, y] = display.split("-").map(Number);
-  return new Date(y, m, 0).getDate();
-};
-// Weekday of a "DD-MM-YYYY" date: "Sunday", "Monday", ...
-const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const weekdayOf = (display) => {
-  const [d, m, y] = display.split("-").map(Number);
-  return WEEK_DAYS[new Date(y, m - 1, d).getDay()];
-};
-const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-// Day salary: In Hand / Day × the share of the day the mark pays.
-// 0.5 -> "½", 1.5 -> "1½", 2 -> "2".
-const shareText = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n) || ""}½`);
-// { label, paid, extra?, text? } for a row: the mark when there is one (its
-// pay: markPay); else the day itself. Weekly off and holidays are paid (the
-// month's day count includes Sundays); a punch day with no mark counts as P;
-// Leave page leave pays as its leave type says (payOfLeave), half for a half day.
-// Worked on the weekly off (the employee's own, Sunday by default) or a
-// holiday: the off day stays paid and one day extra is added, ½ for H/D
-// (HR, 2026-12-02). A mark of A or a leave there is paid as usual.
-function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
-  const offDay = doc.holidayName ? "Holiday" : doc.weeklyOff ? weekdayOf(doc.Date) : "";
-  const worked = mark ? mark === "P" || mark === "H/D" : kind === "Present";
-  if (offDay && worked) {
-    const extra = mark === "H/D" ? 0.5 : 1;
-    return { label: `${offDay} worked`, paid: 1 + extra, extra, text: `${offDay} worked: 1 + ${shareText(extra)} extra` };
-  }
-  if (mark) return { label: mark, paid: markPay[mark] ?? 0 };
-  if (kind === "Present") return { label: "P (no mark)", paid: 1 };
-  if (kind === "Weekly off" || kind === "Holiday") return { label: kind, paid: 1 };
-  if (kind === "Leave") {
-    const type = doc.leave?.type || "Leave";
-    const paid = payOfLeave(type) * (doc.leave?.half ? 0.5 : 1);
-    return { label: `${type}${doc.leave?.half ? " half day" : ""}`, paid };
-  }
-  return { label: "No mark", paid: 0 };
-}
+// Day rules (kinds, marks, pay) live in utils/attendanceMarks.js, shared with
+// the Month summary. Marks picked by hand are saved (server/attendanceMarks):
+// one per employee per day; a closed month's marks are locked until an admin
+// reopens it.
 
 export default function AttendanceRegister() {
   const { user, can } = useAuth();
@@ -133,14 +70,115 @@ export default function AttendanceRegister() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const quiet = useRef(false); // the next load keeps the table on screen (live refresh)
-  // "ID|DD-MM-YYYY" -> mark picked by hand ("" = cleared). Not saved: gone on reload.
+  const confirm = useConfirm();
+  const isAdmin = user.role === "admin";
+  const canMark = can("attendance.mark");
+  const canClose = can("attendance.close");
+
+  // The month the page shows ("YYYY-MM"): the picked month, or the picked day's.
+  const periodMonth = month || date.slice(0, 7);
+  // "ID|DD-MM-YYYY" -> { mark, by, at } saved by hand (mark "" = cleared).
+  // Loaded for periodMonth; a pick is saved at once (PUT /attendance-marks).
   const [marks, setMarks] = useState({});
-  // The mark a row shows: the hand-picked one, else A for a day with no punch
+  // { month, closed, closedBy, closedAt, ... } for periodMonth; null while loading.
+  const [monthState, setMonthState] = useState(null);
+  const [marksError, setMarksError] = useState("");
+  const [saving, setSaving] = useState(() => new Set()); // keys being saved
+  const [marksReload, setMarksReload] = useState(0);
+  useEffect(() => {
+    if (!periodMonth) return undefined;
+    let cancelled = false;
+    setMonthState((s) => (s?.month === periodMonth ? s : null)); // no other month's Closed / Open meanwhile
+    api
+      .get("/attendance-marks", { params: { month: periodMonth } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        const map = {};
+        for (const m of data.marks || []) map[`${m.employeeId}|${displayFromIso(m.date)}`] = m;
+        setMarks(map);
+        setMonthState(data.month);
+      })
+      .catch((err) => !cancelled && setMarksError(err.response?.data?.message || err.message));
+    return () => {
+      cancelled = true;
+    };
+  }, [periodMonth, marksReload]);
+  // Someone else saved a mark or closed / reopened the month.
+  useLive(["marks"], () => setMarksReload((n) => n + 1));
+
+  const closed = Boolean(monthState?.closed);
+  // The mark a row shows: the saved one, else A for a day with no punch
   // (Absent: not on leave, weekly off or holiday). Punches arriving later drop
   // the automatic A.
-  const markOf = (key, kind) => marks[key] ?? (kind === "Absent" ? "A" : "");
-  // Clicking the shown mark clears it (also the automatic A).
-  const pickMark = (key, current, value) => setMarks((m) => ({ ...m, [key]: current === value ? "" : value }));
+  const markOf = (key, kind) => marks[key]?.mark ?? (kind === "Absent" ? "A" : "");
+  // Clicking the shown mark clears it (also the automatic A). Shown at once,
+  // put back if the save fails.
+  async function pickMark(key, current, value) {
+    if (!canMark || closed || saving.has(key)) return;
+    const [employeeId, display] = key.split("|");
+    const mark = current === value ? "" : value;
+    const before = marks[key];
+    setMarksError("");
+    setMarks((m) => ({ ...m, [key]: { ...before, mark } }));
+    setSaving((s) => new Set(s).add(key));
+    try {
+      const { data } = await api.put("/attendance-marks", { employeeId, date: isoFromDisplay(display), mark });
+      setMarks((m) => ({ ...m, [key]: data }));
+    } catch (err) {
+      setMarks((m) => {
+        const next = { ...m };
+        if (before) next[key] = before;
+        else delete next[key];
+        return next;
+      });
+      setMarksError(`Mark not saved for ${employeeId} on ${display}: ${err.response?.data?.message || err.message}`);
+      if (err.response?.status === 409) setMarksReload((n) => n + 1); // month was closed meanwhile
+    } finally {
+      setSaving((s) => {
+        const next = new Set(s);
+        next.delete(key);
+        return next;
+      });
+    }
+  }
+
+  // Close month: locks its marks (attendance.close). Reopen: admins only.
+  const [closing, setClosing] = useState(false);
+  async function setMonthClosed(close) {
+    const label = monthLabel(periodMonth);
+    const notOver = periodMonth >= isoOf(new Date()).slice(0, 7);
+    const ok = await confirm(
+      close
+        ? {
+            title: `Close ${label}?`,
+            message: `Attendance marks for ${label} will be locked: nobody can change them until an admin reopens the month.${
+              notOver ? ` ${label} is not over yet: days still to come will be locked too.` : ""
+            }`,
+            confirmLabel: "Close month"
+          }
+        : {
+            title: `Reopen ${label}?`,
+            message: `Attendance marks for ${label} can be changed again. Close it again once the changes are done.`,
+            confirmLabel: "Reopen month"
+          }
+    );
+    if (!ok) return;
+    setClosing(true);
+    setMarksError("");
+    try {
+      const { data } = await api.post(`/attendance-marks/months/${periodMonth}/${close ? "close" : "reopen"}`);
+      setMonthState(data);
+    } catch (err) {
+      setMarksError(err.response?.data?.message || err.message);
+    } finally {
+      setClosing(false);
+    }
+  }
+  const when = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+
+  // Month picked: day-by-day rows, or one summary line per employee.
+  const [view, setView] = useState("days"); // "days" | "summary"
+  const showSummary = Boolean(month) && view === "summary";
 
   // Leave types (mark buttons, pay) and each employee's own days a year
   // (Leave > Employee Leave Setup): a leave they get 0 days of is switched off.
@@ -251,6 +289,19 @@ export default function AttendanceRegister() {
       extraDays += day?.extra || 0;
     }
   }
+  // Month summary: the filtered employees (not the Present / Absent ... buttons).
+  const summary = showSummary
+    ? monthSummary(inView, {
+        markOf,
+        markPay,
+        payOfLeave,
+        inHandOf: seeSalary ? (id) => payOf?.get(id.trim())?.inHand : null,
+        leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
+      })
+    : null;
+  const markTitles = Object.fromEntries(MARKS.map((m) => [m.value, m.title]));
+  // A hand-saved mark's tooltip: who saved it and when.
+  const savedText = (saved) => (saved?.by || saved?.at ? ` · saved${saved.by ? ` by ${saved.by}` : ""}${saved.at ? `, ${when(saved.at)}` : ""}` : "");
 
   return (
     <div>
@@ -260,11 +311,50 @@ export default function AttendanceRegister() {
           <p className="page-subtitle">Every employee for the day, active or inactive: present, absent, on leave or off.</p>
         </div>
         <div className="page-header-actions">
-          <button className="btn btn-primary" onClick={() => setReload((n) => n + 1)} disabled={loading}>
+          {closed
+            ? isAdmin && (
+                <button className="btn btn-ghost" onClick={() => setMonthClosed(false)} disabled={closing}>
+                  Reopen {monthLabel(periodMonth)}
+                </button>
+              )
+            : canClose &&
+              monthState && (
+                <button className="btn btn-ghost" onClick={() => setMonthClosed(true)} disabled={closing}>
+                  Close {monthLabel(periodMonth)}
+                </button>
+              )}
+          <button
+            className="btn btn-primary"
+            onClick={() => {
+              setReload((n) => n + 1);
+              setMarksReload((n) => n + 1);
+            }}
+            disabled={loading}
+          >
             Refresh
           </button>
         </div>
       </div>
+
+      {monthState && (
+        <div className={`ar-month-state${closed ? " is-closed" : ""}`} role="status">
+          <span className={`pill ${closed ? "pill-left" : "pill-good"}`}>{closed ? "Closed" : "Open"}</span>
+          <span>
+            {closed ? (
+              <>
+                <b>{monthLabel(periodMonth)}</b> closed{monthState.closedBy ? ` by ${monthState.closedBy}` : ""}
+                {monthState.closedAt ? ` on ${when(monthState.closedAt)}` : ""}: marks are locked
+                {isAdmin ? "." : ". Only an admin can reopen it."}
+              </>
+            ) : (
+              <>
+                <b>{monthLabel(periodMonth)}</b> is open: {canMark ? "marks you pick are saved at once" : "you can see marks but not change them"}.
+                {monthState.reopenedBy ? ` Reopened by ${monthState.reopenedBy}${monthState.reopenedAt ? ` on ${when(monthState.reopenedAt)}` : ""}.` : ""}
+              </>
+            )}
+          </span>
+        </div>
+      )}
 
       <div className="filters">
         <div className="field-group">
@@ -336,7 +426,30 @@ export default function AttendanceRegister() {
         </div>
       </div>
 
-      {!loading && !error && records.length > 0 && (
+      {month && (
+        <div className="ar-view-bar">
+          <div className="segmented" role="group" aria-label="View">
+            <button type="button" className={view === "days" ? "active" : undefined} aria-pressed={view === "days"} onClick={() => setView("days")}>
+              Day by day
+            </button>
+            <button type="button" className={view === "summary" ? "active" : undefined} aria-pressed={view === "summary"} onClick={() => setView("summary")}>
+              Month summary
+            </button>
+          </div>
+          {showSummary && can("attendance.export") && (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              disabled={!summary?.lines.length}
+              onClick={() => exportMonthSummary(summary, month, { withSalary: seeSalary && Boolean(payOf), closed: monthState })}
+            >
+              Export to Excel
+            </button>
+          )}
+        </div>
+      )}
+
+      {!loading && !error && records.length > 0 && !showSummary && (
         <div className="segmented ar-status" role="group" aria-label="Attendance">
           {["", ...DAY_KINDS].map((k) => (
             <button key={k || "all"} type="button" className={dayKind === k ? "active" : undefined} aria-pressed={dayKind === k} onClick={() => setDayKind(k)}>
@@ -351,15 +464,34 @@ export default function AttendanceRegister() {
           <span>{error}</span>
         </div>
       )}
+      {marksError && (
+        <div className="error-banner" role="alert">
+          <span>{marksError}</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMarksError("")}>
+            Dismiss
+          </button>
+        </div>
+      )}
       {loading && <Loader text="Loading attendance…" />}
 
-      {!loading && !error && shown.length === 0 && (
+      {!loading && !error && (showSummary ? inView : shown).length === 0 && (
         <div className="card">
           <p className="state-panel">{records.length ? "No employees match these filters." : "No employees for this day."}</p>
         </div>
       )}
 
-      {!loading && !error && shown.length > 0 && (
+      {!loading && !error && showSummary && inView.length > 0 && (
+        <>
+          <p className="ar-note">
+            One line per employee for {monthLabel(month)}{periodMonth === isoOf(new Date()).slice(0, 7) ? ", up to today" : ""}. Saved marks count;
+            a day nobody marked counts by its automatic mark (punch = P, no punch = A, Leave page leave, weekly off, holiday).
+            Department, Section, Status and Search narrow it.
+          </p>
+          <MonthSummary summary={summary} titles={markTitles} seeSalary={seeSalary && Boolean(payOf)} />
+        </>
+      )}
+
+      {!loading && !error && !showSummary && shown.length > 0 && (
         <>
         <div className="ar-legend" role="list" aria-label="Attendance marks">
           <span className="ar-legend-title">Attendance Mark</span>
@@ -371,7 +503,13 @@ export default function AttendanceRegister() {
           ))}
         </div>
         <p className="ar-note">
-          No punch (and not on leave, weekly off or holiday) = A, picked for you. Attendance Mark is not saved yet: a pick is lost on reload.
+          No punch (and not on leave, weekly off or holiday) = A, picked for you.{" "}
+          {closed
+            ? "This month is closed: marks are locked."
+            : canMark
+              ? "A mark you pick is saved at once; click the picked mark again to clear it."
+              : "Your role may see marks but not change them (Roles & Permissions: Pick and save attendance marks)."}
+          {month ? " Month summary (above) adds the month up per employee." : ""}
         </p>
         <div className="card card-table">
           <div className="table-scroll">
@@ -385,7 +523,7 @@ export default function AttendanceRegister() {
                   <th className="col-status" title="Active, or Inactive (inactive in the COSEC master or has a leaving date)">Status</th>
                   <th>Date</th>
                   <th className="col-weekday">Day</th>
-                  <th className="col-action" title="Pick the day's mark. Not saved yet.">Attendance Mark</th>
+                  <th className="col-action" title="Pick the day's mark: saved at once. Click the picked mark again to clear it.">Attendance Mark</th>
                   <th className="col-punches" title="Every IN and OUT punch recorded that day">Total Punches</th>
                   <th className="col-total" title="Every IN → OUT pair added up (lunch and time outside not counted)">Total Working</th>
                   <th className="col-lunch" title="Time out on breaks that started between 13:00 and 15:00. ×2 = went out twice. Hover a cell for the times.">
@@ -462,15 +600,20 @@ export default function AttendanceRegister() {
                             const key = `${doc.ID}|${doc.Date}`;
                             const current = markOf(key, kind);
                             const active = current === mark.value;
+                            const saved = marks[key];
                             const noDays = !active && noDaysOf(doc.ID, mark);
+                            // Picked mark: saved by hand, or automatic (A for no punch).
+                            const how = active ? (saved ? savedText(saved) || " · saved" : " · automatic (no punch)") : "";
+                            const locked = closed || !canMark;
                             return (
                               <button
                                 key={mark.value}
                                 type="button"
-                                className={`mark-btn ${mark.className}${active ? " active" : ""}`}
-                                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : mark.title}
+                                className={`mark-btn ${mark.className}${active ? (saved ? " active" : " active is-auto") : ""}${locked ? " is-locked" : ""}`}
+                                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : `${mark.title}${how}${closed ? " · month closed" : ""}`}
                                 aria-pressed={active}
-                                disabled={noDays}
+                                disabled={noDays || locked}
+                                aria-busy={saving.has(key) || undefined}
                                 onClick={() => pickMark(key, current, mark.value)}
                               >
                                 {mark.value}

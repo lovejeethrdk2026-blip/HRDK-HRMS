@@ -75,13 +75,21 @@ export function clearAttendanceCache() {
   months.clear();
 }
 
-// Read this month (India time) ahead, so the first Daily Register visit is quick.
+// Read this month (India time) ahead, so the first Daily Register visit is
+// quick -- and, in the first 10 days of a month, last month too (HR closes
+// last month's register and pay then).
 export function warmAttendanceCache() {
   const now = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
-  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
-  monthRecords(mm, String(now.getUTCFullYear())).catch((error) =>
-    console.error("Daily Register warm-up failed:", error.message)
-  );
+  const months = [[now.getUTCMonth() + 1, now.getUTCFullYear()]];
+  if (now.getUTCDate() <= 10) {
+    const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1));
+    months.push([last.getUTCMonth() + 1, last.getUTCFullYear()]);
+  }
+  for (const [month, year] of months) {
+    monthRecords(String(month).padStart(2, "0"), String(year)).catch((error) =>
+      console.error("Daily Register warm-up failed:", error.message)
+    );
+  }
 }
 
 // ---------- employee master (department, section, status) ----------

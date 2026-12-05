@@ -1,13 +1,13 @@
 import Role from "./models/Role.js";
 import User from "../users/models/User.js";
 import { ALL_KEYS, DEFAULT_ROLES, EMPLOYEE_SCOPES, PERMISSIONS } from "./permissions.js";
+import { memo } from "../utils/memo.js";
 
 // Adds Manager and Viewer the first time, so there is always something to edit.
 async function makeDefaultRoles() {
-  for (const role of DEFAULT_ROLES) {
-    const exists = await Role.findOne({ name: role.name });
-    if (!exists) await Role.create(role);
-  }
+  const have = await Role.find({ name: { $in: DEFAULT_ROLES.map((role) => role.name) } }, { name: 1 }).lean();
+  const missing = DEFAULT_ROLES.filter((role) => !have.some((h) => h.name === role.name));
+  for (const role of missing) await Role.create(role);
 }
 
 // Options the admin has hidden for admins (Roles & Permissions page).
@@ -18,7 +18,13 @@ async function adminHidden() {
 
 // What a role may do: { permissions, employeeScope }. Admin may do everything
 // except the options hidden for admins.
-export async function accessFor(roleName) {
+// Asked on almost every request, so kept in memory (utils/memo.js) until a
+// role or user is saved (area "users": /api/roles and /api/users saves).
+export function accessFor(roleName) {
+  return memo("users", `access:${roleName}`, 5 * 60 * 1000, () => readAccess(roleName), { keepOld: true });
+}
+
+async function readAccess(roleName) {
   if (roleName === "admin") {
     const hidden = await adminHidden();
     return { permissions: ALL_KEYS.filter((key) => !hidden.includes(key)), employeeScope: "all" };
@@ -32,12 +38,15 @@ export async function accessFor(roleName) {
 export const listRoles = async (req, res) => {
   try {
     await makeDefaultRoles();
-    const roles = await Role.find({ name: { $ne: "admin" } }).sort({ createdAt: 1 }).lean();
-    const hidden = await adminHidden();
+    // read together, not one after another
+    const [roles, hidden, groups] = await Promise.all([
+      Role.find({ name: { $ne: "admin" } }).sort({ createdAt: 1 }).lean(),
+      adminHidden(),
+      User.aggregate([{ $group: { _id: "$role", count: { $sum: 1 } } }])
+    ]);
 
     // users per role, e.g. { admin: 1, manager: 3 }
     const counts = {};
-    const groups = await User.aggregate([{ $group: { _id: "$role", count: { $sum: 1 } } }]);
     for (const g of groups) counts[g._id] = g.count;
 
     res.json({

@@ -6,6 +6,8 @@ import { registerScope } from "./registerScope.js";
 import { applyNightShift, nightShiftIds } from "./nightShift.js";
 import NightShiftStaff from "./models/NightShiftStaff.js";
 import { employeeMaster, monthRecords } from "./attendanceCache.js";
+import { headCounts } from "./headCountCache.js";
+import { memo } from "../utils/memo.js";
 import { employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
 import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
@@ -78,9 +80,18 @@ async function toRegisterRows(records) {
 }
 
 // employeeId -> name from the COSEC master copy, for leave rows without punches.
-async function employeeNames() {
-  const rows = await Employee.find({}, { _id: 0, employeeId: 1, name: 1 }).lean();
-  return new Map(rows.map((row) => [String(row.employeeId), row.name || ""]));
+// Kept 5 minutes in memory (utils/memo.js), like employeeMaster().
+function employeeNames() {
+  return memo(
+    "cosec",
+    "employeeNames",
+    5 * 60 * 1000,
+    async () => {
+      const rows = await Employee.find({}, { _id: 0, employeeId: 1, name: 1 }).lean();
+      return new Map(rows.map((row) => [String(row.employeeId), row.name || ""]));
+    },
+    { keepOld: true }
+  );
 }
 
 const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -244,9 +255,16 @@ async function getAttendance(req, res) {
   });
 }
 
-// One row per employee: their most recent day's document (with all its pairs).
-async function getLatestAttendance(req, res) {
-  const scope = await registerScope(req);
+// Each employee's newest day as of the last read from MongoDB (at most every
+// PAST_TTL_MS; utils/memo.js, area "pastDays": the attendance watcher drops it
+// when a day before this month changes, see headCountCache.js):
+// Map(ID -> { key: YYYYMMDD, doc }).
+const PAST_TTL_MS = 15 * 60 * 1000;
+export function storedLatestDays() {
+  return memo("pastDays", "latestDays", PAST_TTL_MS, readLatestDays, { keepOld: true });
+}
+
+async function readLatestDays() {
   // Find each employee's max Date (as YYYYMMDD) via $group/$max -- a single
   // streaming pass over the collection, not a $sort stage, so it never hits
   // the Atlas M0 32MB in-memory-sort limit. This replaces sorting/grouping
@@ -257,7 +275,7 @@ async function getLatestAttendance(req, res) {
     // The external COSEC program writes its own differently-shaped documents
     // into this same collection (refId/financialYear, no Date), so skip
     // anything that isn't one of this app's day records.
-    { $match: { Date: { $type: "string" }, ...(scope && { ID: { $in: scope.ids } }) } },
+    { $match: { Date: { $type: "string" } } },
     {
       $addFields: {
         _dateNum: {
@@ -273,19 +291,36 @@ async function getLatestAttendance(req, res) {
     },
     { $group: { _id: "$ID", maxDateNum: { $max: "$_dateNum" } } }
   ]);
+  // Each employee's full latest-day document via the unique {ID, Date}
+  // index -- targeted equality lookups, not a collection scan.
+  const conditions = maxDates.map((row) => ({ ID: row._id, Date: displayDateFromSortKey(row.maxDateNum) }));
+  const docs = conditions.length ? await Attendance.find({ $or: conditions }, { sortDate: 0 }).lean() : [];
+  return new Map(docs.map((doc) => [String(doc.ID), { key: dateSortKey(doc.Date), doc }]));
+}
 
-  // Fetch each employee's full latest-day document via the unique
-  // {ID, Date} index -- targeted equality lookups, not a collection scan.
-  const latestConditions = maxDates.map((row) => ({
-    ID: row._id,
-    Date: displayDateFromSortKey(row.maxDateNum)
-  }));
-
-  const records = latestConditions.length
-    ? await Attendance.find({ $or: latestConditions }, { sortDate: 0 })
-        .sort({ ID: 1 })
-        .lean()
-    : [];
+// One row per employee: their most recent day's document (with all its pairs).
+// The Daily Register's Latest view asks every 30 seconds, so the answer is put
+// together from memory: this month from the month cache (attendanceCache.js,
+// kept current by the watcher) over each employee's newest older day
+// (storedLatestDays). No MongoDB read in the usual case.
+async function getLatestAttendance(req, res) {
+  const scope = await registerScope(req);
+  const now = new Date(Date.now() + 5.5 * 60 * 60 * 1000); // India
+  const [stored, thisMonth] = await Promise.all([
+    storedLatestDays(),
+    monthRecords(String(now.getUTCMonth() + 1).padStart(2, "0"), String(now.getUTCFullYear()))
+  ]);
+  const latest = new Map(stored);
+  for (const doc of thisMonth) {
+    const key = dateSortKey(doc.Date);
+    const have = latest.get(String(doc.ID));
+    if (!have || key >= have.key) latest.set(String(doc.ID), { key, doc });
+  }
+  const ids = scope ? new Set(scope.ids) : null;
+  const records = [...latest.entries()]
+    .filter(([id]) => !ids || ids.has(id))
+    .map(([, { doc }]) => doc)
+    .sort((a, b) => (a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0));
 
   res.json(
     req.query.view === "register" ? await toRegisterRows(await applyNightShift(records, { latest: true })) : records
@@ -342,49 +377,8 @@ async function getHeadCount(req, res) {
   }
 
   const scope = await registerScope(req);
-  const rows = await Attendance.aggregate([
-    {
-      $match: {
-        ...(scope && { ID: { $in: scope.ids } }),
-        Date: {
-          $regex: `^(\\d{2}-(0[4-9]|1[0-2])-${fy}|\\d{2}-0[1-3]-${fy + 1})$`
-        }
-      }
-    },
-    {
-      $project: {
-        ID: 1,
-        Date: 1,
-        // Any pairN key with an IN or OUT time counts as a punch.
-        punched: {
-          $anyElementTrue: [
-            {
-              $map: {
-                input: {
-                  $filter: {
-                    input: { $objectToArray: "$$ROOT" },
-                    cond: { $regexMatch: { input: "$$this.k", regex: /^pair\d+$/ } }
-                  }
-                },
-                in: {
-                  $or: [
-                    { $gt: [{ $strLenCP: { $ifNull: [{ $toString: "$$this.v.IN" }, ""] } }, 0] },
-                    { $gt: [{ $strLenCP: { $ifNull: [{ $toString: "$$this.v.OUT" }, ""] } }, 0] }
-                  ]
-                }
-              }
-            }
-          ]
-        }
-      }
-    },
-    { $match: { punched: true } },
-    { $group: { _id: "$Date", ids: { $addToSet: "$ID" } } },
-    { $project: { _id: 0, date: "$_id", count: { $size: "$ids" } } }
-  ]);
-
-  const counts = {};
-  for (const row of rows) counts[row.date] = row.count;
+  // From memory, kept current by the attendance watcher (headCountCache.js).
+  const counts = await headCounts(fy, scope ? scope.ids : null);
   res.json({ fy, counts });
 }
 

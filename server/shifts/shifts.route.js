@@ -5,6 +5,9 @@ import ShiftType from "./models/ShiftType.js";
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import User from "../users/models/User.js";
 import { clearShiftCache } from "../dailyRegister/employeeShifts.js";
+import { cacheGet } from "../utils/memo.js";
+
+const MIN = 60 * 1000;
 
 // Employees > Shift > Shifts tab: the company's named shifts.
 // GET    /api/shifts            -> [{ _id, name, in, out }] (by In time)
@@ -48,7 +51,7 @@ const nameTaken = (name, notId) =>
 const router = express.Router();
 router.use(isLoggedIn);
 
-router.get("/", allowed("employees.view", "employees.add"), async (req, res, next) => {
+router.get("/", allowed("employees.view", "employees.add"), cacheGet("employees", 2 * MIN), async (req, res, next) => {
   try {
     const rows = await ShiftType.find({}, { name: 1, in: 1, out: 1 }).sort({ in: 1, name: 1 }).lean();
     res.json(rows.map(shape));

@@ -1,6 +1,7 @@
 import Attendance from "./models/Attendance.js";
 import NightShiftStaff from "./models/NightShiftStaff.js";
 import { employeeShifts, shiftCutoff } from "./employeeShifts.js";
+import { memo } from "../utils/memo.js";
 
 // Night shift employees work across midnight (e.g. 21:00 -> 06:00), but COSEC
 // day records are cut at midnight, which splits one shift over two rows. For
@@ -11,11 +12,16 @@ export const NIGHT_CUTOFF = "12:00:00";
 
 const PAIR_KEY = /^pair(\d+)$/;
 
-// Ticked employee IDs among `ids` (all of them when `ids` is omitted).
+// Ticked employee IDs among `ids` (all of them when `ids` is omitted), as a
+// new Set the caller may change. The ticked list is kept in memory
+// (utils/memo.js) until a Daily Register save or new punches.
 export async function nightShiftIds(ids) {
-  const filter = ids ? { employeeId: { $in: ids.map(String) } } : {};
-  const rows = await NightShiftStaff.find(filter, { _id: 0, employeeId: 1 }).lean();
-  return new Set(rows.map((row) => row.employeeId));
+  const ticked = await memo("attendance", "nightShiftIds", 5 * 60 * 1000, async () => {
+    const rows = await NightShiftStaff.find({}, { _id: 0, employeeId: 1 }).lean();
+    return new Set(rows.map((row) => row.employeeId));
+  });
+  if (!ids) return new Set(ticked);
+  return new Set(ids.map(String).filter((id) => ticked.has(id)));
 }
 
 // "DD-MM-YYYY" -> YYYYMMDD number, for sorting.

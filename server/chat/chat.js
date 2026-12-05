@@ -4,6 +4,7 @@ import User from "../users/models/User.js";
 import { accessFor } from "../roles/roles.controller.js";
 import { isWorkingOn, openExitOf } from "../utils/salaryFormulas.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { memo } from "../utils/memo.js";
 
 // Chat between an employee (HRDK app) and their manager (ADMIN website), with
 // HR able to read and answer every chat.
@@ -75,7 +76,10 @@ function cleanText(raw) {
 // Who is asking: { all, managerName, name } or 403.
 async function staffOf(req) {
   if (!req.session?.userId) fail(401, "Please login first");
-  const user = await User.findById(req.session.userId, { username: 1, role: 1, managerName: 1 }).lean();
+  // The Messages page asks every few seconds: the user is kept a minute in memory.
+  const user = await memo("users", `chatStaff:${req.session.userId}`, 60 * 1000, () =>
+    User.findById(req.session.userId, { username: 1, role: 1, managerName: 1 }).lean()
+  );
   if (!user) fail(401, "Please login first");
   const { permissions } = await accessFor(user.role);
   const all = user.role === "admin";
@@ -86,7 +90,16 @@ async function staffOf(req) {
 }
 
 // Active employees this staff member may chat with: [{ id, name, department, subDepartment, manager }].
-export async function employeesFor(staff) {
+// The Messages page polls every few seconds, and each poll needed the whole
+// employee list (~400 KB from Atlas); it is kept 2 minutes in memory, or until
+// an employee is saved (utils/memo.js). Callers must not change it.
+export function employeesFor(staff) {
+  return memo("employees", `chat:${staff.all}|${staff.managerName}`, 2 * 60 * 1000, () => readEmployeesFor(staff), {
+    keepOld: true
+  });
+}
+
+async function readEmployeesFor(staff) {
   const filter = staff.all ? {} : { reportingManager: { $exists: true } };
   // Whole records (less files) so the shared exit rules see every date they use.
   const profiles = await EmployeeProfile.find(filter, { documents: 0, selfCorrection: 0 }).lean();
