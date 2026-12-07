@@ -164,7 +164,7 @@ export default function Attendance() {
             <View style={styles.legend}>
               {Object.entries(STATUS).map(([key, [name, t]]) => (
                 <View key={key} style={styles.legendItem}>
-                  <View style={[styles.legendDot, { backgroundColor: t === "muted" ? c.faint : c[t] }]} />
+                  <View style={[styles.legendDot, { backgroundColor: t === "muted" ? c.faint : t === "holiday" ? c.holidayDot : c[t] }]} />
                   <Text style={[type.small, { color: c.muted }]}>{name}</Text>
                 </View>
               ))}
