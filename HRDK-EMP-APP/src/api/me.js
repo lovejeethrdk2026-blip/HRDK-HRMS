@@ -12,7 +12,8 @@ import { api, apiUpload, tokens } from "./client";
 //   POST /me/auth/refresh     { refreshToken } -> { accessToken, refreshToken }  (client.js, on 401)
 //   POST /me/auth/logout
 //   GET  /me/profile                                         -> employee
-//   GET  /me/attendance?month=YYYY-MM                        -> { month, shift, days: [...] }
+//   GET  /me/attendance?month=YYYY-MM                        -> { month, shift, days: [...], holidays }
+//   GET  /me/holidays                                        -> [{ date, name }] this year and next
 //   GET  /me/leave                                           -> { fy, types, balances, applications }
 //   POST /me/leave            { type, fromDate, toDate, halfDay, reason }
 //   POST /me/leave/:id/cancel
@@ -55,6 +56,8 @@ export const correctProfile = (values) => api("/me/profile/details", { method: "
 export const uploadMyDocument = (title, asset) =>
   apiUpload(`/me/documents?title=${encodeURIComponent(title)}&fileName=${encodeURIComponent(asset.name || "file")}`, asset);
 export const getAttendance = (month) => api(`/me/attendance?month=${month}`);
+// Company holidays HR set on the ADMIN Holidays page, this year and next.
+export const getHolidays = () => api("/me/holidays");
 export const getLeave = () => api("/me/leave");
 export const applyLeave = (form) => api("/me/leave", { method: "POST", body: form });
 export const cancelLeave = (id) => api(`/me/leave/${id}/cancel`, { method: "POST" });

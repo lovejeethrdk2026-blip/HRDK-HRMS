@@ -1,9 +1,10 @@
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import { getAttendance, getChatUnread, getLeave, getPayslips, getProfileDetails } from "../../api/me";
+import { getAttendance, getChatUnread, getHolidays, getLeave, getPayslips, getProfileDetails } from "../../api/me";
 import { useAuth, useFeatures } from "../../auth/AuthContext";
 import DayStrip from "../../ui/DayStrip";
+import { HolidayRow, upcomingHolidays } from "../../ui/Holidays";
 import Ring from "../../ui/Ring";
 import { Card, ErrorText, IconCircle, ListRow, LoadingCards, monthName, Pill, Progress, rupees, Screen, Section, tap } from "../../ui/components";
 import { useLoad } from "../../ui/useLoad";
@@ -40,6 +41,7 @@ const STATUS = {
   H: ["Half day", "warn"],
   L: ["On leave", "info"],
   WO: ["Week off", "muted"],
+  HO: ["Holiday", "holiday"],
   A: ["Absent", "bad"]
 };
 
@@ -67,14 +69,16 @@ export default function Home() {
 
   // Only what is switched on is fetched (the server refuses the rest).
   const { data, error, loading, reload } = useLoad(async () => {
-    const [att, leave, payslips, profile, chat] = await Promise.all([
+    const [att, leave, payslips, profile, chat, holidays] = await Promise.all([
       f.attendance ? Promise.all(months.map((m) => getAttendance(m))) : [],
       f.leave ? getLeave() : { types: [], balances: {}, applications: [] },
       f.salary ? getPayslips().catch(() => []) : [],
       getProfileDetails().catch(() => null),
-      f.chat ? getChatUnread().catch(() => ({ unread: 0 })) : { unread: 0 }
+      f.chat ? getChatUnread().catch(() => ({ unread: 0 })) : { unread: 0 },
+      // Company holidays (ADMIN Holidays page); none on a server without the route yet.
+      getHolidays().catch(() => [])
     ]);
-    return { days: att.flatMap((a) => a.days), shift: att[att.length - 1]?.shift || null, leave, payslips, profile, unread: chat.unread };
+    return { days: att.flatMap((a) => a.days), shift: att[att.length - 1]?.shift || null, leave, payslips, profile, unread: chat.unread, holidays };
   }, [todayIso, f.attendance, f.leave, f.salary, f.chat], { live: ["attendance", "leave", "chat", "payslip"] });
 
   const byDate = new Map((data?.days || []).map((d) => [d.date, d]));
@@ -90,6 +94,8 @@ export default function Home() {
   const required = data?.profile?.required || 0;
   const [statusText, statusTone] = inside ? ["Inside now", "good"] : STATUS[day?.status] || ["No punch yet", "muted"];
   const left = Math.max(0, full - worked);
+  const holidayOn = new Map((data?.holidays || []).map((h) => [h.date, h.name]));
+  const nextHolidays = upcomingHolidays(data?.holidays, todayIso).slice(0, 3);
 
   return (
     <Screen
@@ -128,7 +134,7 @@ export default function Home() {
                 <Text style={[type.label, { color: c.brandInk, opacity: 0.8, marginTop: space.xs }]}>Worked today</Text>
                 <Text style={[type.hero, type.figure, { color: c.brandInk }]}>{hm(worked)}</Text>
                 <Text style={[type.small, { color: c.brandInk, opacity: 0.85 }]}>
-                  {day?.in ? `In at ${day.in}` : "Punch ENTRY when you arrive"}
+                  {day?.in ? `In at ${day.in}` : day?.status === "HO" ? `${day.holiday}, company holiday` : "Punch ENTRY when you arrive"}
                   {inside && left ? `. ${hm(left)} to a full day` : day?.out ? `, left ${day.out}` : ""}
                 </Text>
               </View>
@@ -178,7 +184,8 @@ export default function Home() {
                   const info = byDate.get(iso);
                   const today = iso === todayIso;
                   const future = iso > todayIso;
-                  const tone = STATUS[info?.status]?.[1];
+                  const holiday = holidayOn.get(iso);
+                  const tone = STATUS[info?.status]?.[1] || (holiday ? "holiday" : undefined);
                   return (
                     <Pressable
                       key={iso}
@@ -188,7 +195,7 @@ export default function Home() {
                         tap();
                         router.push("/attendance");
                       }}
-                      accessibilityLabel={`${d.toLocaleDateString("en-IN", { weekday: "long" })}, ${STATUS[info?.status]?.[0] || (future ? "upcoming" : "no record")}`}
+                      accessibilityLabel={`${d.toLocaleDateString("en-IN", { weekday: "long" })}, ${holiday ? `${holiday} holiday` : STATUS[info?.status]?.[0] || (future ? "upcoming" : "no record")}`}
                     >
                       <Text style={[type.small, { color: today ? c.brand : c.faint, fontWeight: "700" }]}>{"MTWTFSS"[(d.getDay() + 6) % 7]}</Text>
                       <View style={[styles.dateBubble, { backgroundColor: today ? c.brand : c.sunk }]}>
@@ -201,6 +208,33 @@ export default function Home() {
               </View>
             </Card>
           </Section>
+          ) : null}
+
+          {data?.holidays?.length ? (
+            <Section
+              title="Holidays"
+              right={
+                <Pressable
+                  onPress={() => {
+                    tap();
+                    router.push("/holidays");
+                  }}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="See all holidays"
+                >
+                  <Text style={[type.label, { color: c.brand, fontWeight: "700" }]}>See all</Text>
+                </Pressable>
+              }
+            >
+              <Card padded={false} onPress={() => router.push("/holidays")}>
+                {nextHolidays.length ? (
+                  nextHolidays.map((h, i) => <HolidayRow key={h.date} holiday={h} todayIso={todayIso} last={i === nextHolidays.length - 1} />)
+                ) : (
+                  <ListRow icon="sunny-outline" iconTone="holiday" label="No more holidays this year" note="See the full list" last />
+                )}
+              </Card>
+            </Section>
           ) : null}
 
           {missing > 0 && (

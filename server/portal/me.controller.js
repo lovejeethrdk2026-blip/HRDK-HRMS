@@ -16,6 +16,8 @@ import * as stats from "../../ADMIN/src/utils/attendanceStats.js";
 import { buildPayslipPdf } from "./payslipPdf.js";
 import { checkLogin, loginBlock, passwordOf } from "./appPasswords.js";
 import { sendDocument } from "../employee/employeeDocuments.js";
+import Holiday from "../holidays/models/Holiday.js";
+import { memo } from "../utils/memo.js";
 
 // The employee app (HRDK-EMP-APP): every route works on the logged-in
 // employee only, taken from the login key -- never from the request.
@@ -204,9 +206,18 @@ export const profile = handle(async (req, res) => {
 
 // ---------- attendance ----------
 
-// GET /api/me/attendance?month=YYYY-MM -> { month, shift, days: [...] }, one
-// entry per day up to today: status P (present), H (half day), A (absent),
-// L (leave), WO (Sunday off), with punches and the register's figures.
+// Company holidays (ADMIN Holidays page) of one month, [{ date, name }]. Same
+// cache entry as the Daily Register's; a Holidays page save empties it.
+const monthHolidays = (y, m) =>
+  memo("holidays", `month:${y}-${m}`, 10 * 60 * 1000, () =>
+    Holiday.find({ date: { $regex: `^${y}-${m}-` } }, { _id: 0, date: 1, name: 1 }).lean()
+  );
+
+// GET /api/me/attendance?month=YYYY-MM -> { month, shift, days: [...], holidays },
+// one entry per day up to today: status P (present), H (half day), A (absent),
+// L (leave), HO (company holiday, no punches), WO (Sunday off), with punches
+// and the register's figures. A holiday also carries its name (day.holiday),
+// worked or not. holidays: the whole month's [{ date, name }], days to come too.
 export const attendance = handle(async (req, res) => {
   const month = String(req.query.month || "");
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) fail(400, "month=YYYY-MM is required");
@@ -214,7 +225,8 @@ export const attendance = handle(async (req, res) => {
   const id = req.employeeId;
 
   const own = (await monthRecords(m, y)).filter((r) => String(r.ID) === id);
-  const [records, shifts, leave] = await Promise.all([applyNightShift(own), employeeShifts(), approvedLeaveDays()]);
+  const [records, shifts, leave, holidays] = await Promise.all([applyNightShift(own), employeeShifts(), approvedLeaveDays(), monthHolidays(y, m)]);
+  const holidayOn = new Map(holidays.map((h) => [h.date, h.name]));
   const shift = shifts.get(id) || null;
   const byDate = new Map(records.map((r) => [r.Date, { ...r, ...(shift && { shift }) }]));
 
@@ -229,11 +241,13 @@ export const attendance = handle(async (req, res) => {
     const doc = byDate.get(display);
     const onLeave = leave.get(`${id}|${display}`);
     const sunday = new Date(`${iso}T00:00:00Z`).getUTCDay() === 0;
+    const holiday = holidayOn.get(iso);
     const day = { date: iso };
     if (onLeave) day.leave = { type: onLeave.type, half: onLeave.half };
+    if (holiday) day.holiday = holiday;
 
     if (!doc || !stats.pairsOf(doc).length) {
-      day.status = onLeave && !onLeave.half ? "L" : sunday ? "WO" : iso === todayIso ? "-" : "A";
+      day.status = onLeave && !onLeave.half ? "L" : holiday ? "HO" : sunday ? "WO" : iso === todayIso ? "-" : "A";
       days.push(day);
       continue;
     }
@@ -264,7 +278,22 @@ export const attendance = handle(async (req, res) => {
       for (const key of ["in", "out", "pairs", "late", "earlyOut", "outside", "missed", "source"]) delete day[key];
     }
   }
-  res.json({ month, shift, days });
+  res.json({ month, shift, days, holidays });
+});
+
+// GET /api/me/holidays -> [{ date: "YYYY-MM-DD", name }], oldest first: this
+// year's and next year's company holidays, as HR keeps them on the ADMIN
+// Holidays page. A Holidays page save tells every phone ("attendance",
+// live/appLive.js), so the app reloads this too.
+export const myHolidays = handle(async (req, res) => {
+  const year = new Date(Date.now() + 5.5 * 3600000).getUTCFullYear(); // India time
+  res.json(
+    await memo("holidays", `me:${year}`, 10 * 60 * 1000, () =>
+      Holiday.find({ date: { $gte: `${year}-01-01`, $lte: `${year + 1}-12-31` } }, { _id: 0, date: 1, name: 1 })
+        .sort({ date: 1 })
+        .lean()
+    )
+  );
 });
 
 // ---------- leave ----------

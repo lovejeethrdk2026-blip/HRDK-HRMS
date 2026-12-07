@@ -9,6 +9,7 @@ import {
   leave,
   login,
   logout,
+  myHolidays,
   refresh,
   payslip,
   payslipPdf,
@@ -49,6 +50,7 @@ router.get("/chat", requireFeature("chat"), myChat); // chat with my manager (HR
 router.post("/chat", requireFeature("chat"), sendMyMessage);
 router.get("/chat/unread", requireFeature("chat"), myUnread);
 router.get("/attendance", requireFeature("attendance"), attendance);
+router.get("/holidays", myHolidays); // company holidays, this year and next (Holidays page)
 router.get("/leave", requireFeature("leave"), leave);
 router.post("/leave", requireFeature("leaveApply"), applyMyLeave);
 router.post("/leave/:id/cancel", requireFeature("leaveApply"), cancelMyLeave);

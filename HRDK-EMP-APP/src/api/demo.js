@@ -82,17 +82,37 @@ function balances() {
   return out;
 }
 
+// Company holidays (ADMIN Holidays page): this year's and next year's.
+function holidays() {
+  const y = new Date().getFullYear();
+  return [
+    [`${y}-01-26`, "Republic Day"],
+    [`${y}-03-04`, "Holi"],
+    [`${y}-08-15`, "Independence Day"],
+    [`${y}-10-02`, "Gandhi Jayanti"],
+    [`${y}-10-20`, "Dussehra"],
+    [`${y}-11-09`, "Diwali"],
+    [`${y}-11-10`, "Govardhan Puja"],
+    [`${y}-12-25`, "Christmas"],
+    [`${y + 1}-01-26`, "Republic Day"],
+    [`${y + 1}-03-23`, "Holi"]
+  ].map(([date, name]) => ({ date, name }));
+}
+
 function attendance(month) {
   const [y, m] = month.split("-").map(Number);
   const today = new Date();
   const days = [];
   const last = new Date(y, m, 0).getDate();
+  const monthHolidays = holidays().filter((h) => h.date.startsWith(month));
   for (let d = 1; d <= last; d++) {
     const date = new Date(y, m - 1, d);
     if (date > today) break;
     const key = iso(date);
     const leave = applications.find((a) => a.status === "Approved" && a.fromDate <= key && a.toDate >= key);
-    if (date.getDay() === 0) days.push({ date: key, status: "WO" });
+    const holiday = monthHolidays.find((h) => h.date === key)?.name;
+    if (holiday && !(leave && !leave.halfDay)) days.push({ date: key, status: "HO", holiday });
+    else if (date.getDay() === 0) days.push({ date: key, status: "WO" });
     else if (leave && !leave.halfDay) days.push({ date: key, status: "L", leave: { type: leave.type, half: false } });
     else if (d % 11 === 0) days.push({ date: key, status: "A" });
     else {
@@ -109,7 +129,7 @@ function attendance(month) {
       });
     }
   }
-  return { month, shift: employee.shift, days };
+  return { month, shift: employee.shift, days, holidays: monthHolidays };
 }
 
 const payslips = ["2026-10", "2026-09", "2026-08"].map((month) => ({ month, net: 28450, released: true }));
@@ -209,6 +229,7 @@ export async function demoRequest(path, { method = "GET", body } = {}) {
   if (route === "/me/profile") return employee;
   if (route === "/me/profile/details") return profileDetails();
   if (route === "/me/attendance") return attendance(params.month || iso(new Date()).slice(0, 7));
+  if (route === "/me/holidays") return holidays();
   if (route === "/me/leave" && method === "GET") {
     return { fy: 2026, types, balances: balances(), applications: [...applications].sort((a, b) => b.fromDate.localeCompare(a.fromDate)) };
   }

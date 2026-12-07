@@ -27,6 +27,7 @@ const STATUS = {
   P: ["Present", "good"],
   H: ["Half day", "warn"],
   L: ["Leave", "info"],
+  HO: ["Holiday", "holiday"],
   A: ["Absent", "bad"],
   WO: ["Week off", "muted"]
 };
@@ -43,7 +44,9 @@ export default function Attendance() {
   const days = data?.days || [];
   const byDate = new Map(days.map((d) => [d.date, d]));
   const count = (s) => days.filter((d) => d.status === s).length;
-  const workingDays = days.filter((d) => d.status !== "WO" && d.status !== "-").length;
+  const workingDays = days.filter((d) => d.status !== "WO" && d.status !== "HO" && d.status !== "-").length;
+  // Company holidays this month (ADMIN Holidays page), days to come too.
+  const holidayOn = new Map((data?.holidays || []).map((h) => [h.date, h.name]));
   const present = count("P") + count("H") * 0.5;
   const workedMin = days.reduce((sum, d) => sum + minutesOf(d.worked), 0);
   const workedDays = days.filter((d) => minutesOf(d.worked) > 0).length;
@@ -56,6 +59,7 @@ export default function Attendance() {
   const cells = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   const selected = picked || (month === thisMonth() ? todayIso : null);
   const day = selected ? byDate.get(selected) : null;
+  const selectedHoliday = selected ? day?.holiday || holidayOn.get(selected) : "";
 
   const toneOf = (status) => {
     const t = STATUS[status]?.[1];
@@ -126,7 +130,8 @@ export default function Attendance() {
                 if (!n) return <View key={`e${i}`} style={styles.cell} />;
                 const date = `${month}-${pad(n)}`;
                 const info = byDate.get(date);
-                const tone = info ? toneOf(info.status) : null;
+                const holiday = holidayOn.get(date);
+                const tone = info ? toneOf(info.status) : holiday ? toneOf("HO") : null;
                 const on = selected === date;
                 const future = date > todayIso;
                 return (
@@ -137,8 +142,8 @@ export default function Attendance() {
                       tap();
                       setPicked(date);
                     }}
-                    disabled={future}
-                    accessibilityLabel={`${n}, ${STATUS[info?.status]?.[0] || (future ? "upcoming" : "no record")}`}
+                    disabled={future && !holiday}
+                    accessibilityLabel={`${n}, ${holiday ? `${holiday} holiday` : STATUS[info?.status]?.[0] || (future ? "upcoming" : "no record")}`}
                   >
                     <View
                       style={[
@@ -169,7 +174,13 @@ export default function Attendance() {
           {selected && (
             <Section
               title={dayName(selected)}
-              right={day?.status && STATUS[day.status] ? <Pill text={STATUS[day.status][0]} tone={STATUS[day.status][1]} /> : null}
+              right={
+                day?.status && STATUS[day.status] ? (
+                  <Pill text={STATUS[day.status][0]} tone={STATUS[day.status][1]} />
+                ) : selectedHoliday ? (
+                  <Pill text="Holiday" tone="holiday" />
+                ) : null
+              }
             >
               <Card>
                 {day?.pairs?.length ? (
@@ -194,6 +205,7 @@ export default function Attendance() {
                     {day.earlyOut ? <Note icon="exit-outline" tone="warn" text={`Left ${day.earlyOut} early`} /> : null}
                     {day.missed ? <Note icon="alert-circle-outline" tone="bad" text={`Missed punch: ${day.missed}. Punch ENTRY and EXIT every time.`} /> : null}
                     {day.leave ? <Note icon="airplane-outline" tone="info" text={`Leave: ${day.leave.type}${day.leave.half ? ", half day" : ""}`} /> : null}
+                    {day.holiday ? <Note icon="sunny-outline" tone="holiday" text={`Holiday: ${day.holiday}`} /> : null}
                     {day.source === "guess" ? (
                       <Text style={[type.small, { color: c.faint }]}>No ENTRY / EXIT machine record this day, so in and out are estimated.</Text>
                     ) : null}
@@ -205,10 +217,13 @@ export default function Attendance() {
                       <Fact label="Worked" value={day.worked.replace(" (in)", "")} strong />
                     </View>
                     {day.leave ? <Note icon="airplane-outline" tone="info" text={`Leave: ${day.leave.type}${day.leave.half ? ", half day" : ""}`} /> : null}
+                    {day.holiday ? <Note icon="sunny-outline" tone="holiday" text={`Holiday: ${day.holiday}`} /> : null}
                   </>
                 ) : (
                   <Text style={[type.body, { color: c.muted }]}>
-                    {day?.status === "WO"
+                    {day?.status === "HO" || (!day && selectedHoliday)
+                      ? `${selectedHoliday}, company holiday.`
+                      : day?.status === "WO"
                       ? "Sunday, week off."
                       : day?.status === "L"
                         ? `On leave (${day.leave?.type}).`

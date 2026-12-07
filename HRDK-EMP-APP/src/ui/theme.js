@@ -25,6 +25,8 @@ const light = {
   infoSoft: "#E4EFF6",
   gold: "#A9772A",
   goldSoft: "#F7EEDD",
+  holiday: "#7A4FA8", // company holidays (calendar, Holidays card)
+  holidaySoft: "#F0E9F8",
   shadow: "#0F2B3D",
   dark: false
 };
@@ -50,6 +52,8 @@ const dark = {
   infoSoft: "#13324A",
   gold: "#D9AE5F",
   goldSoft: "#3A2E17",
+  holiday: "#BA9BE3",
+  holidaySoft: "#2B2140",
   shadow: "#000000",
   dark: true
 };
