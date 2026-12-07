@@ -206,10 +206,14 @@ export const profile = handle(async (req, res) => {
 
 // ---------- attendance ----------
 
-// Company holidays (ADMIN Holidays page) of one month, [{ date, name }]. Same
-// cache entry as the Daily Register's; a Holidays page save empties it.
+// Holidays the app reads stay in memory 1 minute only: the office PC server
+// and Render share the database, and a Holidays page save on one does not
+// empty the other's memory (on the same server it is emptied at once).
+const APP_HOLIDAYS_MS = 60 * 1000;
+
+// Company holidays (ADMIN Holidays page) of one month, [{ date, name }].
 const monthHolidays = (y, m) =>
-  memo("holidays", `month:${y}-${m}`, 10 * 60 * 1000, () =>
+  memo("holidays", `app-month:${y}-${m}`, APP_HOLIDAYS_MS, () =>
     Holiday.find({ date: { $regex: `^${y}-${m}-` } }, { _id: 0, date: 1, name: 1 }).lean()
   );
 
@@ -288,7 +292,7 @@ export const attendance = handle(async (req, res) => {
 export const myHolidays = handle(async (req, res) => {
   const year = new Date(Date.now() + 5.5 * 3600000).getUTCFullYear(); // India time
   res.json(
-    await memo("holidays", `me:${year}`, 10 * 60 * 1000, () =>
+    await memo("holidays", `app-year:${year}`, APP_HOLIDAYS_MS, () =>
       Holiday.find({ date: { $gte: `${year}-01-01`, $lte: `${year + 1}-12-31` } }, { _id: 0, date: 1, name: 1 })
         .sort({ date: 1 })
         .lean()
