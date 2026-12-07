@@ -57,6 +57,13 @@ const STEP = 300;
 // (Absent: not on leave, weekly off or holiday). Punches arriving later drop
 // the automatic A.
 const markShown = (saved, kind) => saved?.mark ?? (kind === "Absent" ? "A" : "");
+// A leave type code (PL, CL ...), not P, H/D, A or no mark.
+const isLeaveMark = (mark) => Boolean(mark) && !["P", "H/D", "A"].includes(mark);
+// Financial year of a "YYYY-MM" month: 2026 = April 2026 .. March 2027.
+const fyOfMonth = (month) => {
+  const [y, m] = month.split("-").map(Number);
+  return m >= 4 ? y : y - 1;
+};
 
 // Day salary of a row (null when the employee master has no in hand).
 function daySalaryOf(doc, kind, saved, { payOf, markPay, payOfLeave }) {
@@ -101,7 +108,7 @@ function scrollParentOf(el) {
 // One register row: drawn again only when its record, its saved mark, its
 // saving state or the page's settings (ctx) change.
 const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved, busy, ctx }) {
-  const { MARKS, closed, canMark, seeSalary, payOf, noDaysOf, onPick } = ctx;
+  const { MARKS, closed, canMark, seeSalary, payOf, noDaysOf, leftOf, fyLabel, onPick } = ctx;
   const key = `${doc.ID}|${doc.Date}`;
   const current = markShown(saved, kind);
   const punches = punchCount(doc);
@@ -144,6 +151,12 @@ const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved
           {MARKS.map((mark) => {
             const active = current === mark.value;
             const noDays = !active && noDaysOf(doc.ID, mark);
+            // A leave mark takes 1 day from the year's balance: days left on
+            // hover; less than 1 left = can't be picked (unless an approved
+            // application already covers the day: it takes nothing more).
+            const left = mark.leave ? leftOf(doc.ID, mark.value) : null;
+            const noneLeft = !active && !noDays && left !== null && left < 1 && !doc.leave;
+            const leftText = left !== null ? ` · ${left} left in ${fyLabel}` : "";
             // Picked mark: saved by hand, or automatic (A for no punch).
             const how = active ? (saved ? savedText(saved) || " · saved" : " · automatic (no punch)") : "";
             const locked = closed || !canMark;
@@ -152,9 +165,15 @@ const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved
                 key={mark.value}
                 type="button"
                 className={`mark-btn ${mark.className}${active ? (saved ? " active" : " active is-auto") : ""}${locked ? " is-locked" : ""}`}
-                title={noDays ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)` : `${mark.title}${how}${closed ? " · month closed" : ""}`}
+                title={
+                  noDays
+                    ? `${mark.title}: ${doc.NAME || doc.ID} gets 0 days (Leave > Employee Leave Setup)`
+                    : noneLeft
+                      ? `${mark.title}: ${left > 0 ? `only ${left}` : "no days"} left in ${fyLabel}, a mark takes 1 (Leave > Leave Balances)`
+                      : `${mark.title}${leftText}${how}${closed ? " · month closed" : ""}`
+                }
                 aria-pressed={active}
-                disabled={noDays || locked}
+                disabled={noDays || noneLeft || locked}
                 aria-busy={busy || undefined}
                 onClick={() => onPick(key, current, mark.value)}
               >
@@ -284,7 +303,17 @@ export default function AttendanceRegister() {
     };
   }, [periodMonth, marksReload]);
   // Someone else saved a mark or closed / reopened the month.
-  useLive(["marks"], () => setMarksReload((n) => n + 1));
+  useLive(["marks"], () => {
+    setMarksReload((n) => n + 1);
+    setBalanceReload((n) => n + 1);
+  });
+
+  // Leave days left per employee in the financial year of the month shown
+  // (Leave Balances; a leave mark takes 1 day): "ID" -> { PL: { left, ... } }.
+  const fy = fyOfMonth(periodMonth || isoOf(new Date()).slice(0, 7));
+  const fyLabel = `FY ${fy}-${String(fy + 1).slice(2)}`;
+  const [balances, setBalances] = useState(() => new Map());
+  const [balanceReload, setBalanceReload] = useState(0);
 
   const closed = Boolean(monthState?.closed);
   // Clicking the shown mark clears it (also the automatic A). Shown at once,
@@ -300,6 +329,8 @@ export default function AttendanceRegister() {
     try {
       const { data } = await api.put("/attendance-marks", { employeeId, date: isoFromDisplay(display), mark });
       setMarks((m) => ({ ...m, [key]: data }));
+      // A leave mark put on or taken off: that leave's days left changed.
+      if (isLeaveMark(current) || isLeaveMark(mark)) setBalanceReload((n) => n + 1);
     } catch (err) {
       setMarks((m) => {
         const next = { ...m };
@@ -370,6 +401,18 @@ export default function AttendanceRegister() {
       .then(({ data }) => setOwnDays(new Map((data || []).map((q) => [`${q.employeeId}|${q.type}`, q.days]))))
       .catch(() => setOwnDays(new Map()));
   }, [leaveReload]);
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/leave/balances", { params: { fy } })
+      .then(({ data }) => !cancelled && setBalances(new Map((data.rows || []).map((r) => [String(r.employeeId), r.balances]))))
+      .catch(() => !cancelled && setBalances(new Map()));
+    return () => {
+      cancelled = true;
+    };
+  }, [fy, leaveReload, balanceReload]);
+  // Days left of a leave with a yearly limit; null when not known or no limit (LWP).
+  const leftOf = useCallback((id, code) => balances.get(String(id).trim())?.[code]?.left ?? null, [balances]);
   const MARKS = useMemo(() => marksFrom(leaveTypes), [leaveTypes]);
   const markPay = useMemo(() => Object.fromEntries(MARKS.map((m) => [m.value, m.pay])), [MARKS]);
   // Pay of a Leave page leave (any type, also one not in use any more);
@@ -390,8 +433,8 @@ export default function AttendanceRegister() {
   const onPick = useCallback((key, current, value) => pickRef.current(key, current, value), []);
   // What every row needs from the page.
   const ctx = useMemo(
-    () => ({ MARKS, markPay, payOfLeave, noDaysOf, closed, canMark, seeSalary, payOf, onPick }),
-    [MARKS, markPay, payOfLeave, noDaysOf, closed, canMark, seeSalary, payOf, onPick]
+    () => ({ MARKS, markPay, payOfLeave, noDaysOf, leftOf, fyLabel, closed, canMark, seeSalary, payOf, onPick }),
+    [MARKS, markPay, payOfLeave, noDaysOf, leftOf, fyLabel, closed, canMark, seeSalary, payOf, onPick]
   );
 
   // Open on the newest day that has punches when today has none yet (the COSEC
@@ -757,7 +800,8 @@ export default function AttendanceRegister() {
           ))}
         </div>
         <p className="ar-note">
-          No punch (and not on leave, weekly off or holiday) = A, picked for you.{" "}
+          No punch (and not on leave, weekly off or holiday) = A, picked for you. A leave mark (PL, CL …) takes 1 day from that
+          employee&apos;s leave for {fyLabel}; hover it for days left.{" "}
           {closed
             ? "This month is closed: marks are locked."
             : canMark

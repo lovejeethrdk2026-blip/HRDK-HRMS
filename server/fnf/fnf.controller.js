@@ -3,7 +3,7 @@ import Holiday from "../holidays/models/Holiday.js";
 import User from "../users/models/User.js";
 import { LeaveAdjustment, LeaveApplication, LeaveQuota } from "../leave/models/Leave.js";
 import { allTypes } from "../leave/leave.controller.js";
-import { fyOf, leaveDays } from "../leave/leaveDays.js";
+import { fyOf, leaveDays, registerLeaveMarks, registerLeaveUse } from "../leave/leaveDays.js";
 import { LoanRequest } from "../loan/models/LoanRequest.js";
 import { monthRecords } from "../dailyRegister/attendanceCache.js";
 import { profileInScope, registerScope } from "../dailyRegister/registerScope.js";
@@ -112,18 +112,20 @@ async function workOut(profile, exit, lwd, saved, rules) {
   const fyEnd = `${fy + 1}-03-31`;
   const [yyyy, mm] = lwdIso.split("-");
 
-  const [records, holidayRows, types, apps, quotas, adjustments, hrmsLoans, loan] = await Promise.all([
+  const [records, holidayRows, types, apps, quotas, adjustments, hrmsLoans, loan, registerMarks] = await Promise.all([
     within(monthRecords(mm, yyyy), 25000).catch(() => null),
     Holiday.find({ date: { $gte: monthStart, $lte: addDays(lwdIso, 45) } }, { _id: 0, date: 1, name: 1 }).lean(),
     allTypes(),
     LeaveApplication.find(
       { employeeId: cosecId, status: "Approved", fromDate: { $lte: fyEnd }, toDate: { $gte: fyStart } },
-      { _id: 0, type: 1, fromDate: 1, toDate: 1, halfDay: 1 }
+      { _id: 0, employeeId: 1, type: 1, fromDate: 1, toDate: 1, halfDay: 1 }
     ).lean(),
     LeaveQuota.find({ employeeId: cosecId }, { _id: 0, type: 1, days: 1 }).lean(),
     LeaveAdjustment.find({ employeeId: cosecId, fy }, { _id: 0, type: 1, days: 1 }).lean(),
     LoanRequest.find({ employeeId: cosecId, status: "Approved" }, { _id: 0, approvedAmount: 1, startMonth: 1 }).lean(),
-    rules.loanFromBc365 ? bc365Loan(cosecId, fy) : Promise.resolve({ balance: 0, note: "BC365 loan balance switched off (F&F Rules)" })
+    rules.loanFromBc365 ? bc365Loan(cosecId, fy) : Promise.resolve({ balance: 0, note: "BC365 loan balance switched off (F&F Rules)" }),
+    // Leave clicked in the Attendance Register, up to the last working day.
+    registerLeaveMarks({ employeeId: cosecId, date: { $gte: fyStart, $lte: lwdIso } })
   ]);
 
   const present = new Set();
@@ -140,6 +142,11 @@ async function workOut(profile, exit, lwd, saved, rules) {
       used[app.type] = (used[app.type] || 0) + day.value;
       if (day.date >= monthStart) leaveDayMap.set(day.date, { type: app.type, half: Boolean(app.halfDay), payShare: shareOf.get(app.type) ?? 0 });
     }
+  }
+  // A day an approved application covers counts once (registerLeaveUse).
+  for (const [key, days] of registerLeaveUse(registerMarks, apps)) {
+    const code = key.split("|")[1];
+    used[code] = (used[code] || 0) + days;
   }
 
   return computeFnf({

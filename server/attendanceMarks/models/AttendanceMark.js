@@ -21,6 +21,10 @@ attendanceMarkSchema.index({ date: 1 });
 
 export const AttendanceMark = mongoose.model("AttendanceMark", attendanceMarkSchema);
 
+// Marks that are not leave. Any other mark is a leave type code, taken from
+// that employee's leave balance (server/leave/leaveDays.js registerLeaveUse).
+export const FIXED_MARKS = ["P", "H/D", "A"];
+
 // A closed month (Attendance Register "Close month"): its marks are locked
 // until an admin reopens it. month is "YYYY-MM". No document = open.
 const attendanceMonthSchema = new mongoose.Schema(

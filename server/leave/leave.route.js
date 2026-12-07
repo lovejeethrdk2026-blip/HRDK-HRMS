@@ -52,7 +52,8 @@ router.post("/applications/:id/decision", allowed("leave.approve"), decideLeave)
 router.post("/applications/:id/cancel", allowed("leave.approve"), cancelLeave);
 
 // Balances per financial year, and a per-employee adjustment (carry forward etc.).
-router.get("/balances", allowed("leave.view"), cacheGet(["leave", "marks", "fnf"], 2 * MIN), listBalances);
+// The Attendance Register reads them too (days left on its leave mark buttons).
+router.get("/balances", allowed("leave.view", "attendance.view"), cacheGet(["leave", "marks", "fnf"], 2 * MIN), listBalances);
 router.put("/adjustments", allowed("leave.manage"), setAdjustment);
 router.put("/adjustments/bulk", allowed("leave.manage"), setAdjustments);
 

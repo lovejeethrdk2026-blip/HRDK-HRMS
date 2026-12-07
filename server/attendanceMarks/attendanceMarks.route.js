@@ -4,8 +4,9 @@ import { accessFor } from "../roles/roles.controller.js";
 import { registerScope } from "../dailyRegister/registerScope.js";
 import Employee from "../dailyRegister/models/Employee.js";
 import { LeaveType } from "../leave/models/Leave.js";
+import { checkRegisterLeave } from "../leave/leave.controller.js";
 import User from "../users/models/User.js";
-import { AttendanceMark, AttendanceMonth } from "./models/AttendanceMark.js";
+import { AttendanceMark, AttendanceMonth, FIXED_MARKS } from "./models/AttendanceMark.js";
 
 // Attendance Register marks, saved (models/AttendanceMark.js):
 //   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks + whether it is closed
@@ -14,10 +15,12 @@ import { AttendanceMark, AttendanceMonth } from "./models/AttendanceMark.js";
 //   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again
 // A user with Daily Register departments (Users page) sees and marks only
 // those employees (registerScope.js).
+// A leave mark (PL, CL ...) is taken from the employee's leave balance for
+// the financial year of its date (Leave Balances, the employee app, F&F); it
+// is refused when less than 1 day is left (leave.controller.js checkRegisterLeave).
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DATE = /^(\d{4}-(0[1-9]|1[0-2]))-(0[1-9]|[12]\d|3[01])$/;
-const FIXED_MARKS = ["P", "H/D", "A"];
 
 // Signed-in users whose role has one of these permissions (admins always do).
 const allowed =
@@ -92,6 +95,14 @@ router.put("/", allowed("attendance.mark"), async (req, res, next) => {
     const state = await AttendanceMonth.findOne({ month }, { closed: 1, closedBy: 1 }).lean();
     if (state?.closed) {
       return res.status(409).json({ message: `${month} is closed${state.closedBy ? ` by ${state.closedBy}` : ""}. An admin must reopen it to change marks.` });
+    }
+    if (mark && !FIXED_MARKS.includes(mark)) {
+      try {
+        await checkRegisterLeave(employeeId, date, mark);
+      } catch (error) {
+        if (error.status) return res.status(error.status).json({ message: error.message });
+        throw error;
+      }
     }
 
     const doc = await AttendanceMark.findOneAndUpdate(

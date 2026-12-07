@@ -85,6 +85,8 @@ export async function appSaves(req) {
     return notifyEmployee(app?.employeeId, "leave");
   }
   if (path.startsWith("/api/leave/")) return notifyAllEmployees("leave");
+  // Attendance Register mark: a leave mark (PL ...) changes the leave balance.
+  if (path === "/api/attendance-marks" && req.method === "PUT") return notifyEmployee(body.employeeId, "leave");
 
   if ((m = path.match(/^\/api\/loans\/requests\/([^/]+)\//))) {
     const loan = await LoanRequest.findById(m[1], { employeeId: 1 }).lean().catch(() => null);

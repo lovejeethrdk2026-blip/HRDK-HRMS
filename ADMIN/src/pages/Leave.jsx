@@ -602,7 +602,8 @@ function Balances({ employees, can }) {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fy]);
-  useLive(["leave", "employees"], () => load());
+  // marks: a leave mark picked in the Attendance Register changes days left.
+  useLive(["leave", "employees", "marks"], () => load());
 
   const departments = [...new Set(employees.map((e) => e.department).filter(Boolean))].sort();
   const sections = [...new Set(employees.filter((e) => !department || e.department === department).map((e) => e.section).filter(Boolean))].sort();
@@ -785,7 +786,8 @@ function Balances({ employees, can }) {
         <>
           <div className="lv-setup-bar">
             <p className="lv-hint lv-hint-flat">
-              Each cell shows days <b>left</b> of the year&apos;s quota; hover for taken, pending and adjustment.
+              Each cell shows days <b>left</b> of the year&apos;s quota; hover for taken (applications and Attendance Register leave marks), pending and
+              adjustment.
               {editable ? " Type new days left in any cells and Save, or tick employees and use the bar above." : ""}
             </p>
             {editable && (
@@ -847,7 +849,7 @@ function Balances({ employees, can }) {
                       const title = [
                         `${t.name}: ${b.quota} a year${b.own ? " (employee's own, Employee Leave Setup)" : ""}`,
                         b.adjust ? `adjustment ${b.adjust > 0 ? "+" : ""}${b.adjust}${b.note ? ` (${b.note})` : ""}` : "",
-                        `taken ${b.used}`,
+                        `taken ${b.used}${b.register ? ` (${b.register} marked in the Attendance Register)` : ""}`,
                         b.pending ? `pending ${b.pending}` : ""
                       ]
                         .filter(Boolean)
@@ -872,11 +874,15 @@ function Balances({ employees, can }) {
                           ) : (
                             <span className={low ? "lv-short" : ""}>{text}</span>
                           )}
-                          {(b.pending > 0 || b.adjust !== 0) && (
+                          {(b.pending > 0 || b.adjust !== 0 || b.register > 0) && (
                             <div className="lv-sub">
-                              {b.pending > 0 && `${b.pending} pending`}
-                              {b.pending > 0 && b.adjust !== 0 && " · "}
-                              {b.adjust !== 0 && `${b.adjust > 0 ? "+" : ""}${b.adjust} adj`}
+                              {[
+                                b.register > 0 && `${b.register} in register`,
+                                b.pending > 0 && `${b.pending} pending`,
+                                b.adjust !== 0 && `${b.adjust > 0 ? "+" : ""}${b.adjust} adj`
+                              ]
+                                .filter(Boolean)
+                                .join(" · ")}
                             </div>
                           )}
                         </td>

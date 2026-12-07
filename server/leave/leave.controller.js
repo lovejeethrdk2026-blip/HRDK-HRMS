@@ -4,7 +4,7 @@ import { ourStatuses, withOurStatus } from "../dailyRegister/employeeStatus.js";
 import User from "../users/models/User.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { DEFAULT_LEAVE_TYPES, FIXED_LEAVE_CODES, LeaveAdjustment, LeaveApplication, LeaveQuota, LeaveType } from "./models/Leave.js";
-import { clearLeaveCache, fyOf, isIsoDate, leaveDays } from "./leaveDays.js";
+import { clearLeaveCache, fyOf, isIsoDate, leaveDays, registerLeaveMarks, registerLeaveUse } from "./leaveDays.js";
 
 // Leave page: leave types, applications (apply -> approve / reject / cancel)
 // and each employee's balance per financial year. A user limited to some
@@ -197,25 +197,41 @@ async function quotaOf(employeeId, type) {
   return own ? own.days : type.yearlyDays;
 }
 
-// Days of `type` this employee has left in financial year `fy`, not counting
-// application `exceptId`; Infinity for an unpaid type without a yearly limit.
-async function daysLeft(employeeId, type, fy, exceptId) {
-  const quota = await quotaOf(employeeId, type);
-  if (!type.paid && !quota) return Infinity;
-  const [adjustment, taken] = await Promise.all([
+// One employee's balance of `type` in financial year `fy`: { quota, adjust,
+// used, register, left, apps }. left = days a year + adjustment − applications
+// (Pending and Approved) − leave clicked in the Attendance Register; Infinity
+// for an unpaid type without a yearly limit. Application `exceptId` is left
+// out, and so are Register marks on dates in `alsoCovered` ([{ fromDate,
+// toDate }]: the application being checked counts those days itself).
+// apps: the employee's Pending / Approved applications in the year, any type.
+async function balanceOf(employeeId, type, fy, { exceptId, alsoCovered = [] } = {}) {
+  const fyStart = `${fy}-04-01`;
+  const fyEnd = `${fy + 1}-03-31`;
+  const [quota, adjustment, apps, marks] = await Promise.all([
+    quotaOf(employeeId, type),
     LeaveAdjustment.findOne({ employeeId, fy, type: type.code }).lean(),
-    LeaveApplication.find({
-      employeeId,
-      type: type.code,
-      status: { $in: ["Pending", "Approved"] },
-      ...(exceptId && { _id: { $ne: exceptId } })
-    }).lean()
+    LeaveApplication.find(
+      {
+        employeeId,
+        status: { $in: ["Pending", "Approved"] },
+        fromDate: { $lte: fyEnd },
+        toDate: { $gte: fyStart },
+        ...(exceptId && { _id: { $ne: exceptId } })
+      },
+      { _id: 0, employeeId: 1, type: 1, fromDate: 1, toDate: 1, halfDay: 1 }
+    ).lean(),
+    registerLeaveMarks({ employeeId, date: { $gte: fyStart, $lte: fyEnd } })
   ]);
-  const used = taken
+  const adjust = adjustment?.days || 0;
+  const used = apps
+    .filter((app) => app.type === type.code)
     .flatMap((app) => leaveDays(app))
     .filter((day) => fyOf(day.date) === fy)
     .reduce((sum, day) => sum + day.value, 0);
-  return quota + (adjustment?.days || 0) - used;
+  const covered = [...apps, ...alsoCovered.map((range) => ({ employeeId, ...range }))];
+  const register = registerLeaveUse(marks, covered).get(`${employeeId}|${type.code}`) || 0;
+  const left = !type.paid && !quota ? Infinity : quota + adjust - used - register;
+  return { quota, adjust, used, register, left, apps };
 }
 
 // Throws when the days asked for are more than the balance in any financial year they fall in.
@@ -223,11 +239,36 @@ async function checkBalance(app, type, exceptId) {
   const byFy = new Map();
   for (const day of leaveDays(app)) byFy.set(fyOf(day.date), (byFy.get(fyOf(day.date)) || 0) + day.value);
   for (const [fy, days] of byFy) {
-    const left = await daysLeft(app.employeeId, type, fy, exceptId);
+    const { left } = await balanceOf(app.employeeId, type, fy, {
+      exceptId,
+      alsoCovered: [{ fromDate: app.fromDate, toDate: app.toDate }]
+    });
     if (days > left) {
       fail(400, `${app.name || app.employeeId} has ${Math.max(0, left)} ${type.code} left in FY ${fy}-${String(fy + 1).slice(2)}, but this needs ${days}`);
     }
   }
+}
+
+// Before a leave code is saved as a day's mark in the Attendance Register
+// (PUT /api/attendance-marks): throws 400 when the employee has less than the
+// 1 day it takes. A day a Pending / Approved application already covers takes
+// nothing more, and an unpaid type without a yearly limit (LWP) never runs out.
+export async function checkRegisterLeave(employeeId, date, code) {
+  const row = await LeaveType.findOne({ code }, { _id: 0, code: 1, paid: 1, payShare: 1, yearlyDays: 1 }).lean();
+  if (!row) return;
+  const payShare = PAY_SHARES.includes(row.payShare) ? row.payShare : row.paid ? 1 : 0;
+  const type = { ...row, paid: payShare > 0 };
+  const fy = fyOf(date);
+  // This day's own mark (if any) is the one being replaced: not counted.
+  const b = await balanceOf(employeeId, type, fy, { alsoCovered: [{ fromDate: date, toDate: date }] });
+  if (b.left >= 1 || b.apps.some((app) => app.fromDate <= date && app.toDate >= date)) return;
+  const year = `FY ${fy}-${String(fy + 1).slice(2)}`;
+  const total = b.quota + b.adjust;
+  fail(
+    400,
+    `${b.left > 0 ? `Only ${b.left}` : "No"} ${code} left in ${year} (${Math.max(0, b.left)} of ${total} days)` +
+      `${b.left > 0 ? ", but a mark takes 1 day" : ""}. Mark A or LWP instead, or add days in Leave > Leave Balances.`
+  );
 }
 
 // POST /api/leave/applications { employeeId, type, fromDate, toDate, halfDay, reason }
@@ -323,9 +364,11 @@ export const cancelLeave = handle(async (req, res) => {
 // ---------- balances ----------
 
 // GET /api/leave/balances?fy=2026 -> { fy, types, rows: [{ employeeId, name,
-// department, section, balances: { CL: { quota, own, adjust, used, pending, left } } }] }
+// department, section, balances: { CL: { quota, own, adjust, used, register, pending, left } } }] }
 // (quota: the employee's own days a year when set (own: true), else the
-// type's; left: null for an unpaid type with no yearly limit).
+// type's; used: approved applications + leave clicked in the Attendance
+// Register, register: that last part; left: null for an unpaid type with no
+// yearly limit).
 export const listBalances = handle(async (req, res) => {
   const fy = Number(req.query.fy) || fyOf(new Date().toISOString().slice(0, 10));
   const ids = await scopeIds(req);
@@ -333,7 +376,7 @@ export const listBalances = handle(async (req, res) => {
   const fyStart = `${fy}-04-01`;
   const fyEnd = `${fy + 1}-03-31`;
 
-  const [types, employees, apps, adjustments, quotas, statuses] = await Promise.all([
+  const [types, employees, apps, adjustments, quotas, statuses, marks] = await Promise.all([
     allTypes(),
     Employee.find(idFilter, { _id: 0, employeeId: 1, name: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }).lean(),
     LeaveApplication.find({
@@ -344,9 +387,12 @@ export const listBalances = handle(async (req, res) => {
     }).lean(),
     LeaveAdjustment.find({ ...idFilter, fy }).lean(),
     LeaveQuota.find(idFilter, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean(),
-    ourStatuses()
+    ourStatuses(),
+    registerLeaveMarks({ ...idFilter, date: { $gte: fyStart, $lte: fyEnd } })
   ]);
   const ownDays = new Map(quotas.map((q) => [`${q.employeeId}|${q.type}`, q.days]));
+  // Leave clicked in the Attendance Register: "id|PL" -> days.
+  const fromRegister = registerLeaveUse(marks, apps);
 
   const used = new Map(); // "id|CL|Approved" -> days
   for (const app of apps) {
@@ -366,7 +412,8 @@ export const listBalances = handle(async (req, res) => {
       const balances = {};
       for (const type of types) {
         const extra = adjust.get(`${id}|${type.code}`);
-        const taken = used.get(`${id}|${type.code}|Approved`) || 0;
+        const register = fromRegister.get(`${id}|${type.code}`) || 0;
+        const taken = (used.get(`${id}|${type.code}|Approved`) || 0) + register;
         const pending = used.get(`${id}|${type.code}|Pending`) || 0;
         const own = ownDays.get(`${id}|${type.code}`);
         const quota = own ?? type.yearlyDays;
@@ -376,7 +423,8 @@ export const listBalances = handle(async (req, res) => {
           own: own !== undefined,
           adjust: extra?.days || 0,
           note: extra?.note || "",
-          used: taken,
+          used: taken, // approved applications + register
+          register, // of which clicked in the Attendance Register
           pending,
           left: limited ? quota + (extra?.days || 0) - taken - pending : null
         };
