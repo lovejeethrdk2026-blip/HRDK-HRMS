@@ -22,6 +22,7 @@ import departmentRoutes from "./department/department.route.js";
 import employeeRoutes from "./employee/employee.route.js";
 import paySheetRoutes from "./paySheet/paySheet.route.js";
 import { startPaySheetWarmup } from "./paySheet/paySheet.controller.js";
+import { startBoilerReturnWarmup } from "./paySheet/boilerReturn.controller.js";
 import userRoutes from "./users/users.route.js";
 import roleRoutes from "./roles/roles.route.js";
 import driveRoutes from "./drive/drive.route.js";
@@ -143,6 +144,8 @@ connectDB()
     startCosecSync();
     // Current year's Pay Sheets fetched ahead, so the pages open at once.
     startPaySheetWarmup();
+    // ...and this year's Boiler Return built from them, saved for Render.
+    startBoilerReturnWarmup();
 
     // One HTTP server for the API and the live-refresh socket (live/live.js).
     const server = http.createServer(app);

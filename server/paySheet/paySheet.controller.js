@@ -6,6 +6,11 @@ import { registerScope } from "../dailyRegister/registerScope.js";
 // the admin panel, behind admin sign-in -- that backend has no login of its own.
 const PAYSHEET_API_URL = (process.env.PAYSHEET_API_URL || "http://localhost:4050").replace(/\/+$/, "");
 
+// Can this server reach the Pay Sheet app (and so BC365)? The office PC's
+// server starts it (PAYSHEET_APP_DIR) or is pointed at it (PAYSHEET_API_URL);
+// Render has neither and only serves what the office server saved in MongoDB.
+const canReachPaySheetApp = () => Boolean(process.env.PAYSHEET_APP_DIR || process.env.PAYSHEET_API_URL);
+
 const SHEETS = {
   1: "/api/pay-sheet",
   2: "/api/pay-sheet-2",
@@ -194,6 +199,8 @@ async function warmCurrentYear() {
 }
 
 function startPaySheetWarmup() {
+  // Render can't reach BC365: every try would only fail and fill its log.
+  if (!canReachPaySheetApp()) return;
   const run = () => warmCurrentYear().catch(() => {});
   // first run once MongoDB and the Pay Sheet app are up
   setTimeout(run, 30 * 1000).unref();
@@ -206,6 +213,7 @@ export {
   fetchPaySheetByMonth,
   monthPieces,
   scopePayRows,
+  canReachPaySheetApp,
   startPaySheetWarmup,
   PaySheetError
 };
