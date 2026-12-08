@@ -5,12 +5,14 @@ import RegisterScopeNote from "../components/RegisterScopeNote";
 
 // Pay Sheet > Boiler Return: Factories / Boiler Act audit data for one calendar
 // year, laid out like "SAMPLE FOR FACTORIES BOILER ACT AUDIT DATA.xlsx". Every
-// employee who worked in the year (paid in it, or employed per the BC365 card), with BC365's card details (gender, salary type,
-// joining and left date) and, for each month, Gross, Net, PF, PT, ESIC and IT
-// deduction from Pay Sheet 1. GET /api/paysheets/boiler-return?year= (same
-// department scope as the Pay Sheet pages). Department, Location and Present /
-// Absent / OT days are not in BC365: blank columns, on screen and in the Excel,
-// for HR to fill in by hand in the Excel.
+// employee who worked in the year (paid in it, or employed per the BC365
+// card), with BC365's card details (gender, salary type, joining and left
+// date), today's department from COSEC (Daily Register) and, for each month,
+// Gross, Net, PF, PT, ESIC and IT deduction from Pay Sheet 1.
+// GET /api/paysheets/boiler-return?year= (same department scope as the Pay
+// Sheet pages). Location and Present / Absent / OT
+// days are not in BC365: blank columns, on screen and in the Excel, for HR to
+// fill in by hand in the Excel.
 
 // Screen and Excel columns, in the sample's order: [key, label, Excel width].
 // A column with no key is not in BC365 and stays blank.
@@ -18,7 +20,7 @@ const INFO = [
   ["empCode", "Employee Code", 14],
   ["name", "Employee Name", 30],
   ["gender", "Gender", 9],
-  [null, "Department", 14],
+  ["department", "Department", 18],
   [null, "Location", 12],
   ["salaryType", "Salary Type", 11],
   ["joiningDate", "Date of Joining", 12],
@@ -234,7 +236,8 @@ export default function BoilerReturn() {
             {countText || "Month-wise Gross, Net, PF, PT, ESIC and IT deduction per employee, from BC365"}
           </p>
           <p className="page-subtitle">
-            Department, Location and Present / Absent / OT Days are not in BC365: blank here, fill them in the Excel.
+            Department from COSEC (Daily Register). Location and Present / Absent / OT Days are not in BC365: blank
+            here, fill them in the Excel.
           </p>
           <RegisterScopeNote />
         </div>

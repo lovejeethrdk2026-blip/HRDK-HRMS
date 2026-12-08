@@ -1,10 +1,13 @@
 import { fetchPaySheet, monthPieces, scopePayRows, PaySheetError } from "./paySheet.controller.js";
+import { employeeMaster } from "../dailyRegister/attendanceCache.js";
 
 // Pay Sheet > Boiler Return (Factories / Boiler Act audit data): for one
 // calendar year, every employee who worked in it, with BC365's card details
 // and each month's Gross, Net, PF, PT, ESIC and IT deduction from Pay Sheet 1
 // (asked one month at a time, as the Pay Sheet pages do, so they share its
-// cache). Present / absent / OT days are not in BC365, so they are not here.
+// cache). Department is COSEC's (the Daily Register's employee master; BC365
+// has none), matched by the card's Initials No. = COSEC ID, so it is today's
+// department. Present / absent / OT days are not in BC365, so they are not here.
 // Pay Sheet's "(No Employee)" lines (reversal vouchers BC365 posted with no
 // employee, e.g. SAL/2526/033 in March 2026) belong to nobody and are left out.
 
@@ -36,8 +39,8 @@ function employedInYear(card, year) {
 }
 
 // GET /api/paysheets/boiler-return?year=2026
-// -> { year, months: ["2026-01", ...], employees: [{ empCode, name, gender, salaryType,
-//      joiningDate, leftDate, months: { "2026-01": { gross, net, pf, pt, esic, it } } }] }
+// -> { year, months: ["2026-01", ...], employees: [{ empCode, name, gender, department,
+//      salaryType, joiningDate, leftDate, months: { "2026-01": { gross, net, pf, pt, esic, it } } }] }
 // Employees: everyone with a Pay Sheet row in the year, plus BC365 cards
 // employed in it (employedInYear) with no pay posted yet, e.g. a November
 // joiner before November's salary is booked. months lists those already
@@ -70,15 +73,18 @@ async function getBoilerReturn(req, res) {
       scopePayRows(req, payRows)
     ]);
     const cardByCode = new Map(myCards.map((card) => [card.empCode, card]));
+    const cosec = await employeeMaster();
 
     const byCode = new Map();
     const entryFor = (empCode, row = {}) => {
       if (!byCode.has(empCode)) {
         const card = cardByCode.get(empCode) || {};
+        const cosecId = String(card.initials ?? row.initials ?? "").trim();
         byCode.set(empCode, {
           empCode,
           name: card.name || row.employeeName || "",
           gender: card.gender || "",
+          department: (cosecId && cosec.get(cosecId)?.department) || "",
           salaryType: card.salaryType || row.salaryType || "",
           joiningDate: card.joiningDate || "",
           leftDate: card.leftDate || "",
