@@ -2906,8 +2906,9 @@ tr.present-today:hover td.col-name {
   background: var(--card);
 }
 
+/* Above the other header cells, which are z-index 3 too (global th rule). */
 thead .ps-sticky {
-  z-index: 3;
+  z-index: 4;
 }
 
 .ps-sticky-0 { left: 0; width: 96px; min-width: 96px; max-width: 96px; }
@@ -2937,6 +2938,33 @@ thead .ps-sticky {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Boiler Return: code and name stay put; each month's six amounts sit under
+   one month heading, with a line before every month. */
+.br-table .ps-sticky-0 { width: 110px; min-width: 110px; max-width: 110px; }
+.br-table .ps-sticky-1 {
+  left: 110px;
+  width: 230px;
+  min-width: 230px;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-shadow: 1px 0 0 var(--border);
+}
+.br-table th.br-month {
+  text-align: center;
+  vertical-align: middle;
+}
+.br-table .br-month-start {
+  border-left: 1px solid var(--border);
+}
+/* Not in BC365 (Department, Location, Present / Absent / OT Days): blank
+   columns, filled in by hand in the Excel; muted header, narrower. */
+.br-table th.br-blank {
+  min-width: 84px;
+  color: var(--text-muted);
 }
 
 tbody tr:hover td.ps-sticky {

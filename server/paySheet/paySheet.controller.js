@@ -11,6 +11,10 @@ const SHEETS = {
   2: "/api/pay-sheet-2",
   3: "/api/employee-loans"
 };
+// What else is relayed with the same caching: BC365's employee master (Emp
+// Code, name, Initials, gender, joining / left date), not date-restricted
+// (Pay Sheet > Boiler Return).
+const SOURCES = { ...SHEETS, employees: "/api/employees" };
 
 // A failure that is the Pay Sheet app's, not this server's: answered as 502.
 class PaySheetError extends Error {}
@@ -27,7 +31,7 @@ const store = () => (mongoose.connection.readyState === 1 ? mongoose.connection.
 
 // Rows of Pay Sheet 1, 2 or 3 for fromDate..toDate (YYYY-MM-DD).
 async function fetchPaySheet(sheet, fromDate, toDate) {
-  if (!SHEETS[sheet]) throw new PaySheetError("Unknown pay sheet");
+  if (!SOURCES[sheet]) throw new PaySheetError("Unknown pay sheet");
 
   const key = `${sheet}|${fromDate}|${toDate}`;
   let hit = cache.get(key);
@@ -63,13 +67,13 @@ function loadPaySheet(sheet, fromDate, toDate) {
 }
 
 async function fetchFromApp(sheet, fromDate, toDate) {
-  const path = SHEETS[sheet];
+  const path = SOURCES[sheet];
   let upstream;
   let data;
   try {
-    const query = new URLSearchParams({ fromDate, toDate });
+    const query = fromDate ? `?${new URLSearchParams({ fromDate, toDate })}` : "";
     // BC365 can be slow on a cold cache; give it time before giving up.
-    upstream = await fetch(`${PAYSHEET_API_URL}${path}?${query}`, {
+    upstream = await fetch(`${PAYSHEET_API_URL}${path}${query}`, {
       signal: AbortSignal.timeout(5 * 60 * 1000)
     });
     data = await upstream.json();
@@ -177,6 +181,8 @@ async function warmCurrentYear() {
   const [from, to] = [`${fy}-04-01`, `${fy + 1}-03-31`];
   const pieces = monthPieces(from, to);
   const jobs = [
+    // One small request, so it is fresh soon after a restart.
+    ["employees", "", ""],
     ...pieces.map(([a, b]) => [1, a, b]),
     ...pieces.map(([a, b]) => [2, a, b]),
     [3, from, to],
@@ -194,4 +200,12 @@ function startPaySheetWarmup() {
   setInterval(run, FRESH_MS).unref();
 }
 
-export { getPaySheet, fetchPaySheet, fetchPaySheetByMonth, scopePayRows, startPaySheetWarmup, PaySheetError };
+export {
+  getPaySheet,
+  fetchPaySheet,
+  fetchPaySheetByMonth,
+  monthPieces,
+  scopePayRows,
+  startPaySheetWarmup,
+  PaySheetError
+};

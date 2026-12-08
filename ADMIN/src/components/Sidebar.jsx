@@ -140,6 +140,8 @@ export const MENU = [
         label: "Pay Sheet",
         icon: "sheet",
         items: [
+          // Factories / Boiler Act audit data, month by month (pages/BoilerReturn.jsx).
+          { key: "boilerReturn", label: "Boiler Return" },
           { key: "paySheet1", label: "Salary Summary" },
           { key: "paySheet2", label: "Salary Detail" },
           { key: "empCost", label: "Emp Cost" },

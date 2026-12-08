@@ -42,6 +42,7 @@ const FnfSettlement = pageCode(() => import("./pages/FnfSettlement"));
 const FnfRules = pageCode(() => import("./pages/FnfRules"));
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
 const PaySheets = pageCode(() => import("./pages/PaySheets"));
+const BoilerReturn = pageCode(() => import("./pages/BoilerReturn"));
 const ReportingChart = pageCode(() => import("./pages/ReportingChart"));
 const Roles = pageCode(() => import("./pages/Roles"));
 const Users = pageCode(() => import("./pages/Users"));
@@ -69,6 +70,7 @@ const PAGES = {
   appLogins: AppLogins, // Employees > App logins: employee app usernames / passwords
   departments: Departments,
   reportingChart: ReportingChart,
+  boilerReturn: BoilerReturn, // Payroll > Pay Sheet > Boiler Return (Factories / Boiler Act audit data)
   paySheet1: () => <PaySheets sheetKey="paySheet1" />,
   paySheet2: () => <PaySheets sheetKey="paySheet2" />,
   paySheet3: () => <PaySheets sheetKey="paySheet3" />,
@@ -132,6 +134,7 @@ const PAGE_PERMISSION = {
   bulkShift: "employees.view", // changing shifts needs employees.add (checked on the page and server)
   departments: "departments.view",
   reportingChart: "employees.view",
+  boilerReturn: "paysheet.view",
   paySheet1: "paysheet.view",
   paySheet2: "paysheet.view",
   paySheet3: "paysheet.view",
