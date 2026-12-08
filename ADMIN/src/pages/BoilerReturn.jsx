@@ -5,7 +5,7 @@ import RegisterScopeNote from "../components/RegisterScopeNote";
 
 // Pay Sheet > Boiler Return: Factories / Boiler Act audit data for one calendar
 // year, laid out like "SAMPLE FOR FACTORIES BOILER ACT AUDIT DATA.xlsx". Every
-// employee paid in the year, with BC365's card details (gender, salary type,
+// employee who worked in the year (paid in it, or employed per the BC365 card), with BC365's card details (gender, salary type,
 // joining and left date) and, for each month, Gross, Net, PF, PT, ESIC and IT
 // deduction from Pay Sheet 1. GET /api/paysheets/boiler-return?year= (same
 // department scope as the Pay Sheet pages). Department, Location and Present /
@@ -219,8 +219,8 @@ export default function BoilerReturn() {
   const countText = !employees
     ? ""
     : filtered
-      ? `${shown.length} of ${employees.length} employees paid in ${data.year}, from BC365`
-      : `${employees.length} employees paid in ${data.year}, from BC365`;
+      ? `${shown.length} of ${employees.length} employees in ${data.year}, from BC365`
+      : `${employees.length} employees in ${data.year}, from BC365`;
 
   const amountClass = (value, first) =>
     ["ps-num", value === 0 && "ps-zero", value < 0 && "ps-negative", first && "br-month-start"].filter(Boolean).join(" ");
@@ -289,7 +289,7 @@ export default function BoilerReturn() {
         !error && <Loader text={`Loading ${year} month by month from BC365… the first load of a year can take a minute.`} />
       ) : !shown.length ? (
         <div className="card">
-          <p className="state-panel">{employees.length ? "No employee matches the filters." : `No pay in ${data.year}.`}</p>
+          <p className="state-panel">{employees.length ? "No employee matches the filters." : `No employees in ${data.year}.`}</p>
         </div>
       ) : (
         <div className="card card-table">
