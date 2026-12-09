@@ -7,11 +7,14 @@ import react from "@vitejs/plugin-react";
 const salaryFormulas = fileURLToPath(new URL("../server/utils/salaryFormulas.js", import.meta.url));
 // salaryFormulas.js imports the Pay Formulas engine next to it.
 const payFormula = fileURLToPath(new URL("../server/utils/payFormula.js", import.meta.url));
+// The attendance figures (Daily Register, its Excel export) also live once in
+// the server's utils folder; the server's employee app API uses the same file.
+const attendanceStats = fileURLToPath(new URL("../server/utils/attendanceStats.js", import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { "@salary": salaryFormulas }
+    alias: { "@salary": salaryFormulas, "@attendanceStats": attendanceStats }
   },
   server: {
     port: 5173,
@@ -20,7 +23,7 @@ export default defineConfig({
       // Live refresh socket (server/live/live.js)
       "/socket.io": { target: "http://localhost:3030", ws: true }
     },
-    // Let the dev server serve those two files from outside ADMIN.
-    fs: { allow: [".", salaryFormulas, payFormula] }
+    // Let the dev server serve those files from outside ADMIN.
+    fs: { allow: [".", salaryFormulas, payFormula, attendanceStats] }
   }
 });

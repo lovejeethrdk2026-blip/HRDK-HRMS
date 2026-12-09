@@ -66,7 +66,7 @@ async function toRegisterRows(records) {
       row.areaPunches = record.areaPunches.map((punch) => ({ time: punch.time, device: deviceName(punch.device) }));
     }
     // Add Employee > Employee shift { in, out } ("HH:mm"): the UI measures
-    // late / early / full day against it (ADMIN utils/attendanceStats.js).
+    // late / early / full day against it (server utils/attendanceStats.js).
     const shift = shifts.get(String(record.ID));
     if (shift) row.shift = shift;
     // Approved leave that day (Leave page): { type: "CL", half: false }.

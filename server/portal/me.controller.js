@@ -12,7 +12,7 @@ import { LeaveApplication } from "../leave/models/Leave.js";
 import { fetchPaySheet, PaySheetError } from "../paySheet/paySheet.controller.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { appFeatures } from "../appSettings/appSettings.route.js";
-import * as stats from "../../ADMIN/src/utils/attendanceStats.js";
+import * as stats from "../utils/attendanceStats.js";
 import { buildPayslipPdf } from "./payslipPdf.js";
 import { checkLogin, loginBlock, passwordOf } from "./appPasswords.js";
 import { sendDocument } from "../employee/employeeDocuments.js";
