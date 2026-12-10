@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import AttendanceTable from "../components/AttendanceTable";
-import HeadCount from "../components/HeadCount";
 import Loader from "../components/Loader";
 import NightShiftDialog from "../components/NightShiftDialog";
 import { exportAttendanceToExcel } from "../utils/exportAttendance";
@@ -30,13 +29,12 @@ function syncNote(info) {
 // The Daily Register menu's views (components/Sidebar.jsx).
 const VIEW_TITLES = {
   latest: ["All Employees", "Every employee's most recent day of punches."],
-  headcount: ["Head Count", "How many employees punched in, day by day."],
   detail: ["Daily Register", "View employee attendance and punch history."],
   night: ["Night Shift", "Night shift staff, with punches counted 12:00 noon to 12:00 noon."]
 };
 
-// view: "detail" (Daily Register), "latest" (All Employees), "headcount" or
-// "night" (the detail view, night shift staff only).
+// view: "detail" (Daily Register), "latest" (All Employees) or "night" (the
+// detail view, night shift staff only).
 // After a reload, rows that did not change keep their old object, so the
 // table (AttendanceTable draws memoized chunks of rows) redraws only what
 // changed -- a live refresh of a whole month no longer redraws ~6000 rows.
@@ -145,7 +143,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
   }
 
   useEffect(() => {
-    if (mode === "headcount") return; // HeadCount loads its own data
     if (mode !== "latest") {
       if (mode === "night") {
         setDate(yesterdayIso());
@@ -239,7 +236,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
   // open view reloads quietly, with the filters as they are.
   useLive(["attendance", "leave", "holidays"], () => {
     loadSyncStatus();
-    if (mode === "headcount") return; // HeadCount listens itself
     if (mode === "latest") fetchLatest(true);
     else fetchDetail(1, {}, true);
   });
@@ -378,7 +374,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
           <button className="btn" onClick={handleTodayActivity} disabled={loading}>
             Today's Activity
           </button>
-          {mode !== "headcount" && can("attendance.export") && (
+          {can("attendance.export") && (
             <button
               className="btn"
               onClick={() => exportAttendanceToExcel(shown, "attendance", { register: true })}
@@ -480,18 +476,16 @@ export default function Attendance({ view = "detail", onNavigate }) {
         </div>
       )}
 
-      {mode === "headcount" && <HeadCount />}
-
       {showNightShift && (
         <NightShiftDialog
           onClose={(changed) => {
             setShowNightShift(false);
-            if (changed && mode !== "headcount") handleRefresh();
+            if (changed) handleRefresh();
           }}
         />
       )}
 
-      {mode !== "headcount" && error && (
+      {error && (
         <div className="error-banner">
           <span>{error}</span>
           <button className="btn" onClick={handleRefresh}>
@@ -500,9 +494,9 @@ export default function Attendance({ view = "detail", onNavigate }) {
         </div>
       )}
 
-      {mode !== "headcount" && isFirstLoad && <Loader text="Loading attendance…" />}
+      {isFirstLoad && <Loader text="Loading attendance…" />}
 
-      {mode !== "headcount" && !isFirstLoad && !error && shown.length > 0 && (
+      {!isFirstLoad && !error && shown.length > 0 && (
         <div className="card card-table">
           <AttendanceTable
             key={[mode, loadCount, department, section, status, searchText].join("|")}
@@ -514,7 +508,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
         </div>
       )}
 
-      {mode !== "headcount" && !isFirstLoad && !error && hasRecords && shown.length === 0 && (
+      {!isFirstLoad && !error && hasRecords && shown.length === 0 && (
         <div className="card">
           <p className="state-panel">
             {mode === "night" && !records.some((doc) => doc.nightShift)
@@ -526,7 +520,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
         </div>
       )}
 
-      {mode !== "headcount" && !isFirstLoad && !error && !hasRecords && (
+      {!isFirstLoad && !error && !hasRecords && (
         <div className="card">
           <p className="state-panel">
             No attendance records found.

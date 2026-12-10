@@ -85,14 +85,16 @@ export const MENU = [
         items: [
           { key: "addEmployee", label: "Add Employee" },
           { key: "employees", label: "All Employees" },
+          // Bulk changes that touch many employees at once.
+          { heading: "Bulk changes" },
           { key: "bulkIncrement", label: "Salary increment" },
-          // Saved bulk increments with Undo (pages/IncrementHistory.jsx).
-          { key: "incrementHistory", label: "Increment history" },
           { key: "bulkDepartmentChange", label: "Department change" },
           { key: "bulkStateChange", label: "State change" },
-          // The one place shifts are given, many at once (pages/BulkShift.jsx).
           // Shift list + Assign shift, two tabs on one page (pages/BulkShift.jsx).
-          { key: "bulkShift", label: "Shift" }
+          { key: "bulkShift", label: "Shift" },
+          { heading: "History" },
+          // Saved bulk increments with Undo (pages/IncrementHistory.jsx).
+          { key: "incrementHistory", label: "Increment history" }
           // App logins (pages/AppLogins.jsx) is in the top-right account menu (TopNav.jsx).
         ]
       },
@@ -126,7 +128,6 @@ export const MENU = [
           { key: "attendanceAll", label: "All Employees" },
           // Everyone on the COSEC master, with HR's own Active / Left (pages/CosecEmployees.jsx).
           { key: "cosecEmployees", label: "COSEC Employees" },
-          { key: "headCount", label: "Head Count" },
           { key: "attendance", label: "Daily Register" },
           { key: "nightShift", label: "Night Shift" }
         ]
@@ -207,9 +208,16 @@ export function visibleMenu(canOpen) {
   return MENU.map((group) => ({
     ...group,
     entries: group.entries
-      .map((entry) => (entry.items ? { ...entry, items: entry.items.filter((item) => canOpen(item.key)) } : entry))
-      .filter((entry) => (entry.items ? entry.items.length > 0 : canOpen(entry.key)))
+      .map((entry) => (entry.items ? { ...entry, items: pruneItems(entry.items, canOpen) } : entry))
+      .filter((entry) => (entry.items ? entry.items.some((item) => item.key) : canOpen(entry.key)))
   })).filter((group) => group.entries.length > 0);
+}
+
+// Keep the links a user may open, plus any section heading that still has a
+// link under it (a heading with nothing before the next heading/end is dropped).
+function pruneItems(items, canOpen) {
+  const kept = items.filter((item) => item.heading || canOpen(item.key));
+  return kept.filter((item, i) => !item.heading || (kept[i + 1] && !kept[i + 1].heading));
 }
 
 // Title of a page key, for the title bar.
@@ -321,15 +329,21 @@ export default function Sidebar({ page, onNavigate, open, onClose, counts, canOp
         </button>
         {expanded && (
           <div className="sidebar-sub">
-            {entry.items.map((item) => (
-              <button
-                key={item.key}
-                className={`sidebar-sublink ${page === item.key ? "active" : ""}`}
-                onClick={() => onNavigate(item.key)}
-              >
-                {item.label}
-              </button>
-            ))}
+            {entry.items.map((item) =>
+              item.heading ? (
+                <div key={`h-${item.heading}`} className="sidebar-subheading">
+                  {item.heading}
+                </div>
+              ) : (
+                <button
+                  key={item.key}
+                  className={`sidebar-sublink ${page === item.key ? "active" : ""}`}
+                  onClick={() => onNavigate(item.key)}
+                >
+                  {item.label}
+                </button>
+              )
+            )}
           </div>
         )}
       </div>

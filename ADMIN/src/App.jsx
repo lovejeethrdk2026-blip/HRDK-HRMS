@@ -67,7 +67,6 @@ const PAGES = {
   dashboard: Dashboard, // first, so it opens after login
   attendance: Attendance, // Daily Register: one day, or a month, in detail
   attendanceAll: (props) => <Attendance view="latest" {...props} />,
-  headCount: (props) => <Attendance view="headcount" {...props} />,
   nightShift: (props) => <Attendance view="night" {...props} />,
   cosecEmployees: CosecEmployees, // Daily Register > COSEC Employees: HR's own Active / Left
   attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
@@ -109,7 +108,6 @@ const PAGES = {
 // Wrappers above share another page's code.
 const CODE_OF = {
   attendanceAll: Attendance,
-  headCount: Attendance,
   nightShift: Attendance,
   leaveTypes: Leave,
   leaveSetup: Leave,
@@ -132,7 +130,6 @@ const PAGE_PERMISSION = {
   dashboard: "employees.view",
   attendance: "attendance.view",
   attendanceAll: "attendance.view",
-  headCount: "attendance.view",
   nightShift: "attendance.view",
   cosecEmployees: "attendance.view", // setting Active / Left needs attendance.status
   attendanceRegister: "attendance.view",

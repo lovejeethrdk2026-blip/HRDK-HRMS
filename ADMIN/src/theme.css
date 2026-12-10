@@ -252,6 +252,28 @@ body {
   color: var(--text-faint);
 }
 
+.tn-pop-heading {
+  display: block;
+  padding: 8px 12px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  border-top: 1px solid var(--border);
+  margin-top: 4px;
+}
+.tn-pop-heading:first-child { border-top: 0; margin-top: 0; }
+
+.sidebar-subheading {
+  padding: 8px 12px 2px 28px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
 .tn-menu {
   position: relative;
 }
@@ -4866,52 +4888,6 @@ tbody tr:hover td.ps-sticky {
   .fc-insights {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* ======================= daily register: head count ======================= */
-
-.headcount-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 16px;
-}
-
-.headcount-card {
-  padding: 16px 18px;
-}
-
-.headcount-card .card-title {
-  margin: 0 0 10px;
-  font-size: 15px;
-}
-
-.headcount-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.headcount-table th,
-.headcount-table td {
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--border);
-  text-align: left;
-}
-
-.headcount-table th:last-child,
-.headcount-table td:last-child {
-  text-align: right;
-  font-weight: 600;
-}
-
-.headcount-table tr.headcount-empty td {
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
-.headcount-table tfoot td {
-  border-bottom: none;
-  font-size: 12.5px;
-  color: var(--text-muted);
 }
 
 /* ======================= state transfer (Employees) ======================= */

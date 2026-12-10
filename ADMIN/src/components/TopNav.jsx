@@ -49,7 +49,7 @@ function NavMenu({ entry, page, onNavigate, onPrefetch }) {
       <button
         className={`tn-link ${active ? "active" : ""}`}
         onClick={() => setOpen((v) => !v)}
-        onPointerEnter={() => entry.items.forEach((item) => onPrefetch?.(item.key))}
+        onPointerEnter={() => entry.items.forEach((item) => item.key && onPrefetch?.(item.key))}
         aria-expanded={open}
         aria-haspopup="menu"
       >
@@ -59,19 +59,25 @@ function NavMenu({ entry, page, onNavigate, onPrefetch }) {
 
       {open && (
         <div className="tn-pop" role="menu">
-          {entry.items.map((item) => (
-            <button
-              key={item.key}
-              role="menuitem"
-              className={page === item.key ? "active" : ""}
-              onClick={() => {
-                setOpen(false);
-                onNavigate(item.key);
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
+          {entry.items.map((item) =>
+            item.heading ? (
+              <span key={`h-${item.heading}`} className="tn-pop-heading">
+                {item.heading}
+              </span>
+            ) : (
+              <button
+                key={item.key}
+                role="menuitem"
+                className={page === item.key ? "active" : ""}
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate(item.key);
+                }}
+              >
+                {item.label}
+              </button>
+            )
+          )}
         </div>
       )}
     </div>
@@ -200,7 +206,7 @@ function MoreMenu({ entries, page, onNavigate, onPrefetch }) {
       <button
         className={`tn-link ${active ? "active" : ""}`}
         onClick={() => setOpen((v) => !v)}
-        onPointerEnter={() => entries.forEach((entry) => (entry.items || [entry]).forEach((item) => onPrefetch?.(item.key)))}
+        onPointerEnter={() => entries.forEach((entry) => (entry.items || [entry]).forEach((item) => item.key && onPrefetch?.(item.key)))}
         aria-expanded={open}
         aria-haspopup="menu"
       >
@@ -213,11 +219,17 @@ function MoreMenu({ entries, page, onNavigate, onPrefetch }) {
             entry.items ? (
               <div key={entry.key} className="tn-pop-group" role="group" aria-label={entry.label}>
                 <span className="tn-pop-group-title">{entry.label}</span>
-                {entry.items.map((item) => (
-                  <button key={item.key} role="menuitem" className={page === item.key ? "active" : ""} onClick={() => go(item.key)}>
-                    {item.label}
-                  </button>
-                ))}
+                {entry.items.map((item) =>
+                  item.heading ? (
+                    <span key={`h-${item.heading}`} className="tn-pop-heading">
+                      {item.heading}
+                    </span>
+                  ) : (
+                    <button key={item.key} role="menuitem" className={page === item.key ? "active" : ""} onClick={() => go(item.key)}>
+                      {item.label}
+                    </button>
+                  )
+                )}
               </div>
             ) : (
               <button key={entry.key} role="menuitem" className={page === entry.key ? "active" : ""} onClick={() => go(entry.key)}>
