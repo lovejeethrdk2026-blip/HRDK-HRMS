@@ -42,7 +42,12 @@ export default function MonthSummary({ summary, titles = {}, seeSalary }) {
               </th>
               {seeSalary && (
                 <>
-                  <th className="col-day-amount" title="Monthly in hand from the employee master (salary split, before income tax)">In Hand / Month</th>
+                  <th
+                    className="col-day-amount"
+                    title="Monthly in hand from the employee master (salary split, before income tax), on the month's last day. A raise during the month shows the old pay below; days before its effective date are paid at the old pay."
+                  >
+                    In Hand / Month
+                  </th>
                   <th className="col-day-amount" title="Sum of the month's Day Salary: In Hand / Day × each day's paid share">Day Salary total</th>
                 </>
               )}
@@ -69,8 +74,14 @@ export default function MonthSummary({ summary, titles = {}, seeSalary }) {
                 <td className="col-count sum-paid">{show(line.paid)}</td>
                 {seeSalary && (
                   <>
-                    <td className={`col-day-amount${line.inHand ? "" : " punch-empty"}`}>{line.inHand ? rupees(line.inHand) : "–"}</td>
-                    <td className={`col-day-amount${line.inHand ? "" : " punch-empty"}`}>{line.inHand ? rupees(line.amount) : "–"}</td>
+                    <td
+                      className={`col-day-amount${line.inHand ? "" : " punch-empty"}`}
+                      title={line.inHandBefore ? `Pay changed this month: ${rupees(line.inHandBefore)} before, ${rupees(line.inHand)} after; each day is paid at its own day's pay` : undefined}
+                    >
+                      {line.inHand ? rupees(line.inHand) : "–"}
+                      {line.inHandBefore ? <small className="day-amount-sub">was {rupees(line.inHandBefore)}</small> : null}
+                    </td>
+                    <td className={`col-day-amount${line.inHand || line.amount ? "" : " punch-empty"}`}>{line.inHand || line.amount ? rupees(line.amount) : "–"}</td>
                   </>
                 )}
               </tr>

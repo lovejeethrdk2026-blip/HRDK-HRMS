@@ -33,6 +33,7 @@ import {
   outsideTimeText,
   outsideBreaksRange
 } from "../utils/attendanceStats";
+import { employeeOn, salaryOn } from "@salary";
 
 // Attendance Register: its own top menu, apart from Daily Register. Every
 // employee for a day (or a month up to today) -- present, absent, on leave or
@@ -65,9 +66,31 @@ const fyOfMonth = (month) => {
   return m >= 4 ? y : y - 1;
 };
 
+// payOf(id, "DD-MM-YYYY") -> { ctc, inHand } a month, or undefined: the pay
+// the employee was on THAT day, from their pay history (Salary revisions,
+// Bulk increment), so days before a raise's effective date use the old pay
+// and days from it the new one. profiles: COSEC ID (Initials No.) -> employee
+// master record. Worked out once per employee, month and pay in force.
+function payLookup(profiles) {
+  const cache = new Map();
+  return (id, display) => {
+    const employee = profiles.get(String(id).trim());
+    if (!employee) return undefined;
+    const iso = isoFromDisplay(display);
+    const on = employeeOn(employee, iso);
+    const key = [employee.employeeId, iso.slice(0, 7), on.monthlyCtc, on.pfApplicable, on.esicApplicable, on.payVersion, on.state].join("|");
+    if (!cache.has(key)) {
+      const split = salaryOn(employee, iso);
+      const ctc = Number(split.monthlyCtc);
+      cache.set(key, ctc > 0 ? { ctc, inHand: Number(split.inHand) || 0 } : undefined);
+    }
+    return cache.get(key);
+  };
+}
+
 // Day salary of a row (null when the employee master has no in hand).
 function daySalaryOf(doc, kind, saved, { payOf, markPay, payOfLeave }) {
-  const inHand = payOf?.get(String(doc.ID).trim())?.inHand;
+  const inHand = payOf?.(doc.ID, doc.Date)?.inHand;
   if (!inHand) return null;
   const perDay = inHand / daysInMonthOf(doc.Date);
   const share = paidShareOf(markShown(saved, kind), kind, doc, markPay, payOfLeave);
@@ -201,7 +224,7 @@ const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved
       </td>
       {seeSalary &&
         (() => {
-          const pay = payOf?.get(String(doc.ID).trim());
+          const pay = payOf?.(doc.ID, doc.Date);
           const days = daysInMonthOf(doc.Date);
           const cell = (amount, what) => (
             <td
@@ -251,7 +274,8 @@ export default function AttendanceRegister() {
   // Per-day amounts (monthly in hand and CTC ÷ days in the month): only for
   // users who may see salary.
   const seeSalary = can("employees.salary");
-  // COSEC ID (profile Initials No.) -> { ctc, inHand } a month, from the employee master.
+  // payOf(COSEC ID, "DD-MM-YYYY") -> { ctc, inHand } a month on that day, from
+  // the employee master's pay history (payLookup); null while loading.
   const [payOf, setPayOf] = useState(null);
   // Users page "Daily Register department": one department locks the filter to it.
   const myRegister = user.role !== "admin" ? user.registerDepartments || [] : [];
@@ -472,20 +496,21 @@ export default function AttendanceRegister() {
     };
   }, [date, month, reload]);
 
-  // Monthly CTC and in hand (the salary split's, before income tax) per COSEC ID.
+  // Monthly CTC and in hand (the salary split's, before income tax) per COSEC
+  // ID and day: the pay in force on that day (payLookup), not today's.
   useEffect(() => {
     if (!seeSalary) return;
     api
       .get("/employees")
       .then(({ data }) => {
-        const map = new Map();
+        const profiles = new Map();
         for (const p of data || []) {
           const id = String(p.initialsNo || p.employeeId || "").trim();
-          if (id && Number(p.monthlyCtc) > 0) map.set(id, { ctc: Number(p.monthlyCtc), inHand: Number(p.salary?.inHand) || 0 });
+          if (id) profiles.set(id, p);
         }
-        setPayOf(map);
+        setPayOf(() => payLookup(profiles));
       })
-      .catch(() => setPayOf(new Map()));
+      .catch(() => setPayOf(() => payLookup(new Map())));
   }, [seeSalary]);
 
   // New punches, leave or holidays saved: reload quietly with the same filters.
@@ -557,7 +582,7 @@ export default function AttendanceRegister() {
             markOf: (key, kind) => markShown(marks[key], kind),
             markPay,
             payOfLeave,
-            inHandOf: seeSalary ? (id) => payOf?.get(id.trim())?.inHand : null,
+            inHandOf: seeSalary ? (id, date) => payOf?.(id, date)?.inHand : null,
             leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
           })
         : null,
@@ -834,11 +859,11 @@ export default function AttendanceRegister() {
                     <>
                       <th
                         className="col-day-amount"
-                        title="Monthly in hand (salary split: gross − PF, ESIC, PT; before income tax) ÷ days in the month, Sundays included (30 for November)."
+                        title="Monthly in hand (salary split: gross − PF, ESIC, PT; before income tax) ÷ days in the month, Sundays included (30 for November). The pay in force on the row's day: a salary revision or increment counts from its effective date."
                       >
                         In Hand / Day
                       </th>
-                      <th className="col-day-amount" title="Monthly CTC ÷ days in the month, Sundays included (30 for November). From the employee master.">
+                      <th className="col-day-amount" title="Monthly CTC ÷ days in the month, Sundays included (30 for November). From the employee master: the CTC in force on the row's day (a raise counts from its effective date).">
                         CTC / Day
                       </th>
                       <th

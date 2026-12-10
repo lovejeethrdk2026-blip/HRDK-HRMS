@@ -100,11 +100,15 @@ export function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
 // Month summary: one line per employee from the month's day rows.
 //   rows: [{ doc, kind, employeeStatus }] (the register's, already filtered)
 //   markOf(key, kind): the day's mark (saved, else automatic)
-//   inHandOf(id): monthly in hand, or 0 / undefined when not known or not shown
+//   inHandOf(id, "DD-MM-YYYY"): monthly in hand on that day (the pay in force
+//   then: a raise counts from its effective date), or 0 / undefined when not
+//   known or not shown
 // -> { lines, codes } where each line is { id, name, department, section,
 // status, days, counts: { P, "H/D", A, CL, ..., WO, HO }, offWorked, extra,
-// paid, inHand, amount } and codes are the leave codes found, after the given
-// ones (MARKS order).
+// paid, inHand, inHandBefore, amount } and codes are the leave codes found,
+// after the given ones (MARKS order). inHand is the month's last day's in
+// hand; inHandBefore its first day's when the pay changed within the month
+// (else 0). amount adds each day at its own day's pay.
 export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leaveCodes = [] }) {
   const byId = new Map();
   const codes = new Set(leaveCodes);
@@ -123,10 +127,24 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
         offWorked: 0,
         extra: 0,
         paid: 0,
-        inHand: Number(inHandOf?.(id)) || 0,
-        amount: 0
+        inHand: 0,
+        inHandBefore: 0,
+        amount: 0,
+        firstDay: "",
+        lastDay: ""
       };
       byId.set(id, line);
+    }
+    // This day's pay; the line keeps the month's first and last day's.
+    const dayInHand = Number(inHandOf?.(id, doc.Date)) || 0;
+    const sortable = isoFromDisplay(doc.Date);
+    if (!line.lastDay || sortable > line.lastDay) {
+      line.lastDay = sortable;
+      line.inHand = dayInHand;
+    }
+    if (!line.firstDay || sortable < line.firstDay) {
+      line.firstDay = sortable;
+      line.inHandBefore = dayInHand;
     }
     const mark = markOf(`${doc.ID}|${doc.Date}`, kind);
     const share = paidShareOf(mark, kind, doc, markPay, payOfLeave);
@@ -147,7 +165,12 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
     line.days += 1;
     line.extra += share.extra || 0;
     line.paid += share.paid;
-    if (line.inHand) line.amount += (line.inHand / daysInMonthOf(doc.Date)) * share.paid;
+    if (dayInHand) line.amount += (dayInHand / daysInMonthOf(doc.Date)) * share.paid;
+  }
+  for (const line of byId.values()) {
+    if (line.inHandBefore === line.inHand) line.inHandBefore = 0;
+    delete line.firstDay;
+    delete line.lastDay;
   }
   const lines = [...byId.values()].sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
   return { lines, codes: [...codes] };
