@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
+import { useConfirm } from "../components/ConfirmDialog";
 import SalarySplit, { rupees } from "../components/SalarySplit";
 import { TransferForm } from "../components/StateTransfer";
 import { DepartmentTransferForm } from "../components/DepartmentTransfer";
@@ -293,6 +294,32 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
   const role = [employee.designation, employee.department, employee.subDepartment].filter(Boolean).join(" · ");
   const [historyBusy, setHistoryBusy] = useState(false); // Full history download in progress
   const [historyNote, setHistoryNote] = useState("");
+  const confirm = useConfirm();
+  const [undoing, setUndoing] = useState(false); // Undo of the newest Salary revision running
+  const [undoError, setUndoError] = useState("");
+
+  // Undo on the newest Salary revision card: the pay before it is the current
+  // one again (server employee.controller.js undoPay).
+  async function undoRevision(pay, was) {
+    const sure = await confirm({
+      title: "Undo this salary revision?",
+      message: `${employee.name} goes back to ${rupees(was.monthlyCtc)} a month (from ${rupees(
+        pay.monthlyCtc
+      )}). The revision from ${pay.from} is removed from the history, so months from ${pay.from} use the old pay again.`,
+      confirmLabel: "Undo revision"
+    });
+    if (!sure) return;
+    setUndoing(true);
+    setUndoError("");
+    try {
+      const { data } = await api.post(`/employees/${encodeURIComponent(employee.employeeId)}/undo-salary-revision`);
+      onTransferred(data, "salary-undo");
+    } catch (err) {
+      setUndoError(err.response?.data?.message || err.message);
+    } finally {
+      setUndoing(false);
+    }
+  }
 
   async function downloadFullHistory() {
     setHistoryBusy(true);
@@ -520,7 +547,16 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
           <SalarySplit salary={employee.salary} />
           <PayTabs employee={employee} />
           <h4 className="emp-box-sub">Salary revisions</h4>
-          <SalaryChanges employee={employee} />
+          {undoError && (
+            <p className="st-error" role="alert">
+              {undoError}
+            </p>
+          )}
+          <SalaryChanges
+            employee={employee}
+            onUndo={can("employees.transfer") && !exit ? undoRevision : undefined}
+            undoing={undoing}
+          />
         </section>
         <div className="emp-box-pair">
           <StateChanges employee={employee} />
@@ -1205,6 +1241,11 @@ export default function Employees({ onNavigate }) {
               <>
                 {moved.record.employeeId} ({moved.record.name}) moved to {rupees(moved.record.monthlyCtc)} a month from{" "}
                 {moved.record.payHistory?.at(-1)?.from}.
+              </>
+            ) : moved.kind === "salary-undo" ? (
+              <>
+                {moved.record.employeeId} ({moved.record.name}) salary revision undone; back on{" "}
+                {rupees(moved.record.monthlyCtc)} a month.
               </>
             ) : (
               <>

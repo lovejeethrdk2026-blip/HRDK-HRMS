@@ -70,7 +70,13 @@ const employeeProfileSchema = new mongoose.Schema(
         kind: text,
         from: text,
         to: text,
-        remark: text
+        remark: text,
+        // Bulk increment this revision came from (one id per save of
+        // Employees > Bulk increment), so the whole batch can be undone.
+        batch: text,
+        // Yearly CTC before this revision (a revision sets 12 times the new
+        // monthly CTC), so Undo can put it back as it was.
+        yearlyCtcBefore: { type: Number, default: null }
       }
     ],
     // Every time the employee left, oldest first. An Exit closes the state,

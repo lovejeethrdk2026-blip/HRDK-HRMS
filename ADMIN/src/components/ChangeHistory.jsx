@@ -46,13 +46,16 @@ function change(before, after, coloured) {
 }
 
 // One change: what moved (facts: [label, before, after]) and the pay split
-// before and after, side by side.
-function ChangeCard({ title, date, remark, facts, before, after }) {
+// before and after, side by side. action: a button for the card (Undo), if any.
+function ChangeCard({ title, date, remark, facts, before, after, action }) {
   return (
     <article className="ch-card">
       <header className="ch-card-head">
         <span className="ch-card-title">{title}</span>
-        <span className="ch-card-date">From {date}</span>
+        <span className="ch-card-date">
+          From {date}
+          {action}
+        </span>
       </header>
       {remark && <p className="ch-remark">{remark}</p>}
       <div className="table-scroll">
@@ -193,8 +196,10 @@ const yesNo = (value) => (value ? "Yes" : "No");
 
 // Every pay change (Salary revision, or a department transfer with a new
 // CTC): CTC and PF / ESIC before and after, and the split the day before and
-// on the effective date. Shown inside the Payroll box.
-export function SalaryChanges({ employee }) {
+// on the effective date. Shown inside the Payroll box. onUndo (when this user
+// may): an Undo button on the newest change if it is a Salary revision;
+// undoing says so while it runs.
+export function SalaryChanges({ employee, onUndo, undoing }) {
   const history = payHistoryOf(employee);
   if (!history.slice(1).some((pay) => pay.kind !== "rejoin")) {
     return <p className="ch-empty">No salary revision yet. On {rupees(history.at(-1).monthlyCtc)} a month since {history[0].from || "joining"}.</p>;
@@ -202,6 +207,7 @@ export function SalaryChanges({ employee }) {
   const cards = history.slice(1).flatMap((pay, i) => {
     if (pay.kind === "rejoin") return [];
     const was = history[i];
+    const newest = i + 1 === history.length - 1;
     const before = salaryOn(employee, was.to);
     const after = salaryOn(employee, pay.from);
     const yearly = (ctc) => (ctc == null ? "" : rupees(ctc * 12));
@@ -219,6 +225,18 @@ export function SalaryChanges({ employee }) {
         ]}
         before={before}
         after={after}
+        action={
+          onUndo && newest && pay.kind === "revision" ? (
+            <button
+              type="button"
+              className="btn btn-sm btn-danger-outline ch-undo"
+              disabled={undoing}
+              onClick={() => onUndo(pay, was)}
+            >
+              {undoing ? "Undoing…" : "Undo"}
+            </button>
+          ) : null
+        }
       />
     );
   });

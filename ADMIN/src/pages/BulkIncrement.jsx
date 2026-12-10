@@ -11,7 +11,8 @@ import { inMyDepartments } from "../utils/userScope";
 // rupee amount) from one effective date, and save it for all of them at once.
 // Each saved raise is an ordinary Salary revision on the employee (shows in
 // their Salary revisions, Payroll and Full history). Server:
-// POST /api/employees/bulk-salary-revision.
+// POST /api/employees/bulk-salary-revision. Saved increments, with Undo, are on
+// their own page: Employees > Increment history (pages/IncrementHistory.jsx).
 
 const QUICK_PERCENTS = [5, 10, 15, 20];
 
@@ -32,10 +33,10 @@ const currentCtc = (employee) => {
 function newCtcOf(ctc, mode, value, roundTo) {
   if (!ctc || !Number.isFinite(value) || value === 0) return null;
   const raw = mode === "percent" ? ctc * (1 + value / 100) : ctc + value;
-  return Math.ceil(raw / roundTo) * roundTo;
+  return Math.ceil(Number((raw / roundTo).toFixed(6))) * roundTo; // toFixed: 24000 × 1.1 = 26400.000000000004
 }
 
-export default function BulkIncrement() {
+export default function BulkIncrement({ onNavigate }) {
   const { user } = useAuth();
   const confirm = useConfirm();
   const [employees, setEmployees] = useState(null);
@@ -166,6 +167,13 @@ export default function BulkIncrement() {
             Set the raise in the bar on top, tick employees below, and save it for all of them at once.
           </p>
         </div>
+        {onNavigate && (
+          <div className="page-header-actions">
+            <button type="button" className="btn" onClick={() => onNavigate("incrementHistory")}>
+              Increment history / Undo
+            </button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -179,7 +187,13 @@ export default function BulkIncrement() {
             Saved for {done} employee{done === 1 ? "" : "s"}.
             {failed.length > 0 && ` Not saved for ${failed.length} (still ticked): `}
             {failed.map((r) => `${r.name || r.employeeId}: ${r.message}`).join("; ")}
+            {done > 0 && " To take it back, use Undo on Increment history."}
           </span>
+          {done > 0 && onNavigate && (
+            <button type="button" className="bi-link" onClick={() => onNavigate("incrementHistory")}>
+              Increment history
+            </button>
+          )}
         </div>
       )}
 

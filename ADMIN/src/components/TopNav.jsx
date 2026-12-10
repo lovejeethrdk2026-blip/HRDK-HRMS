@@ -91,6 +91,7 @@ const MENU_ICONS = {
   users: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20a6 6 0 0 1 12 0M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14a6 6 0 0 1 3 6",
   password: "M14.5 9.5a4 4 0 1 0-3.9 4.9L9 16h-2v2H5v2H2v-3l6.6-6.6a4 4 0 0 1 5.9-.9zM16 8h.01",
   devices: "M4 5h12v9H4zM2 18h16M19 9h3v10h-3z",
+  phone: "M8 2h8a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2",
   logout: "M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"
 };
 
@@ -103,8 +104,9 @@ function MenuIcon({ name }) {
 }
 
 // Top-right account menu: who is logged in, Admin (users page, admins only),
-// Change password, Logout from all devices and Logout.
-function UserMenu({ onNavigate }) {
+// App logins (whoever may open it: employees.add), Change password, Logout
+// from all devices and Logout.
+function UserMenu({ onNavigate, canOpen }) {
   const { user, logout, logoutAll } = useAuth();
   const [open, setOpen] = useState(false);
   const [changing, setChanging] = useState(false); // change password dialog
@@ -154,6 +156,12 @@ function UserMenu({ onNavigate }) {
                 Employee app settings
               </button>
             </>
+          )}
+          {canOpen?.("appLogins") && (
+            <button role="menuitem" onClick={() => pick(() => onNavigate("appLogins"))}>
+              <MenuIcon name="phone" />
+              App logins
+            </button>
           )}
           <button role="menuitem" onClick={() => pick(() => setChanging(true))}>
             <MenuIcon name="password" />
@@ -315,7 +323,7 @@ export default function TopNav({ page, onNavigate, onMenu, canOpen, onPrefetch }
 
       <div className="tn-right">
         <StatusStrip className="tn-status" />
-        <UserMenu onNavigate={onNavigate} />
+        <UserMenu onNavigate={onNavigate} canOpen={canOpen} />
       </div>
     </header>
   );

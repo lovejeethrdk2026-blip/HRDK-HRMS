@@ -1,6 +1,7 @@
 import EmployeeProfile from "./models/EmployeeProfile.js";
 import Department from "../department/models/Department.js";
 import {
+  bulkBatchOf,
   departmentHistoryOf,
   FAMILY_RELATIONS,
   ageOn,
@@ -407,8 +408,9 @@ function parseCtc(text) {
 // Puts an employee on a new monthly CTC from effectiveDate: closes the current
 // pay the day before, opens the new one (kind "revision" or "department") and
 // sets CTC, yearly CTC (12 times), PF / ESIC and the split. Returns an error
-// message, or "" once done (the caller saves).
-function startPay(employee, { ctc, effectiveDate, kind, remark, payVersion }) {
+// message, or "" once done (the caller saves). batch: the Bulk increment save
+// it belongs to (undoSalaryRevision can take a whole batch back).
+function startPay(employee, { ctc, effectiveDate, kind, remark, payVersion, batch = "" }) {
   const pays = payHistoryOf(employee.toObject()).map((pay) => ({ ...pay }));
   const current = pays.at(-1);
   if (ctc === current.monthlyCtc) return `${employee.name} is already on ${ctc} a month`;
@@ -429,12 +431,107 @@ function startPay(employee, { ctc, effectiveDate, kind, remark, payVersion }) {
     payVersion: version
   };
   current.to = dayBefore(effectiveDate);
-  pays.push({ ...pay, kind, from: effectiveDate, to: "", remark });
+  pays.push({ ...pay, kind, from: effectiveDate, to: "", remark, batch, yearlyCtcBefore: employee.yearlyCtc ?? null });
 
   employee.payHistory = pays;
   employee.set({ ...pay, yearlyCtc: ctc * 12 });
   employee.salary = salaryStructure({ ...employee.toObject(), ...pay });
   return "";
+}
+
+// Takes back the employee's newest pay change when it is a Salary revision
+// (one by one or from Bulk increment): it leaves the pay history, and the pay
+// before it is the current one again -- open-ended, with its CTC, PF / ESIC,
+// pay version and split. Yearly CTC goes back to what it was before the
+// revision (12 times the old monthly CTC for revisions saved before that was
+// kept). Not for a department transfer with a new CTC (undo the move with
+// another transfer), nor for someone who has left. Returns an error message,
+// or "" once done (the caller saves).
+function undoPay(employee) {
+  const left = leftMessage(employee);
+  if (left) return left;
+  const pays = payHistoryOf(employee.toObject()).map((pay) => ({ ...pay }));
+  const last = pays.at(-1);
+  if (pays.length < 2 || last.kind !== "revision") {
+    return last.kind === "department"
+      ? `${employee.name}'s last pay change came with a department transfer; it is not undone here`
+      : `${employee.name} has no salary revision to undo`;
+  }
+  pays.pop();
+  const back = pays.at(-1);
+  back.to = "";
+  const pay = {
+    monthlyCtc: back.monthlyCtc,
+    pfApplicable: back.pfApplicable,
+    esicApplicable: back.esicApplicable,
+    payVersion: back.payVersion || ""
+  };
+  employee.payHistory = pays;
+  employee.set({ ...pay, yearlyCtc: last.yearlyCtcBefore ?? (back.monthlyCtc == null ? null : back.monthlyCtc * 12) });
+  employee.salary = salaryStructure({ ...employee.toObject(), ...pay });
+  return "";
+}
+
+// Employees this signed-in user may change: all, or only their Daily
+// Register departments' (same rule as the bulk saves).
+async function inScope(req, employees) {
+  const scope = await registerScope(req);
+  if (!scope) return employees;
+  const scopeIds = new Set(scope.ids);
+  return employees.filter((employee) => profileInScope(scope, scopeIds, employee));
+}
+
+// POST /api/employees/:employeeId/undo-salary-revision  (Salary revisions on
+// an Employees card) Undoes the newest Salary revision; answers the record.
+async function undoSalaryRevision(req, res) {
+  const found = await EmployeeProfile.findOne({ employeeId: req.params.employeeId });
+  const [employee] = found ? await inScope(req, [found]) : [];
+  if (!employee) return res.status(404).json({ message: `Employee ${req.params.employeeId} not found` });
+  const problem = undoPay(employee);
+  if (problem) return res.status(400).json({ message: problem });
+  await employee.save();
+  res.json(employee.toObject());
+}
+
+// POST /api/employees/bulk-salary-revision/undo  Body { batch } (a key from
+// bulkBatchOf, utils/salaryFormulas.js). Undoes that Bulk increment for every
+// employee whose newest pay change is still that increment; an employee with
+// a later pay change on top keeps it (row says why). Each one is saved on its
+// own. -> { results: [{ employeeId, name, oldCtc, newCtc, ok, message }] },
+// oldCtc the increment's CTC, newCtc the one they are back on.
+async function bulkUndoSalaryRevision(req, res) {
+  const batch = String(bodyOf(req).batch ?? "").trim();
+  if (!batch) return res.status(400).json({ message: "Which bulk increment? (batch is missing)" });
+  const candidates = await EmployeeProfile.find({ "payHistory.kind": "revision" });
+  const employees = (await inScope(req, candidates)).filter((employee) =>
+    payHistoryOf(employee.toObject()).some((pay) => bulkBatchOf(pay) === batch)
+  );
+  if (!employees.length) return res.status(404).json({ message: "No employee has this bulk increment" });
+
+  const results = [];
+  for (const employee of employees.sort((a, b) => a.name.localeCompare(b.name))) {
+    const pays = payHistoryOf(employee.toObject());
+    const row = { employeeId: employee.employeeId, name: employee.name, oldCtc: pays.at(-1).monthlyCtc, newCtc: null, ok: false, message: "" };
+    results.push(row);
+    if (bulkBatchOf(pays.at(-1)) !== batch) {
+      row.message = `A later pay change (from ${pays.at(-1).from}) came after it; undo that first`;
+      continue;
+    }
+    const problem = undoPay(employee);
+    if (problem) {
+      row.message = problem;
+      continue;
+    }
+    try {
+      await employee.save();
+    } catch (error) {
+      row.message = error.message;
+      continue;
+    }
+    row.newCtc = employee.monthlyCtc;
+    row.ok = true;
+  }
+  res.json({ results });
 }
 
 // POST /api/employees/:employeeId/salary-revision  Body { monthlyCtc,
@@ -497,6 +594,8 @@ async function bulkReviseSalary(req, res) {
     employees = employees.filter((employee) => profileInScope(scope, scopeIds, employee));
   }
   const byId = new Map(employees.map((employee) => [employee.employeeId, employee]));
+  // One id for this save, kept on each revision: Undo takes the batch back.
+  const batch = `bulk-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
   const results = [];
   for (const employeeId of ids) {
@@ -517,7 +616,9 @@ async function bulkReviseSalary(req, res) {
       continue;
     }
     const raw = mode === "percent" ? oldCtc * (1 + value / 100) : oldCtc + value;
-    const newCtc = Math.ceil(raw / roundTo) * roundTo;
+    // toFixed(6) first: 24000 × 1.1 is 26400.000000000004 in floating point,
+    // which would round UP to 26401.
+    const newCtc = Math.ceil(Number((raw / roundTo).toFixed(6))) * roundTo;
     row.newCtc = newCtc;
     if (newCtc <= 0) {
       row.message = "New CTC would be 0 or less";
@@ -528,7 +629,8 @@ async function bulkReviseSalary(req, res) {
       ctc: newCtc,
       effectiveDate,
       kind: "revision",
-      remark: remark ? `Bulk ${label} - ${remark}` : `Bulk ${label}`
+      remark: remark ? `Bulk ${label} - ${remark}` : `Bulk ${label}`,
+      batch
     });
     if (problem) {
       row.message = problem;
@@ -544,7 +646,7 @@ async function bulkReviseSalary(req, res) {
     }
     row.ok = true;
   }
-  res.json({ dryRun, results });
+  res.json({ dryRun, batch: dryRun ? "" : batch, results });
 }
 
 // POST /api/employees/:employeeId/transfer  Body { state, city, effectiveDate
@@ -1029,6 +1131,8 @@ const transferEmployeeHandler = asyncHandler(transferEmployee);
 const transferDepartmentHandler = asyncHandler(transferDepartment);
 const reviseSalaryHandler = asyncHandler(reviseSalary);
 const bulkReviseSalaryHandler = asyncHandler(bulkReviseSalary);
+const undoSalaryRevisionHandler = asyncHandler(undoSalaryRevision);
+const bulkUndoSalaryRevisionHandler = asyncHandler(bulkUndoSalaryRevision);
 const bulkTransferDepartmentHandler = asyncHandler(bulkTransferDepartment);
 const bulkTransferStateHandler = asyncHandler(bulkTransferState);
 const bulkAssignShiftHandler = asyncHandler(bulkAssignShift);
@@ -1045,6 +1149,8 @@ export {
   transferDepartmentHandler as transferDepartment,
   reviseSalaryHandler as reviseSalary,
   bulkReviseSalaryHandler as bulkReviseSalary,
+  undoSalaryRevisionHandler as undoSalaryRevision,
+  bulkUndoSalaryRevisionHandler as bulkUndoSalaryRevision,
   bulkTransferDepartmentHandler as bulkTransferDepartment,
   bulkTransferStateHandler as bulkTransferState,
   bulkAssignShiftHandler as bulkAssignShift,

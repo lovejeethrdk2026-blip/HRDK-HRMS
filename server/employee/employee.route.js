@@ -6,6 +6,8 @@ import {
   rejoinEmployee,
   reviseSalary,
   bulkReviseSalary,
+  undoSalaryRevision,
+  bulkUndoSalaryRevision,
   bulkTransferDepartment,
   bulkTransferState,
   bulkAssignShift,
@@ -64,6 +66,10 @@ router.post("/:employeeId/salary-revision", reviseSalary);
 // Before "/:employeeId/..." routes would not clash, but kept here with the
 // other salary routes. Signed in, with "Salary revision and transfers".
 router.post("/bulk-salary-revision", isLoggedIn, allowed("employees.transfer"), bulkReviseSalary);
+// Bulk increment > Undo: take one saved bulk increment back. Body { batch }.
+router.post("/bulk-salary-revision/undo", isLoggedIn, allowed("employees.transfer"), bulkUndoSalaryRevision);
+// Undo on the newest Salary revision of an Employees card.
+router.post("/:employeeId/undo-salary-revision", allowed("employees.transfer"), undoSalaryRevision);
 // Employees > Department change: move many employees to one department at once.
 router.post("/bulk-department-transfer", isLoggedIn, allowed("employees.transfer"), bulkTransferDepartment);
 // Employees > State change: move many employees to one state at once.

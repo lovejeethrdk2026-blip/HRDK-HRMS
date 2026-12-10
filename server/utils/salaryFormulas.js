@@ -446,6 +446,16 @@ export function payHistoryOf(employee) {
   ];
 }
 
+// The bulk increment (Employees > Bulk increment) a pay entry came from, as
+// one key for the whole batch: its batch id, or for revisions saved before
+// batch ids were kept, effective date + remark ("Bulk 10% - ..."). "" when
+// the entry is not a bulk increment.
+export function bulkBatchOf(pay) {
+  if (pay?.kind !== "revision") return "";
+  if (pay.batch) return pay.batch;
+  return /^Bulk /.test(pay.remark || "") ? `${pay.from}|${pay.remark}` : "";
+}
+
 // The history entry covering a "YYYY-MM-DD" day, if any.
 const entryOn = (history, day) =>
   history.find(({ from, to }) => sortableDate(from) <= day && (!to || sortableDate(to) >= day));

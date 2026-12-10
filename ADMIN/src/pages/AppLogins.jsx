@@ -6,7 +6,7 @@ import { isActive } from "../utils/employeeStatus";
 import { XLSX, loadXlsx } from "../utils/xlsx";
 import { useLive } from "../api/live";
 
-// Employees > App logins: every employee's employee-app login in one list.
+// Account menu (top right) > App logins: every employee's employee-app login in one list.
 // Username = the Employee ID they punch with (Matrix ID, initialsNo). HR ticks
 // employees and generates first passwords for all of them at once (shown once
 // here and downloadable as Excel); the app makes each employee choose their

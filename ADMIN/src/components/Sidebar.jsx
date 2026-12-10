@@ -79,13 +79,14 @@ export const MENU = [
           { key: "addEmployee", label: "Add Employee" },
           { key: "employees", label: "All Employees" },
           { key: "bulkIncrement", label: "Salary increment" },
+          // Saved bulk increments with Undo (pages/IncrementHistory.jsx).
+          { key: "incrementHistory", label: "Increment history" },
           { key: "bulkDepartmentChange", label: "Department change" },
           { key: "bulkStateChange", label: "State change" },
           // The one place shifts are given, many at once (pages/BulkShift.jsx).
           // Shift list + Assign shift, two tabs on one page (pages/BulkShift.jsx).
-          { key: "bulkShift", label: "Shift" },
-          // Employee app usernames and first passwords, many at once (pages/AppLogins.jsx).
-          { key: "appLogins", label: "App logins" }
+          { key: "bulkShift", label: "Shift" }
+          // App logins (pages/AppLogins.jsx) is in the top-right account menu (TopNav.jsx).
         ]
       },
       // Department -> sub-department -> employees, from the COSEC master.

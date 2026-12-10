@@ -18,6 +18,7 @@ function pageCode(load) {
 }
 const AddEmployee = pageCode(() => import("./pages/AddEmployee"));
 const BulkIncrement = pageCode(() => import("./pages/BulkIncrement"));
+const IncrementHistory = pageCode(() => import("./pages/IncrementHistory"));
 const BulkDepartmentChange = pageCode(() => import("./pages/BulkDepartmentChange"));
 const BulkStateChange = pageCode(() => import("./pages/BulkStateChange"));
 const BulkShift = pageCode(() => import("./pages/BulkShift"));
@@ -64,10 +65,11 @@ const PAGES = {
   employees: Employees,
   addEmployee: AddEmployee,
   bulkIncrement: BulkIncrement,
+  incrementHistory: IncrementHistory, // Employees > Increment history: saved increments + Undo
   bulkDepartmentChange: BulkDepartmentChange,
   bulkStateChange: BulkStateChange,
   bulkShift: BulkShift, // Employees > Shift: shift list + assign shift
-  appLogins: AppLogins, // Employees > App logins: employee app usernames / passwords
+  appLogins: AppLogins, // account menu (top right) > App logins: employee app usernames / passwords
   departments: Departments,
   reportingChart: ReportingChart,
   boilerReturn: BoilerReturn, // Payroll > Pay Sheet > Boiler Return (Factories / Boiler Act audit data)
@@ -128,6 +130,7 @@ const PAGE_PERMISSION = {
   employees: "employees.view",
   addEmployee: "employees.add",
   bulkIncrement: "employees.transfer",
+  incrementHistory: "employees.transfer",
   bulkDepartmentChange: "employees.transfer",
   bulkStateChange: "employees.transfer",
   appLogins: "employees.add",

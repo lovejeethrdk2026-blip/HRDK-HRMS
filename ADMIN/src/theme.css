@@ -5052,6 +5052,11 @@ tbody tr:hover td.ps-sticky {
   color: var(--text-muted);
 }
 
+/* Undo on the newest Salary revision card */
+.ch-undo {
+  margin-left: 10px;
+}
+
 .ch-remark {
   margin: 4px 0 0;
   font-size: 12.5px;
@@ -7346,6 +7351,76 @@ tbody tr:hover td.ps-sticky {
   width: 90px;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Employees > Increment history (pages/IncrementHistory.jsx): saved bulk
+   increments with Undo; uses the Salary increment page's list styles. */
+.ih-table tbody tr {
+  cursor: default;
+}
+
+.ih-table td.ih-date {
+  width: 120px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.ih-table th.ih-actions,
+.ih-table td.ih-actions {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.ih-table td.ih-actions .btn + .btn {
+  margin-left: 6px;
+}
+
+.ih-table tr.ih-detail,
+.ih-table tr.ih-detail:hover {
+  background: var(--bg, #f6f7f7);
+}
+
+.ih-table tr.ih-detail > td {
+  padding: 4px 18px 14px 44px;
+}
+
+.ih-people {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.ih-people thead th {
+  position: static;
+  padding: 8px 10px;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  text-align: left;
+}
+
+.ih-people td {
+  padding: 7px 10px;
+  border-top: 1px solid var(--row-line);
+}
+
+.ih-people th.st-num,
+.ih-people td.st-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ih-people td.ih-undo {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.ih-people td.ih-kept {
   color: var(--text-muted);
 }
 
