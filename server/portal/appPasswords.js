@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
 import mongoose from "mongoose";
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
@@ -165,10 +166,9 @@ const generatePassword = () => Array.from(crypto.getRandomValues(new Uint32Array
 
 // GET /api/employees/app-logins -> [{ username, hasPassword, mustChange, setAt, changedAt, pausedUntil, disabled, disabledAt }]
 // Every saved app password (no hashes); the page joins them to the employees.
+// The hash is read only to tell whether there is one: it is not sent.
 export const listAppLogins = asyncHandler(async (req, res) => {
-  const rows = await passwords()
-    .find({}, { projection: { hash: 0 } })
-    .toArray();
+  const rows = await passwords().find({}).toArray();
   res.json(
     rows.map((r) => ({
       username: r._id,
@@ -257,4 +257,50 @@ export const generateAppPasswords = asyncHandler(async (req, res) => {
     given.push({ employeeId, name: employee.name || "", username, password });
   }
   res.json({ given, skipped });
+});
+
+// ---------- admin (HR): phones logged in to the app ----------
+// Each app login is one app_sessions document (me.controller.js), swapped for
+// a new one on every key refresh but keeping its loginId. Logins made before
+// loginId existed get a key made from the session id (not the id itself).
+const phoneKeyOf = (s) => s.loginId || `s${createHash("sha256").update(String(s._id)).digest("hex").slice(0, 23)}`;
+const stillValid = (now) => ({
+  $or: [{ refreshExpiresAt: { $gt: now } }, { refreshExpiresAt: { $exists: false }, expiresAt: { $gt: now } }]
+});
+const textOf = (value, max) => (typeof value === "string" ? value.slice(0, max) : "");
+
+// GET /api/employees/app-logins/phones
+// -> [{ id, username, platform, model, appVersion, firstLogin, lastUsed }], last used first.
+// model = the name the phone gives (its model, or the name set in its settings).
+export const listAppPhones = asyncHandler(async (req, res) => {
+  const rows = await sessions()
+    .find(stillValid(new Date()), { projection: { employeeId: 1, loginId: 1, device: 1, createdAt: 1, refreshedAt: 1, lastUsedAt: 1 } })
+    .toArray();
+  const phones = rows.map((s) => ({
+    id: phoneKeyOf(s),
+    username: String(s.employeeId ?? ""),
+    platform: textOf(s.device?.platform, 20),
+    model: textOf(s.device?.model, 80),
+    appVersion: textOf(s.device?.appVersion, 20),
+    firstLogin: s.createdAt || null,
+    // Older logins have no lastUsedAt yet: their last key swap (app opened after a day).
+    lastUsed: s.lastUsedAt || s.refreshedAt || s.createdAt || null
+  }));
+  phones.sort((a, b) => new Date(b.lastUsed || 0) - new Date(a.lastUsed || 0));
+  res.json(phones);
+});
+
+// DELETE /api/employees/app-logins/phones/:id  Logs that phone out of the app
+// (it goes back to the login screen). 404 when it is already logged out.
+export const logOutAppPhone = asyncHandler(async (req, res) => {
+  const id = String(req.params.id || "");
+  if (!/^[a-z0-9]{24}$/.test(id)) return res.status(404).json({ message: "Phone not found" });
+  let { deletedCount } = await sessions().deleteMany({ loginId: id });
+  if (!deletedCount && id.startsWith("s")) {
+    const older = await sessions().find({ loginId: { $exists: false } }, { projection: { _id: 1 } }).toArray();
+    const match = older.filter((s) => phoneKeyOf(s) === id).map((s) => s._id);
+    if (match.length) ({ deletedCount } = await sessions().deleteMany({ _id: { $in: match } }));
+  }
+  if (!deletedCount) return res.status(404).json({ message: "That phone is already logged out. Reload the page." });
+  res.status(204).end();
 });

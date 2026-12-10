@@ -15,10 +15,20 @@ import { useLive } from "../api/live";
 // HR can also turn a login off (and on again) for ticked employees; anyone who
 // has left the company (exit past its last working day) is blocked by the
 // server on its own.
+// Each row also lists the phones logged in to the app with that login (phone
+// name, first login, last used) with Log out for one phone.
 // Server: GET /api/employees/app-logins, POST /api/employees/app-logins/generate,
-// POST /api/employees/app-logins/access (server/portal/appPasswords.js).
+// POST /api/employees/app-logins/access, GET /api/employees/app-logins/phones,
+// DELETE /api/employees/app-logins/phones/:id (server/portal/appPasswords.js).
 
 const when = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
+// The name the phone gives: its model, or the name set in its settings.
+const phoneName = (p) => p.model || "Unnamed phone";
+const PLATFORMS = { android: "Android", ios: "iPhone", web: "Web browser" };
+const platformOf = (p) => PLATFORMS[p.platform] || p.platform || "";
+const phonesText = (phones) => phones.map((p) => `${phoneName(p)} (last used ${when(p.lastUsed)})`).join("; ");
+// Phone times are recent (a login lasts 30 days at most): no year.
+const shortWhen = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
 const loginIdOf = (e) => {
   const id = String(e.initialsNo ?? "").trim();
   return /^\d{1,10}$/.test(id) ? id : "";
@@ -37,6 +47,7 @@ export default function AppLogins() {
   const confirm = useConfirm();
   const [employees, setEmployees] = useState([]);
   const [logins, setLogins] = useState([]);
+  const [phones, setPhones] = useState([]); // logged-in phones; null = this server has no phone list yet
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
@@ -49,9 +60,15 @@ export default function AppLogins() {
   async function load() {
     setError("");
     try {
-      const [staff, saved] = await Promise.all([api.get("/employees"), api.get("/employees/app-logins")]);
+      const [staff, saved, onPhones] = await Promise.all([
+        api.get("/employees"),
+        api.get("/employees/app-logins"),
+        // An older server has no phone list: the rest of the page still works.
+        api.get("/employees/app-logins/phones").catch(() => ({ data: null }))
+      ]);
       setEmployees(Array.isArray(staff.data) ? staff.data : []);
       setLogins(Array.isArray(saved.data) ? saved.data : []);
+      setPhones(Array.isArray(onPhones.data) ? onPhones.data : null);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
     } finally {
@@ -67,22 +84,25 @@ export default function AppLogins() {
 
   const rows = useMemo(() => {
     const byUser = new Map(logins.map((l) => [l.username, l]));
+    const phonesOf = new Map();
+    for (const p of phones || []) phonesOf.set(p.username, [...(phonesOf.get(p.username) || []), p]);
     return employees.map((e) => {
       const username = loginIdOf(e);
       const saved = username ? byUser.get(username) : null;
       const state = !username ? "noId" : saved?.disabled ? "off" : !saved?.hasPassword ? "none" : saved.mustChange ? "first" : "own";
-      return { employee: e, username, saved, state, active: isActive(e) };
+      return { employee: e, username, saved, state, active: isActive(e), phones: (username && phonesOf.get(username)) || [] };
     });
-  }, [employees, logins]);
+  }, [employees, logins, phones]);
 
   const counts = useMemo(() => {
-    const c = { all: 0, none: 0, first: 0, own: 0, off: 0, noId: 0, left: 0 };
+    const c = { all: 0, phones: 0, none: 0, first: 0, own: 0, off: 0, noId: 0, left: 0 };
     for (const r of rows) {
       // "Left company" counts everyone who has left, whatever the tick says.
       if (!r.active && r.username) c.left++;
       if (activeOnly && !r.active) continue;
       c.all++;
       c[r.state]++;
+      if (r.phones.length) c.phones++;
     }
     return c;
   }, [rows, activeOnly]);
@@ -90,12 +110,16 @@ export default function AppLogins() {
   const q = search.trim().toLowerCase();
   const shown = rows
     .filter((r) =>
-      show === "left" ? !r.active && r.username : (!activeOnly || r.active) && (show === "all" || r.state === show)
+      show === "left"
+        ? !r.active && r.username
+        : (!activeOnly || r.active) && (show === "all" || (show === "phones" ? r.phones.length > 0 : r.state === show))
     )
     .filter(
       (r) =>
         !q ||
-        [r.employee.employeeId, r.username, r.employee.name, r.employee.department].some((v) => String(v ?? "").toLowerCase().includes(q))
+        [r.employee.employeeId, r.username, r.employee.name, r.employee.department, ...r.phones.map((p) => p.model)].some((v) =>
+          String(v ?? "").toLowerCase().includes(q)
+        )
     )
     .sort((a, b) => String(a.employee.employeeId).localeCompare(String(b.employee.employeeId), undefined, { numeric: true }));
   const pickable = shown.filter((r) => r.username);
@@ -173,6 +197,36 @@ export default function AppLogins() {
     }
   }
 
+  // Log one phone out of the app (it goes back to the login screen).
+  async function logOutPhone(r, phone) {
+    const ok = await confirm({
+      title: `Log ${r.employee.name} out on ${phoneName(phone)}?`,
+      message: `The app on that phone goes back to the login screen. ${
+        r.saved?.hasPassword
+          ? "Logging in again needs their password."
+          : "They have no password yet, so anyone with their Employee ID can log in again while ID-only login is on. Generate a password to stop that (it also logs out every phone)."
+      }`,
+      confirmLabel: "Log out",
+      danger: true
+    });
+    if (!ok) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.delete(`/employees/app-logins/phones/${phone.id}`);
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    }
+    try {
+      const { data } = await api.get("/employees/app-logins/phones");
+      setPhones(Array.isArray(data) ? data : []);
+    } catch {
+      // the list stays as it was; Log out above already said what went wrong
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function downloadGiven() {
     await loadXlsx();
     const sheet = XLSX.utils.aoa_to_sheet([
@@ -188,7 +242,7 @@ export default function AppLogins() {
   async function downloadList() {
     await loadXlsx();
     const sheet = XLSX.utils.aoa_to_sheet([
-      ["Employee code", "Name", "Department", "Username (Employee ID)", "Status", "First password given", "Own password set"],
+      ["Employee code", "Name", "Department", "Username (Employee ID)", "Status", "First password given", "Own password set", "Logged-in phones"],
       ...shown.map((r) => [
         r.employee.employeeId,
         r.employee.name,
@@ -196,10 +250,11 @@ export default function AppLogins() {
         r.username,
         STATES[r.state].label + (!r.active ? " (left company, blocked)" : ""),
         r.saved?.setAt ? when(r.saved.setAt) : "",
-        r.saved?.changedAt ? when(r.saved.changedAt) : ""
+        r.saved?.changedAt ? when(r.saved.changedAt) : "",
+        phonesText(r.phones)
       ])
     ]);
-    sheet["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 28 }, { wch: 20 }, { wch: 28 }, { wch: 20 }, { wch: 20 }];
+    sheet["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 28 }, { wch: 20 }, { wch: 28 }, { wch: 20 }, { wch: 20 }, { wch: 50 }];
     const book = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(book, sheet, "App login status");
     XLSX.writeFile(book, `app-login-status-${new Date().toISOString().slice(0, 10)}.xlsx`);
@@ -225,6 +280,11 @@ export default function AppLogins() {
       {error && (
         <div className="error-banner">
           <span>{error}</span>
+        </div>
+      )}
+      {!loading && phones === null && (
+        <div className="detail-banner" role="status">
+          Logged-in phones could not be loaded: the HRMS server running now is older than this page. Restart the server, then reload.
         </div>
       )}
 
@@ -287,6 +347,7 @@ export default function AppLogins() {
       <div className="al-chips" role="tablist" aria-label="Show">
         {[
           ["all", "All"],
+          ["phones", "Logged in on a phone"],
           ["none", STATES.none.label],
           ["first", STATES.first.label],
           ["own", STATES.own.label],
@@ -338,6 +399,7 @@ export default function AppLogins() {
                   <th>Name</th>
                   <th>Department</th>
                   <th>Status</th>
+                  <th>Logged-in phones</th>
                   <th>First password given</th>
                   <th>Own password set</th>
                   <th />
@@ -367,6 +429,29 @@ export default function AppLogins() {
                       {!r.active && r.username && <span className="al-pill al-noid">Left company, blocked</span>}
                       {r.saved?.pausedUntil && <span className="al-pill al-noid">Locked 15 min (wrong passwords)</span>}
                     </td>
+                    <td className="al-phones-cell">
+                      {r.phones.length ? (
+                        <ul className="al-phones">
+                          {r.phones.map((p) => (
+                            <li key={p.id} className="al-phone">
+                              <div className="al-phone-text">
+                                <span className="al-phone-name" title={p.appVersion ? `App version ${p.appVersion}` : undefined}>
+                                  {phoneName(p)}
+                                </span>
+                                {platformOf(p) && <span className="al-muted"> · {platformOf(p)}</span>}
+                                <span className="al-muted al-phone-when">First login {shortWhen(p.firstLogin)}</span>
+                                <span className="al-muted al-phone-when">Last used {shortWhen(p.lastUsed)}</span>
+                              </div>
+                              <button className="btn al-one btn-danger-outline" disabled={busy} onClick={() => logOutPhone(r, p)}>
+                                Log out
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="al-muted">–</span>
+                      )}
+                    </td>
                     <td>{when(r.saved?.setAt)}</td>
                     <td>{when(r.saved?.changedAt)}</td>
                     <td>
@@ -389,7 +474,7 @@ export default function AppLogins() {
                 ))}
                 {!shown.length && (
                   <tr>
-                    <td colSpan={9} className="state-panel">
+                    <td colSpan={10} className="state-panel">
                       No employees match.
                     </td>
                   </tr>
@@ -402,7 +487,8 @@ export default function AppLogins() {
       <p className="al-muted al-foot">
         No Employee ID: add the Matrix ID (Initials No.) in Edit details first. Employees without a password can still log in with the ID alone while
         EMP_APP_ID_LOGIN is on (server setting). Employees who have left the company (exit entered, last working day past) cannot use the app at all,
-        even with login on.
+        even with login on. Logged-in phones: the name each phone gives (its model, or the name set in its settings) and when that login was first
+        made and last used; Log out sends that phone back to the login screen.
       </p>
     </div>
   );

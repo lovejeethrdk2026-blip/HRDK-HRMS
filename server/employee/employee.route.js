@@ -19,7 +19,15 @@ import {
 import { getSalarySheet } from "./salarySheet.js";
 import { MAX_DOCUMENT_BYTES, deleteDocument, getDocument, setDocumentLock, uploadDocument } from "./employeeDocuments.js";
 import { isLoggedIn } from "../middleware/auth.js";
-import { appPasswordStatus, generateAppPasswords, listAppLogins, setAppAccess, setAppPassword } from "../portal/appPasswords.js";
+import {
+  appPasswordStatus,
+  generateAppPasswords,
+  listAppLogins,
+  listAppPhones,
+  logOutAppPhone,
+  setAppAccess,
+  setAppPassword
+} from "../portal/appPasswords.js";
 import { monthPayHistory } from "../portal/monthPay.js";
 import { accessFor } from "../roles/roles.controller.js";
 import { cacheGet } from "../utils/memo.js";
@@ -50,6 +58,9 @@ router.get("/", cacheGet(["employees", "fnf", "loans", "tax"], 2 * MIN), listEmp
 router.get("/app-logins", allowed("employees.add"), listAppLogins);
 router.post("/app-logins/generate", allowed("employees.add"), express.json(), generateAppPasswords);
 router.post("/app-logins/access", allowed("employees.add"), express.json(), setAppAccess);
+// App logins page: phones logged in to the app, and logging one out.
+router.get("/app-logins/phones", allowed("employees.add"), listAppPhones);
+router.delete("/app-logins/phones/:id", allowed("employees.add"), logOutAppPhone);
 // Employees page > Download salary sheet: pay by Daily Register days, ?month=YYYY-MM.
 router.get("/salary-sheet", getSalarySheet);
 // Add Employee page.

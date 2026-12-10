@@ -41,9 +41,23 @@ const REFRESH_DAYS = 30;
 const sessions = () => mongoose.connection.collection("app_sessions");
 const hash = (token) => crypto.createHash("sha256").update(token).digest("hex");
 const newKey = () => crypto.randomBytes(32).toString("hex");
+// One login on one phone keeps its loginId through every key swap, so HR can
+// see that phone and log it out (App logins page, portal/appPasswords.js).
+const newLoginId = () => crypto.randomBytes(12).toString("hex");
+// "Last used" on the App logins page is saved at most this often per login.
+const LAST_USED_EVERY_MS = 5 * 60 * 1000;
+
+// What the app says about the phone (HRDK-EMP-APP src/api/me.js device()).
+// Only these three short texts are kept: it comes from the request.
+const shortText = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const cleanDevice = (device) => ({
+  platform: shortText(device?.platform, 20),
+  model: shortText(device?.model, 80),
+  appVersion: shortText(device?.appVersion, 20)
+});
 
 // A fresh key pair saved for this login (device kept from the first login).
-async function issueKeys(employeeId, device, createdAt = new Date(), previousRefreshHash = null) {
+async function issueKeys(employeeId, device, createdAt = new Date(), previousRefreshHash = null, loginId = newLoginId()) {
   const accessToken = newKey();
   const refreshToken = newKey();
   const now = Date.now();
@@ -51,10 +65,12 @@ async function issueKeys(employeeId, device, createdAt = new Date(), previousRef
     _id: hash(accessToken),
     refreshHash: hash(refreshToken),
     ...(previousRefreshHash && { previousRefreshHash }),
+    loginId,
     employeeId,
-    device: device || {},
+    device: cleanDevice(device),
     createdAt,
     refreshedAt: new Date(now),
+    lastUsedAt: new Date(now),
     expiresAt: new Date(now + ACCESS_HOURS * 3600000),
     refreshExpiresAt: new Date(now + REFRESH_DAYS * 86400000)
   });
@@ -141,6 +157,12 @@ export const requireEmployee = handle(async (req, res, next) => {
     await sessions().deleteMany({ employeeId: session.employeeId });
     fail(401, blocked);
   }
+  // "Last used" for the App logins page. Not awaited: the app need not wait.
+  if (!(session.lastUsedAt > new Date(Date.now() - LAST_USED_EVERY_MS))) {
+    sessions()
+      .updateOne({ _id: session._id }, { $set: { lastUsedAt: new Date() } })
+      .catch(() => {});
+  }
   req.employeeId = session.employeeId;
   next();
 });
@@ -187,7 +209,7 @@ export const refresh = handle(async (req, res) => {
     await sessions().deleteMany({ employeeId: session.employeeId });
     fail(401, blocked);
   }
-  res.json(await issueKeys(session.employeeId, session.device, session.createdAt || now, tokenHash));
+  res.json(await issueKeys(session.employeeId, session.device, session.createdAt || now, tokenHash, session.loginId || undefined));
 });
 
 // POST /api/me/auth/logout

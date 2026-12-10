@@ -9019,3 +9019,12 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
   max-width: 360px;
   padding: 14px 18px 4px;
 }
+
+/* App logins: phones logged in to the employee app */
+.al-phones-cell { min-width: 230px; }
+.al-phones { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.al-phone { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.al-phone + .al-phone { border-top: 1px dashed var(--border); padding-top: 6px; }
+.al-phone-text { min-width: 0; }
+.al-phone-name { font-weight: 600; }
+.al-phone-when { display: block; font-size: 12px; }
