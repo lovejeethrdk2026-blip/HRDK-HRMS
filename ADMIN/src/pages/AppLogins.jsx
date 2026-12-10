@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import api from "../api/axios";
+import AppLoginStatus, { phoneName } from "../components/AppLoginStatus";
 import { useConfirm } from "../components/ConfirmDialog";
 import Loader from "../components/Loader";
 import { isActive } from "../utils/employeeStatus";
@@ -15,20 +16,14 @@ import { useLive } from "../api/live";
 // HR can also turn a login off (and on again) for ticked employees; anyone who
 // has left the company (exit past its last working day) is blocked by the
 // server on its own.
-// Each row also lists the phones logged in to the app with that login (phone
-// name, first login, last used) with Log out for one phone.
+// Two tabs: Passwords (the above) and Login status (components/AppLoginStatus.jsx):
+// the phones logged in to the app (phone name, first login, last used) with
+// Log out for one phone.
 // Server: GET /api/employees/app-logins, POST /api/employees/app-logins/generate,
 // POST /api/employees/app-logins/access, GET /api/employees/app-logins/phones,
 // DELETE /api/employees/app-logins/phones/:id (server/portal/appPasswords.js).
 
 const when = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "–");
-// The name the phone gives: its model, or the name set in its settings.
-const phoneName = (p) => p.model || "Unnamed phone";
-const PLATFORMS = { android: "Android", ios: "iPhone", web: "Web browser" };
-const platformOf = (p) => PLATFORMS[p.platform] || p.platform || "";
-const phonesText = (phones) => phones.map((p) => `${phoneName(p)} (last used ${when(p.lastUsed)})`).join("; ");
-// Phone times are recent (a login lasts 30 days at most): no year.
-const shortWhen = (d) => (d ? new Date(d).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "–");
 const loginIdOf = (e) => {
   const id = String(e.initialsNo ?? "").trim();
   return /^\d{1,10}$/.test(id) ? id : "";
@@ -56,6 +51,7 @@ export default function AppLogins() {
   const [picked, setPicked] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null); // { given, skipped } of the last Generate
+  const [tab, setTab] = useState("passwords"); // passwords | status
 
   async function load() {
     setError("");
@@ -95,31 +91,31 @@ export default function AppLogins() {
   }, [employees, logins, phones]);
 
   const counts = useMemo(() => {
-    const c = { all: 0, phones: 0, none: 0, first: 0, own: 0, off: 0, noId: 0, left: 0 };
+    const c = { all: 0, none: 0, first: 0, own: 0, off: 0, noId: 0, left: 0 };
     for (const r of rows) {
       // "Left company" counts everyone who has left, whatever the tick says.
       if (!r.active && r.username) c.left++;
       if (activeOnly && !r.active) continue;
       c.all++;
       c[r.state]++;
-      if (r.phones.length) c.phones++;
     }
     return c;
   }, [rows, activeOnly]);
+
+  // Login status tab count: employees logged in on at least one phone (Active tick of that tab not applied).
+  const loggedInCount = useMemo(() => rows.filter((r) => r.username && r.active && r.phones.length).length, [rows]);
 
   const q = search.trim().toLowerCase();
   const shown = rows
     .filter((r) =>
       show === "left"
         ? !r.active && r.username
-        : (!activeOnly || r.active) && (show === "all" || (show === "phones" ? r.phones.length > 0 : r.state === show))
+        : (!activeOnly || r.active) && (show === "all" || r.state === show)
     )
     .filter(
       (r) =>
         !q ||
-        [r.employee.employeeId, r.username, r.employee.name, r.employee.department, ...r.phones.map((p) => p.model)].some((v) =>
-          String(v ?? "").toLowerCase().includes(q)
-        )
+        [r.employee.employeeId, r.username, r.employee.name, r.employee.department].some((v) => String(v ?? "").toLowerCase().includes(q))
     )
     .sort((a, b) => String(a.employee.employeeId).localeCompare(String(b.employee.employeeId), undefined, { numeric: true }));
   const pickable = shown.filter((r) => r.username);
@@ -242,7 +238,7 @@ export default function AppLogins() {
   async function downloadList() {
     await loadXlsx();
     const sheet = XLSX.utils.aoa_to_sheet([
-      ["Employee code", "Name", "Department", "Username (Employee ID)", "Status", "First password given", "Own password set", "Logged-in phones"],
+      ["Employee code", "Name", "Department", "Username (Employee ID)", "Status", "First password given", "Own password set"],
       ...shown.map((r) => [
         r.employee.employeeId,
         r.employee.name,
@@ -250,14 +246,13 @@ export default function AppLogins() {
         r.username,
         STATES[r.state].label + (!r.active ? " (left company, blocked)" : ""),
         r.saved?.setAt ? when(r.saved.setAt) : "",
-        r.saved?.changedAt ? when(r.saved.changedAt) : "",
-        phonesText(r.phones)
+        r.saved?.changedAt ? when(r.saved.changedAt) : ""
       ])
     ]);
-    sheet["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 28 }, { wch: 20 }, { wch: 28 }, { wch: 20 }, { wch: 20 }, { wch: 50 }];
+    sheet["!cols"] = [{ wch: 14 }, { wch: 28 }, { wch: 28 }, { wch: 20 }, { wch: 28 }, { wch: 20 }, { wch: 20 }];
     const book = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(book, sheet, "App login status");
-    XLSX.writeFile(book, `app-login-status-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    XLSX.utils.book_append_sheet(book, sheet, "App passwords");
+    XLSX.writeFile(book, `app-passwords-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
   return (
@@ -266,15 +261,37 @@ export default function AppLogins() {
         <div>
           <h1 className="page-title">App logins</h1>
           <p className="page-subtitle">
-            Employee app username and password for everyone. Username = the Employee ID they punch with. Tick employees and generate first passwords; each
-            employee chooses their own at the first login.
+            {tab === "status"
+              ? "Who is logged in to the employee app, on which phone, and when it was last used. Log out sends one phone back to the login screen."
+              : "Employee app username and password for everyone. Username = the Employee ID they punch with. Tick employees and generate first passwords; each employee chooses their own at the first login."}
           </p>
         </div>
-        <div className="page-header-actions">
-          <button className="btn" onClick={downloadList} disabled={loading || !shown.length}>
-            Status to Excel
+        {tab === "passwords" && (
+          <div className="page-header-actions">
+            <button className="btn" onClick={downloadList} disabled={loading || !shown.length}>
+              Passwords to Excel
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="pf-tabs" role="tablist" aria-label="App logins">
+        {[
+          ["passwords", "Passwords", loading ? null : counts.all],
+          ["status", "Login status", loading || !phones ? null : loggedInCount]
+        ].map(([key, title, count]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={tab === key}
+            className={`pf-tab ${tab === key ? "is-active" : ""}`}
+            onClick={() => setTab(key)}
+          >
+            {title}
+            {count != null && <span className="pf-tab-count">{count}</span>}
           </button>
-        </div>
+        ))}
       </div>
 
       {error && (
@@ -282,13 +299,14 @@ export default function AppLogins() {
           <span>{error}</span>
         </div>
       )}
-      {!loading && phones === null && (
-        <div className="detail-banner" role="status">
-          Logged-in phones could not be loaded: the HRMS server running now is older than this page. Restart the server, then reload.
-        </div>
-      )}
+      {tab === "status" &&
+        (loading ? (
+          <Loader text="Loading logins…" />
+        ) : (
+          <AppLoginStatus rows={rows} phonesMissing={phones === null} busy={busy} onLogOut={logOutPhone} />
+        ))}
 
-      {result && (
+      {tab === "passwords" && result && (
         <div className="card al-result">
           <div className="al-result-head">
             <div>
@@ -344,152 +362,130 @@ export default function AppLogins() {
         </div>
       )}
 
-      <div className="al-chips" role="tablist" aria-label="Show">
-        {[
-          ["all", "All"],
-          ["phones", "Logged in on a phone"],
-          ["none", STATES.none.label],
-          ["first", STATES.first.label],
-          ["own", STATES.own.label],
-          ["off", STATES.off.label],
-          ["left", "Left company"],
-          ["noId", STATES.noId.label]
-        ].map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={show === key} className={`al-chip ${show === key ? "is-on" : ""}`} onClick={() => setShow(key)}>
-            {label} <span>{counts[key]}</span>
-          </button>
-        ))}
-      </div>
-
-      <div className="filters al-filters">
-        <div className="field-group">
-          <label htmlFor="al-search">Employee</label>
-          <input id="al-search" type="search" placeholder="Code, Employee ID, name or department" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <label className="al-check">
-          <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active employees only
-        </label>
-        <div className="al-bulk">
-          <span className="al-muted">{picked.size} ticked</span>
-          <button className="btn" disabled={busy || !picked.size} onClick={() => setAccess([...picked], false)}>
-            Turn login on
-          </button>
-          <button className="btn btn-danger-outline" disabled={busy || !picked.size} onClick={() => setAccess([...picked], true)}>
-            Turn login off
-          </button>
-          <button className="btn btn-primary" disabled={busy || !picked.size} onClick={() => generate([...picked])}>
-            {busy ? "Working…" : "Generate passwords"}
-          </button>
-        </div>
-      </div>
-
-      {loading ? (
-        <Loader text="Loading employees…" />
-      ) : (
-        <div className="card card-table">
-          <div className="table-scroll">
-            <table className="ps-table al-table">
-              <thead>
-                <tr>
-                  <th className="al-tick">
-                    <input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Tick all shown" disabled={!pickable.length} />
-                  </th>
-                  <th>Code</th>
-                  <th>Username</th>
-                  <th>Name</th>
-                  <th>Department</th>
-                  <th>Status</th>
-                  <th>Logged-in phones</th>
-                  <th>First password given</th>
-                  <th>Own password set</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map((r) => (
-                  <tr key={r.employee.employeeId}>
-                    <td className="al-tick">
-                      <input
-                        type="checkbox"
-                        checked={picked.has(r.employee.employeeId)}
-                        onChange={() => toggle(r.employee.employeeId)}
-                        disabled={!r.username}
-                        aria-label={`Tick ${r.employee.name}`}
-                      />
-                    </td>
-                    <td>{r.employee.employeeId}</td>
-                    <td>{r.username ? <strong>{r.username}</strong> : <span className="al-muted">–</span>}</td>
-                    <td>
-                      {r.employee.name}
-                      {!r.active && <span className="al-muted"> (left)</span>}
-                    </td>
-                    <td>{r.employee.department || "–"}</td>
-                    <td>
-                      <span className={`al-pill ${STATES[r.state].className}`}>{STATES[r.state].label}</span>
-                      {!r.active && r.username && <span className="al-pill al-noid">Left company, blocked</span>}
-                      {r.saved?.pausedUntil && <span className="al-pill al-noid">Locked 15 min (wrong passwords)</span>}
-                    </td>
-                    <td className="al-phones-cell">
-                      {r.phones.length ? (
-                        <ul className="al-phones">
-                          {r.phones.map((p) => (
-                            <li key={p.id} className="al-phone">
-                              <div className="al-phone-text">
-                                <span className="al-phone-name" title={p.appVersion ? `App version ${p.appVersion}` : undefined}>
-                                  {phoneName(p)}
-                                </span>
-                                {platformOf(p) && <span className="al-muted"> · {platformOf(p)}</span>}
-                                <span className="al-muted al-phone-when">First login {shortWhen(p.firstLogin)}</span>
-                                <span className="al-muted al-phone-when">Last used {shortWhen(p.lastUsed)}</span>
-                              </div>
-                              <button className="btn al-one btn-danger-outline" disabled={busy} onClick={() => logOutPhone(r, p)}>
-                                Log out
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <span className="al-muted">–</span>
-                      )}
-                    </td>
-                    <td>{when(r.saved?.setAt)}</td>
-                    <td>{when(r.saved?.changedAt)}</td>
-                    <td>
-                      {r.username && (
-                        <div className="al-row-actions">
-                          <button className="btn al-one" disabled={busy} onClick={() => generate([r.employee.employeeId])}>
-                            {r.saved?.hasPassword ? "Reset" : "Generate"}
-                          </button>
-                          <button
-                            className={`btn al-one ${r.saved?.disabled ? "" : "btn-danger-outline"}`}
-                            disabled={busy}
-                            onClick={() => setAccess([r.employee.employeeId], !r.saved?.disabled)}
-                          >
-                            {r.saved?.disabled ? "Turn on" : "Turn off"}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!shown.length && (
-                  <tr>
-                    <td colSpan={10} className="state-panel">
-                      No employees match.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+      {tab === "passwords" && (
+        <>
+          <div className="al-chips" role="tablist" aria-label="Show">
+            {[
+              ["all", "All"],
+              ["none", STATES.none.label],
+              ["first", STATES.first.label],
+              ["own", STATES.own.label],
+              ["off", STATES.off.label],
+              ["left", "Left company"],
+              ["noId", STATES.noId.label]
+            ].map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={show === key} className={`al-chip ${show === key ? "is-on" : ""}`} onClick={() => setShow(key)}>
+                {label} <span>{counts[key]}</span>
+              </button>
+            ))}
           </div>
-        </div>
+
+          <div className="filters al-filters">
+            <div className="field-group">
+              <label htmlFor="al-search">Employee</label>
+              <input id="al-search" type="search" placeholder="Code, Employee ID, name or department" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </div>
+            <label className="al-check">
+              <input type="checkbox" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} /> Active employees only
+            </label>
+            <div className="al-bulk">
+              <span className="al-muted">{picked.size} ticked</span>
+              <button className="btn" disabled={busy || !picked.size} onClick={() => setAccess([...picked], false)}>
+                Turn login on
+              </button>
+              <button className="btn btn-danger-outline" disabled={busy || !picked.size} onClick={() => setAccess([...picked], true)}>
+                Turn login off
+              </button>
+              <button className="btn btn-primary" disabled={busy || !picked.size} onClick={() => generate([...picked])}>
+                {busy ? "Working…" : "Generate passwords"}
+              </button>
+            </div>
+          </div>
+
+          {loading ? (
+            <Loader text="Loading employees…" />
+          ) : (
+            <div className="card card-table">
+              <div className="table-scroll">
+                <table className="ps-table al-table">
+                  <thead>
+                    <tr>
+                      <th className="al-tick">
+                        <input type="checkbox" checked={allPicked} onChange={toggleAll} aria-label="Tick all shown" disabled={!pickable.length} />
+                      </th>
+                      <th>Code</th>
+                      <th>Username</th>
+                      <th>Name</th>
+                      <th>Department</th>
+                      <th>Status</th>
+                      <th>First password given</th>
+                      <th>Own password set</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.map((r) => (
+                      <tr key={r.employee.employeeId}>
+                        <td className="al-tick">
+                          <input
+                            type="checkbox"
+                            checked={picked.has(r.employee.employeeId)}
+                            onChange={() => toggle(r.employee.employeeId)}
+                            disabled={!r.username}
+                            aria-label={`Tick ${r.employee.name}`}
+                          />
+                        </td>
+                        <td>{r.employee.employeeId}</td>
+                        <td>{r.username ? <strong>{r.username}</strong> : <span className="al-muted">–</span>}</td>
+                        <td>
+                          {r.employee.name}
+                          {!r.active && <span className="al-muted"> (left)</span>}
+                        </td>
+                        <td>{r.employee.department || "–"}</td>
+                        <td>
+                          <span className={`al-pill ${STATES[r.state].className}`}>{STATES[r.state].label}</span>
+                          {!r.active && r.username && <span className="al-pill al-noid">Left company, blocked</span>}
+                          {r.saved?.pausedUntil && <span className="al-pill al-noid">Locked 15 min (wrong passwords)</span>}
+                        </td>
+                        <td>{when(r.saved?.setAt)}</td>
+                        <td>{when(r.saved?.changedAt)}</td>
+                        <td>
+                          {r.username && (
+                            <div className="al-row-actions">
+                              <button className="btn al-one" disabled={busy} onClick={() => generate([r.employee.employeeId])}>
+                                {r.saved?.hasPassword ? "Reset" : "Generate"}
+                              </button>
+                              <button
+                                className={`btn al-one ${r.saved?.disabled ? "" : "btn-danger-outline"}`}
+                                disabled={busy}
+                                onClick={() => setAccess([r.employee.employeeId], !r.saved?.disabled)}
+                              >
+                                {r.saved?.disabled ? "Turn on" : "Turn off"}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                    {!shown.length && (
+                      <tr>
+                        <td colSpan={9} className="state-panel">
+                          No employees match.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+          <p className="al-muted al-foot">
+            No Employee ID: add the Matrix ID (Initials No.) in Edit details first. Employees without a password can still log in with the ID alone while
+            EMP_APP_ID_LOGIN is on (server setting). Employees who have left the company (exit entered, last working day past) cannot use the app at all,
+            even with login on. Who is logged in on which phone: Login status tab.
+          </p>
+        </>
       )}
-      <p className="al-muted al-foot">
-        No Employee ID: add the Matrix ID (Initials No.) in Edit details first. Employees without a password can still log in with the ID alone while
-        EMP_APP_ID_LOGIN is on (server setting). Employees who have left the company (exit entered, last working day past) cannot use the app at all,
-        even with login on. Logged-in phones: the name each phone gives (its model, or the name set in its settings) and when that login was first
-        made and last used; Log out sends that phone back to the login screen.
-      </p>
     </div>
   );
 }
