@@ -118,6 +118,13 @@ function useTypedValue(value, apply, accept) {
   return [typed, setTyped];
 }
 
+// The Shift filter groups employees by their Add Employee > Employee shift
+// ({ in, out } as "HH:mm"). The label is the in–out time; a shift whose Out is
+// before its In runs past midnight (a night shift). SHIFT_NONE is the option
+// for employees with no shift set.
+const SHIFT_NONE = "\u0000no-shift";
+const shiftLabelOf = (s) => (s && s.in && s.out ? `${s.in}–${s.out}${s.out < s.in ? " (night)" : ""}` : "");
+
 // The nearest box that scrolls (the table's own scroll area), for drawing more
 // rows as it nears its end; null = the page.
 function scrollParentOf(el) {
@@ -285,6 +292,7 @@ export default function AttendanceRegister() {
   const [month, setMonth] = useState(""); // "YYYY-MM" instead of one date
   const [department, setDepartment] = useState(lockedDepartment);
   const [section, setSection] = useState("");
+  const [shift, setShift] = useState(""); // "" all; SHIFT_NONE = no shift set; else an "in–out" label
   const [status, setStatus] = useState("Active"); // employee: "Active", "Inactive" or "" (both)
   const [dayKind, setDayKind] = useState(""); // "Present", "Absent", ... or "" (every day)
   const [search, setSearch] = useState("");
@@ -539,6 +547,18 @@ export default function AttendanceRegister() {
       ].sort(),
     [records, department, section]
   );
+  // Distinct shifts across every employee shown (ignores the other filters, so
+  // the chosen shift never vanishes); plus "No shift set" when some have none.
+  const shiftOptions = useMemo(() => {
+    const labels = new Set();
+    let anyNone = false;
+    for (const d of records) {
+      const label = shiftLabelOf(d.shift);
+      if (label) labels.add(label);
+      else anyNone = true;
+    }
+    return { labels: [...labels].sort(), anyNone };
+  }, [records]);
   // Search narrows the rows a moment after typing, so the box never lags.
   const q = useDeferredValue(search).trim().toLowerCase();
   // The filters above narrow the rows; the day counts below are for those.
@@ -549,9 +569,10 @@ export default function AttendanceRegister() {
           (!status || employeeStatus === status) &&
           (!department || doc.department === department) &&
           (!section || doc.subDepartment === section) &&
+          (!shift || (shift === SHIFT_NONE ? !shiftLabelOf(doc.shift) : shiftLabelOf(doc.shift) === shift)) &&
           (!q || String(doc.ID).toLowerCase().includes(q) || String(doc.NAME || "").toLowerCase().includes(q))
       ),
-    [rows, status, department, section, q]
+    [rows, status, department, section, shift, q]
   );
   const kindCounts = useMemo(() => {
     const counts = {};
@@ -592,7 +613,7 @@ export default function AttendanceRegister() {
 
   // Rows drawn so far: STEP for each new filter, STEP more each time the
   // table is scrolled near its end (live reloads keep what is drawn).
-  const drawKey = [date, month, department, section, status, dayKind, q].join("|");
+  const drawKey = [date, month, department, section, shift, status, dayKind, q].join("|");
   const [draw, setDraw] = useState({ key: drawKey, count: STEP });
   const drawn = draw.key === drawKey ? draw.count : STEP;
   const moreRef = useRef(null);
@@ -732,6 +753,18 @@ export default function AttendanceRegister() {
                 {name}
               </option>
             ))}
+          </select>
+        </div>
+        <div className="field-group">
+          <label htmlFor="ar-shift">Shift</label>
+          <select id="ar-shift" value={shift} onChange={(e) => setShift(e.target.value)}>
+            <option value="">All shifts</option>
+            {shiftOptions.labels.map((label) => (
+              <option key={label} value={label}>
+                {label}
+              </option>
+            ))}
+            {shiftOptions.anyNone && <option value={SHIFT_NONE}>No shift set</option>}
           </select>
         </div>
         <div className="field-group">
