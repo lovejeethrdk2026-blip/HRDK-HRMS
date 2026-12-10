@@ -23,6 +23,7 @@ import {
   displayFromIso
 } from "../utils/attendanceMarks";
 import { exportMonthSummary } from "../utils/exportMonthSummary";
+import { exportMonthMatrix } from "../utils/exportMonthMatrix";
 import {
   punchCount,
   totalWorkingText,
@@ -383,6 +384,35 @@ export default function AttendanceRegister() {
 
   // Close month: locks its marks (attendance.close). Reopen: admins only.
   const [closing, setClosing] = useState(false);
+  const [sheetBusy, setSheetBusy] = useState(false); // building the day-by-day Excel
+
+  // Download the month's day-by-day sheet (the NOVEMBER SAMPLE layout). Reads
+  // employee profiles for the Reporting manager and Date of joining columns.
+  async function downloadMonthSheet() {
+    setSheetBusy(true);
+    try {
+      let profiles = new Map();
+      try {
+        const { data } = await api.get("/employees");
+        for (const p of data || []) {
+          const id = String(p.initialsNo || p.employeeId || "").trim();
+          if (id) profiles.set(id, p);
+        }
+      } catch {
+        // manager / DOJ columns are left blank if the list cannot be read
+      }
+      await exportMonthMatrix(inView, {
+        markOf: (key, kind) => markShown(marks[key], kind),
+        markPay,
+        payOfLeave,
+        profiles,
+        month,
+        closed: monthState
+      });
+    } finally {
+      setSheetBusy(false);
+    }
+  }
   async function setMonthClosed(close) {
     const label = monthLabel(periodMonth);
     const notOver = periodMonth >= isoOf(new Date()).slice(0, 7);
@@ -792,14 +822,25 @@ export default function AttendanceRegister() {
             </button>
           </div>
           {showSummary && can("attendance.export") && (
-            <button
-              type="button"
-              className="btn btn-ghost"
-              disabled={!summary?.lines.length}
-              onClick={() => exportMonthSummary(summary, month, { withSalary: seeSalary && Boolean(payOf), closed: monthState })}
-            >
-              Export to Excel
-            </button>
+            <div className="ar-export-buttons">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={!summary?.lines.length}
+                onClick={() => exportMonthSummary(summary, month, { withSalary: seeSalary && Boolean(payOf), closed: monthState })}
+              >
+                Export to Excel
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={sheetBusy || !inView.length}
+                title="Day-by-day sheet (PR / WO / PH / AB / PL) with month totals, like the printed attendance sheet"
+                onClick={downloadMonthSheet}
+              >
+                {sheetBusy ? "Preparing…" : "Download month sheet"}
+              </button>
+            </div>
           )}
         </div>
       )}

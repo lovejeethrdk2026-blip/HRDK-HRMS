@@ -96,10 +96,18 @@ export const MENU = [
           // App logins (pages/AppLogins.jsx) is in the top-right account menu (TopNav.jsx).
         ]
       },
-      // Department -> sub-department -> employees, from the COSEC master.
-      { key: "departments", label: "Department", icon: "tree" },
-      // Designation list for the Add / Edit Employee dropdown (pages/Designations.jsx).
-      { key: "designations", label: "Designation", icon: "badge" },
+      // Department and Designation masters, together in one dropdown.
+      {
+        key: "organizationMenu",
+        label: "Organization",
+        icon: "tree",
+        items: [
+          // Department -> sub-department -> employees, from the COSEC master.
+          { key: "departments", label: "Department" },
+          // Designation list for the Add / Edit Employee dropdown (pages/Designations.jsx).
+          { key: "designations", label: "Designation" }
+        ]
+      },
       // Who reports to whom, from the employee master.
       { key: "reportingChart", label: "Reporting Chart", icon: "tree" },
       // Chats with employees from the HRDK app (pages/Messages.jsx).

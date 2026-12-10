@@ -8974,6 +8974,7 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-month-state b { color: var(--text); }
 .ar-month-state.is-closed { border-color: #f3c7aa; background: #fff8f2; }
 .ar-view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
+.ar-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ar-view-bar .segmented { display: inline-flex; gap: 2px; }
 /* A mark worked out for the day (A for no punch), not saved by hand: dashed ring. */
 .ar-table .mark-btn.active.is-auto { outline: 1px dashed currentColor; outline-offset: 1px; }
