@@ -59,6 +59,13 @@ const ICONS = {
       <rect x="15" y="16" width="6" height="5" rx="1.5" />
       <path d="M12 8v4M6 16v-4h12v4" />
     </svg>
+  ),
+  badge: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="5" width="16" height="14" rx="2" />
+      <circle cx="9" cy="11" r="2" />
+      <path d="M6 16a3 3 0 0 1 6 0M14 10h3M14 13h3" />
+    </svg>
   )
 };
 
@@ -91,6 +98,8 @@ export const MENU = [
       },
       // Department -> sub-department -> employees, from the COSEC master.
       { key: "departments", label: "Department", icon: "tree" },
+      // Designation list for the Add / Edit Employee dropdown (pages/Designations.jsx).
+      { key: "designations", label: "Designation", icon: "badge" },
       // Who reports to whom, from the employee master.
       { key: "reportingChart", label: "Reporting Chart", icon: "tree" },
       // Chats with employees from the HRDK app (pages/Messages.jsx).

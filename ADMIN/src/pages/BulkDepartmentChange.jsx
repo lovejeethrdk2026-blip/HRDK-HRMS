@@ -28,6 +28,7 @@ export default function BulkDepartmentChange() {
   const confirm = useConfirm();
   const [employees, setEmployees] = useState(null);
   const [departments, setDepartments] = useState([]);
+  const [designations, setDesignations] = useState([]); // the Designation page's list
   const [error, setError] = useState("");
   const [filter, setFilter] = useState({ department: "", subDepartment: "", search: "" });
   const [picked, setPicked] = useState(() => new Set());
@@ -53,6 +54,10 @@ export default function BulkDepartmentChange() {
       .get("/departments")
       .then(({ data }) => setDepartments(data.departments || []))
       .catch(() => setDepartments([]));
+    api
+      .get("/designations")
+      .then(({ data }) => setDesignations((data.designations || []).map((d) => d.name)))
+      .catch(() => setDesignations([]));
   }, []);
 
   const ownOnly = user.role !== "admin" && user.employeeScope === "department";
@@ -224,7 +229,14 @@ export default function BulkDepartmentChange() {
           </div>
           <div className="sh-field">
             <label htmlFor="bd-desig">New designation</label>
-            <input id="bd-desig" className="bi-input" placeholder="Keep as is" value={target.designation} onChange={setT("designation")} />
+            <select id="bd-desig" className="bi-input" value={target.designation} onChange={setT("designation")}>
+              <option value="">Keep as is</option>
+              {designations.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="sh-field">
             <label htmlFor="bd-mgr">Reporting manager</label>

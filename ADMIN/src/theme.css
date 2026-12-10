@@ -8988,3 +8988,34 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-summary td.col-count.sum-extra { color: var(--good); font-weight: 600; }
 .ar-summary td.col-count.sum-paid { font-weight: 700; color: var(--text); }
 .ar-summary .ar-total-row td.col-count { text-align: center; }
+
+/* ---------- Designation page (pages/Designations.jsx) ---------- */
+/* Uses the Department page's list table and chips. */
+.dg-missing {
+  margin-bottom: 14px;
+  padding: 16px 20px;
+}
+
+.dg-missing-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+}
+
+.dg-missing-title {
+  margin: 0;
+  font-size: 15px;
+}
+
+.dg-missing-note {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.dg-search {
+  max-width: 360px;
+  padding: 14px 18px 4px;
+}

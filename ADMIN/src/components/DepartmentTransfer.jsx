@@ -13,6 +13,7 @@ const fromDateInput = (value) => value.split("-").reverse().join("-");
 // the Department tab's (GET /api/departments).
 export function DepartmentTransferForm({ employee, onDone, onCancel }) {
   const [departments, setDepartments] = useState([]);
+  const [designations, setDesignations] = useState([]); // the Designation page's list
   const [department, setDepartment] = useState("");
   const [subDepartment, setSubDepartment] = useState("");
   const [designation, setDesignation] = useState(employee.designation || "");
@@ -29,6 +30,10 @@ export function DepartmentTransferForm({ employee, onDone, onCancel }) {
       .get("/departments")
       .then(({ data }) => !cancelled && setDepartments(data.departments || []))
       .catch((err) => !cancelled && setError(err.response?.data?.message || err.message));
+    api
+      .get("/designations")
+      .then(({ data }) => !cancelled && setDesignations((data.designations || []).map((d) => d.name)))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
@@ -128,7 +133,14 @@ export function DepartmentTransferForm({ employee, onDone, onCancel }) {
         </label>
         <label className="detail-row detail-row-edit">
           <span className="detail-label">Designation</span>
-          <input className="detail-input" value={designation} onChange={(e) => setDesignation(e.target.value)} />
+          <select className="detail-input" value={designation} onChange={(e) => setDesignation(e.target.value)}>
+            <option value="">Keep as is</option>
+            {(designation && !designations.includes(designation) ? [designation, ...designations] : designations).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
         </label>
         <label className="detail-row detail-row-edit">
           <span className="detail-label">Reporting manager</span>

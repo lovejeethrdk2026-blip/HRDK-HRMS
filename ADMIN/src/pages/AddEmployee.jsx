@@ -62,7 +62,8 @@ const SECTIONS = [
       { label: "Gender", path: "gender", type: "select", options: ["Male", "Female", "Other"] },
       { label: "Department", path: "department", type: "department" },
       { label: "Sub department", path: "subDepartment", type: "subDepartment" },
-      { label: "Designation", path: "designation" },
+      // The Designation page's list (GET /api/designations).
+      { label: "Designation", path: "designation", type: "designation" },
       // Suggests the Reporting Chart's names, so the new employee lands under the right box.
       { label: "Reporting manager name", path: "reportingManager", list: "reporting-managers", upper: true }
     ]
@@ -797,6 +798,23 @@ function SubDepartmentSelect({ path, value, onChange, departments, department })
   );
 }
 
+// Designation dropdown from the Designation page's list (GET /api/designations).
+// A saved value missing from the list stays selectable, so editing keeps it.
+function DesignationSelect({ path, value, onChange, designations }) {
+  const names = designations.map((d) => d.name);
+  const choices = value && !names.includes(value) ? [value, ...names] : names;
+  return (
+    <select className="detail-input" value={value} onChange={(e) => onChange(path, e.target.value)}>
+      <option value="">{designations.length ? "Select…" : "No designations yet (add on the Designation page)"}</option>
+      {choices.map((name) => (
+        <option key={name} value={name}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 // One input in the form; see SECTIONS for the field shape. locked shows the
 // value without letting it change (the employee code while editing, PF and
 // ESIC below the CTC limit); hint is a line under it saying why. lists holds
@@ -883,6 +901,8 @@ function Field({ field, value, onChange, locked, hint, lists }) {
     );
   } else if (type === "department") {
     control = <DepartmentSelect path={path} value={value} onChange={onChange} departments={lists.departments} />;
+  } else if (type === "designation") {
+    control = <DesignationSelect path={path} value={value} onChange={onChange} designations={lists.designations || []} />;
   } else if (type === "subDepartment") {
     control = (
       <SubDepartmentSelect
@@ -992,6 +1012,8 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const [formKey, setFormKey] = useState(0);
   // The Department tab's list, for the Department / Sub department dropdowns.
   const [departments, setDepartments] = useState([]);
+  // The Designation page's list, for the Designation dropdown.
+  const [designations, setDesignations] = useState([]);
   // Documents section: files saved on the server, and files picked that upload on save.
   const [savedDocs, setSavedDocs] = useState(() => employee?.documents || []);
   const [appLocked, setAppLocked] = useState(() => employee?.appLockedDocs || []);
@@ -1033,6 +1055,10 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     api
       .get("/departments")
       .then(({ data }) => !cancelled && setDepartments(data.departments || []))
+      .catch(() => {});
+    api
+      .get("/designations")
+      .then(({ data }) => !cancelled && setDesignations(data.designations || []))
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -1312,7 +1338,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                       field={field}
                       value={draft[field.path]}
                       onChange={changeField}
-                      lists={{ departments, department: draft.department, subOptional, gender: draft.gender, draft }}
+                      lists={{ departments, designations, department: draft.department, subOptional, gender: draft.gender, draft }}
                       locked={(editing && field.path === "employeeId") || field.path in legal.fixed}
                       hint={legal.hints[field.path]}
                     />

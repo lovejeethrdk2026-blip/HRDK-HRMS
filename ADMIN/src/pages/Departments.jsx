@@ -18,7 +18,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // "CASTING DEPARTMENT" -> "C"
 const initial = (name) => String(name ?? "").trim().charAt(0).toUpperCase() || "?";
 
-function TrashIcon() {
+export function TrashIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
       <path
@@ -33,8 +33,8 @@ function TrashIcon() {
   );
 }
 
-// One required name field.
-function NameDialog({ title, label, placeholder, submitLabel, onSubmit, onClose }) {
+// One required name field (also used by pages/Designations.jsx).
+export function NameDialog({ title, label, placeholder, submitLabel, onSubmit, onClose }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

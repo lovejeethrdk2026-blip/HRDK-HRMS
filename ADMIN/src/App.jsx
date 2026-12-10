@@ -28,6 +28,7 @@ const AttendanceRegister = pageCode(() => import("./pages/AttendanceRegister"));
 const CosecEmployees = pageCode(() => import("./pages/CosecEmployees"));
 const Dashboard = pageCode(() => import("./pages/Dashboard"));
 const Departments = pageCode(() => import("./pages/Departments"));
+const Designations = pageCode(() => import("./pages/Designations"));
 const Leave = pageCode(() => import("./pages/Leave"));
 const Holidays = pageCode(() => import("./pages/Holidays"));
 const PayrollSettings = pageCode(() => import("./pages/PayrollSettings"));
@@ -85,6 +86,7 @@ const PAGES = {
   bulkShift: BulkShift, // Employees > Shift: shift list + assign shift
   appLogins: AppLogins, // account menu (top right) > App logins: employee app usernames / passwords
   departments: Departments,
+  designations: Designations, // Designation list for the Add / Edit Employee dropdown
   reportingChart: ReportingChart,
   boilerReturn: BoilerReturn, // Payroll > Pay Sheet > Boiler Return (Factories / Boiler Act audit data)
   paySheet1: () => <PaySheets sheetKey="paySheet1" />,
@@ -149,6 +151,7 @@ const PAGE_PERMISSION = {
   appLogins: "employees.add",
   bulkShift: "employees.view", // changing shifts needs employees.add (checked on the page and server)
   departments: "departments.view",
+  designations: "departments.view", // adding / deleting needs departments.edit
   reportingChart: "employees.view",
   boilerReturn: "paysheet.view",
   paySheet1: "paysheet.view",

@@ -19,6 +19,7 @@ import { startPaySheetApp } from "./paySheet/paySheetApp.js";
 import dailyRegisterRoutes from "./dailyRegister/dailyRegister.route.js";
 import attendanceMarkRoutes from "./attendanceMarks/attendanceMarks.route.js";
 import departmentRoutes from "./department/department.route.js";
+import designationRoutes from "./designation/designation.route.js";
 import employeeRoutes from "./employee/employee.route.js";
 import paySheetRoutes from "./paySheet/paySheet.route.js";
 import { startPaySheetWarmup } from "./paySheet/paySheet.controller.js";
@@ -89,6 +90,7 @@ app.use("/api/attendance", dailyRegisterRoutes);
 app.use("/api/attendance-marks", attendanceMarkRoutes);
 app.use("/api/employees", employeeRoutes);
 app.use("/api/departments", departmentRoutes);
+app.use("/api/designations", designationRoutes); // Designation page + Add Employee dropdown
 app.use("/api/paysheets", paySheetRoutes);
 // Google Drive for employee documents (Users page).
 app.use("/api/drive", driveRoutes);

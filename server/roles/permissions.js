@@ -15,7 +15,7 @@ export const PERMISSIONS = [
     group: "Departments",
     items: [
       { key: "departments.view", label: "See departments" },
-      { key: "departments.edit", label: "Add and delete departments" }
+      { key: "departments.edit", label: "Add and delete departments and designations" }
     ]
   },
   {
