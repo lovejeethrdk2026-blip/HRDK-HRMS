@@ -39,8 +39,22 @@ const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
 const IncomeTax = pageCode(() => import("./pages/IncomeTax"));
 const TaxRules = pageCode(() => import("./pages/TaxRules"));
-const FnfSettlement = pageCode(() => import("./pages/FnfSettlement"));
-const FnfRules = pageCode(() => import("./pages/FnfRules"));
+// F&F Settlement is ON HOLD until HR decides the rules (2026-12-10): its menu
+// entry opens this blank page. pages/FnfSettlement.jsx and pages/FnfRules.jsx
+// (and the server's /api/fnf) are kept; to bring them back, import them here
+// again as pageCode(() => import("./pages/FnfSettlement")) / FnfRules, map
+// fnf and fnfRules to them in PAGES, add fnfRules to PAGE_PERMISSION, and
+// restore the dropdown in components/Sidebar.jsx.
+function FnfOnHold() {
+  return (
+    <div className="page-header">
+      <div>
+        <h1 className="page-title">F&amp;F Settlement</h1>
+        <p className="page-subtitle">Not in use yet: being worked out with HR.</p>
+      </div>
+    </div>
+  );
+}
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
 const PaySheets = pageCode(() => import("./pages/PaySheets"));
 const BoilerReturn = pageCode(() => import("./pages/BoilerReturn"));
@@ -81,8 +95,7 @@ const PAGES = {
   tdsWorking: IncomeTax, // Payroll > Income Tax: each employee's TDS on salary
   taxDeclarations: (props) => <IncomeTax view="declarations" {...props} />,
   taxRules: TaxRules, // slabs, rebate, limits per year (admin edits)
-  fnf: FnfSettlement, // Payroll > F&F Settlement: full and final settlement of leavers
-  fnfRules: FnfRules, // encashment, gratuity, notice rules (admin edits)
+  fnf: FnfOnHold, // F&F Settlement: blank while on hold (see FnfOnHold above)
   payFormulas: PayFormulas, // Payroll > Pay Formulas: HR's own pay components (admin only)
   financialSummary: FinancialSummary,
   users: Users, // admin only (top-right menu)
@@ -146,8 +159,7 @@ const PAGE_PERMISSION = {
   tdsWorking: "tax.view",
   taxDeclarations: "tax.view",
   taxRules: "tax.view", // read-only unless admin
-  fnf: "fnf.view", // editing needs fnf.edit, approving fnf.approve
-  fnfRules: "fnf.view", // read-only unless admin
+  fnf: "fnf.view", // blank page while F&F is on hold
   payFormulas: "admin",
   financialSummary: "paysheet.reports",
   users: "admin",
