@@ -17,7 +17,7 @@ import { firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, stat
 const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // Fields kept as DD-MM-YYYY but picked with a date input (YYYY-MM-DD).
-const DATE_PATHS = new Set(["joiningDate", "confirmationDate"]);
+const DATE_PATHS = new Set(["dob", "joiningDate", "confirmationDate"]);
 
 // Salutation <-> gender (server/employee/employee.controller.js checks the same list).
 const SALUTATIONS = ["Mr.", "Ms.", "Mrs.", "Mx."];
@@ -111,8 +111,9 @@ const SECTIONS = [
   {
     id: "personal",
     title: "Personal information",
-    note: "ID proofs and phone.",
+    note: "Date of birth, ID proofs and phone.",
     fields: [
+      { label: "Date of birth", path: "dob", type: "date" },
       {
         label: "Aadhaar no.",
         path: "aadhaarNo",

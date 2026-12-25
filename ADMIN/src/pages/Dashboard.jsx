@@ -3,6 +3,7 @@ import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import { isActive } from "../utils/employeeStatus";
 import LivePunches from "../components/LivePunches";
+import TodaysBirthdays from "../components/TodaysBirthdays";
 import { inMyDepartments, myDepartmentNames, myRegisterNames } from "../utils/userScope";
 import { useLive } from "../api/live";
 
@@ -11,7 +12,7 @@ const loadChart = () => import("../components/AttendanceAreaChart");
 const AttendanceAreaChart = lazy(loadChart);
 
 // Dashboard: opens after login. Shows the total employees, from
-// GET /api/employees, today's IN / OUT punches (components/LivePunches.jsx),
+// GET /api/employees, today's birthdays (components/TodaysBirthdays.jsx), today's IN / OUT punches (components/LivePunches.jsx),
 // and a chart of how many punched each day, from the Daily Register head
 // count (GET /api/attendance/headcount).
 
@@ -185,6 +186,7 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+      <TodaysBirthdays />
       {can("attendance.view") && <LivePunches />}
       {can("attendance.view") && <AttendanceChart />}
     </div>

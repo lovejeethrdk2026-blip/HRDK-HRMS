@@ -34,6 +34,7 @@ const TEXT_PATHS = [
   "initialsNo",
   "gender",
   "salutation",
+  "dob",
   "department",
   "subDepartment", // optional: a department may have no sub departments
   "designation",
@@ -82,6 +83,7 @@ const FORMATS = {
   initialsNo: [/^\d{1,10}$/, "Initials No. must be digits only"],
   gender: [/^(Male|Female|Other)$/, "Gender must be Male, Female or Other"],
   salutation: [/^(Mr|Ms|Mrs|Mx)\.$/, "Salutation must be Mr., Ms., Mrs. or Mx."],
+  dob: [/^\d{2}-\d{2}-\d{4}$/, "Date of birth must be DD-MM-YYYY"],
   joiningDate: [/^\d{2}-\d{2}-\d{4}$/, "Date of joining must be DD-MM-YYYY"],
   aadhaarNo: [/^\d{12}$/, "Aadhaar number must be 12 digits"],
   pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN must look like ABCDE1234F"],

@@ -17,11 +17,12 @@ const YES_NO = ["Yes", "No"];
 const TEMPLATE_ROWS = 1000;
 
 // Columns holding a DD-MM-YYYY date.
-const DATE_COLUMNS = new Set(["joiningDate", "confirmationDate"]);
+const DATE_COLUMNS = new Set(["dob", "joiningDate", "confirmationDate"]);
 
 
 // Column headings where the form's own label would be unclear or repeated.
 const HEADINGS = {
+  dob: "Date of birth (DD-MM-YYYY)",
   joiningDate: "Date of joining (DD-MM-YYYY)",
   confirmationDate: "Probation end / confirmation date (DD-MM-YYYY)",
   "emergencyContact.relation": "Emergency contact relation",
@@ -48,6 +49,7 @@ const normal = (text) => String(text ?? "").trim().toLowerCase().replace(/\s+/g,
 const TEXT_COLUMNS = new Set([
   "employeeId",
   "initialsNo",
+  "dob",
   "joiningDate",
   "confirmationDate",
   "uanNo",
@@ -123,6 +125,7 @@ function recordFrom(values, departments) {
     v.subDepartment = listed(subs, v.subDepartment);
   } else v.subDepartment = "";
 
+  v.dob = toDmy(v.dob);
   v.joiningDate = toDmy(v.joiningDate);
   v.confirmationDate = toDmy(v.confirmationDate);
   v.employmentType = listed(EMPLOYMENT_TYPES, v.employmentType);

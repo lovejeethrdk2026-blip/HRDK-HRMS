@@ -104,6 +104,7 @@ function detailSections(employee, seeSalary) {
     [
       "Personal",
       [
+        ["Date of birth", employee.dob],
         ["Mobile no.", employee.mobile],
         ["Aadhaar no.", employee.aadhaarNo],
         ["PAN no.", employee.pan],

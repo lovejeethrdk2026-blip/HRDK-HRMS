@@ -16,6 +16,7 @@ import {
   undoExit,
   updateEmployee
 } from "./employee.controller.js";
+import { todaysBirthdays } from "./birthdays.js";
 import { getSalarySheet } from "./salarySheet.js";
 import { MAX_DOCUMENT_BYTES, deleteDocument, getDocument, setDocumentLock, uploadDocument } from "./employeeDocuments.js";
 import { isLoggedIn } from "../middleware/auth.js";
@@ -53,6 +54,8 @@ router.use(isLoggedIn);
 
 // Employees page.
 router.get("/", cacheGet(["employees", "fnf", "loans", "tax"], 2 * MIN), listEmployees);
+// Dashboard > Today's birthdays.
+router.get("/birthdays", todaysBirthdays);
 // App logins page: every employee's app password state, and new first
 // passwords for many at once.
 router.get("/app-logins", allowed("employees.add"), listAppLogins);
