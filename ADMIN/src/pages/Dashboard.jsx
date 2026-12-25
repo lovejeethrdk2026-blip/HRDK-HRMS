@@ -134,9 +134,17 @@ export default function Dashboard() {
   // "Their department" roles count only employees of the user's own department.
   // Those who have left (Inactive on the Employees page) are not counted.
   const ownOnly = user.role !== "admin" && user.employeeScope === "department";
-  const total = (employees || []).filter(
+  const counted = (employees || []).filter(
     (employee) => isActive(employee) && (!ownOnly || inMyDepartments(user, employee))
-  ).length;
+  );
+  const total = counted.length;
+  // Male / Female from the employee records; the rest only when there are any.
+  const genders = [
+    ["Male", counted.filter((e) => e.gender === "Male").length],
+    ["Female", counted.filter((e) => e.gender === "Female").length],
+    ["Other", counted.filter((e) => e.gender === "Other").length],
+    ["Not set", counted.filter((e) => !e.gender).length]
+  ].filter(([label, count]) => count || label === "Male" || label === "Female");
 
   return (
     <div>
@@ -161,6 +169,16 @@ export default function Dashboard() {
                 ? myDepartmentNames(user)
                 : myRegisterNames(user) || "All departments"}
             </p>
+            {employees && (
+              <dl className="dash-genders">
+                {genders.map(([label, count]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{count}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
             <div className="kpi-rail">
               <span style={{ width: "100%" }} />
             </div>
