@@ -236,11 +236,16 @@ function buildFamily(rows, esicApplicable) {
     const dob = String(row?.dob ?? "").trim();
     if (!name) continue;
     if (!FAMILY_RELATIONS.includes(relation)) return { error: `Unknown family relation "${relation}"` };
+    const aadhaar = String(row?.aadhaar ?? "").trim();
+    const mobile = String(row?.mobile ?? "").trim();
+    if (aadhaar && !/^\d{12}$/.test(aadhaar)) return { error: `Aadhaar number of ${name} must be 12 digits` };
+    if (mobile && !/^\d{10}$/.test(mobile)) return { error: `Phone number of ${name} must be 10 digits` };
     if (dob && !isDate(dob)) return { error: `Date of birth of ${name} must be DD-MM-YYYY` };
     if (relation !== "Child" && family.some((m) => m.relation === relation)) {
       return { error: `Only one ${relation.toLowerCase()} can be listed` };
     }
-    const member = { relation, name, dob };
+    const member = { relation, name, dob, aadhaar, mobile };
+    if (relation === "Child") member.childNo = Math.max(0, Math.trunc(Number(row.childNo)) || 0);
     member.esicCovered = familyEsicCovered(member, Boolean(esicApplicable));
     family.push(member);
   }

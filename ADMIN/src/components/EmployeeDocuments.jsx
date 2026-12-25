@@ -28,23 +28,21 @@ export const DOCUMENT_GROUPS = [
       "Experience letter",
       "Other"
     ]
-  },
-  {
-    // Parents' papers (ESIC family cover, PF nomination). No apostrophes: the
-    // server strips them from titles, and the saved title must match this list.
-    heading: "Father & mother documents",
-    titles: [
-      "Father Aadhaar card",
-      "Mother Aadhaar card",
-      "Father PAN card",
-      "Mother PAN card",
-      "Father photo",
-      "Mother photo"
-    ]
   }
 ];
 
 export const DOCUMENT_TITLES = DOCUMENT_GROUPS.flatMap((group) => group.titles);
+
+// A family member's paper: "Father Aadhaar card", "Child 2 Aadhaar card". The
+// Aadhaar ones are uploaded in the Family section (FamilyAadhaar below), not here;
+// the employee app also has PAN card and photo of the parents.
+const isFamilyTitle = (title) => /^(Father|Mother|Spouse|Child \d+) /.test(title || "");
+
+// DOCUMENT_GROUPS, plus a "Family documents" group of the family papers in docs.
+export function documentGroupsOf(docs) {
+  const titles = [...new Set(docs.map((doc) => doc.title).filter(isFamilyTitle))].sort();
+  return titles.length ? [...DOCUMENT_GROUPS, { heading: "Family documents", titles }] : DOCUMENT_GROUPS;
+}
 
 // Papers every employee must have before the form saves (AddEmployee checks
 // missingKyc). Empty: no document is required. Add titles here to require them.
@@ -57,6 +55,8 @@ export const missingKyc = (saved, pending) =>
 const ALLOWED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const EXCEL_EXTS = [".xlsx", ".xls"];
 const MAX_BYTES = 10 * 1024 * 1024;
+const ACCEPT =
+  ".pdf,.jpg,.jpeg,.png,.xlsx,.xls,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
 
 // ".xlsx" / ".xls" / "" from a file name.
 const extOfName = (name) => (/\.[^.]+$/.exec(String(name || "").toLowerCase()) || [""])[0];
@@ -65,6 +65,18 @@ const isExcel = (name) => EXCEL_EXTS.includes(extOfName(name));
 // PDF / JPG / PNG by type, Excel by name (Windows often gives an Excel file no
 // type, or a different one). The server checks the content as well.
 const allowedFile = (file) => ALLOWED_TYPES.includes(file.type) || isExcel(file.name);
+
+// Picked files as pending uploads under a title: { added, problem }.
+function pickFiles(title, files) {
+  const bad = [];
+  const added = [];
+  for (const file of files) {
+    if (!allowedFile(file)) bad.push(`${file.name} is not a PDF, JPG, PNG or Excel file`);
+    else if (file.size > MAX_BYTES) bad.push(`${file.name} is over 10 MB`);
+    else added.push({ key: `${Date.now()}-${Math.random()}`, title, file });
+  }
+  return { added, problem: bad.join(". ") };
+}
 
 const sizeText = (bytes) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -105,7 +117,7 @@ export async function uploadDocuments(employeeId, pending) {
 }
 
 // Joins every document (saved and picked) into one PDF, in DOCUMENT_TITLES
-// order: PDFs are copied page by page, JPG / PNG go on their own A4 page with
+// order, family papers last: PDFs are copied page by page, JPG / PNG go on their own A4 page with
 // the document name on top. An Excel file can't be put in a PDF: it gets a
 // page naming it, to open on its own. A file that cannot be read gets a page
 // saying so.
@@ -123,7 +135,7 @@ export async function downloadDocumentsPdf(employeeId, employeeCode, employeeNam
 
 async function buildCombinedPdf(employeeId, saved, pending) {
   const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
-  const order = (title) => DOCUMENT_TITLES.indexOf(slotOf(title));
+  const order = (title) => (isFamilyTitle(title) ? DOCUMENT_TITLES.length : DOCUMENT_TITLES.indexOf(slotOf(title)));
   const items = [
     ...saved.map((doc) => ({
       title: doc.title,
@@ -223,7 +235,89 @@ async function buildCombinedPdf(employeeId, saved, pending) {
 // in DOCUMENT_TITLES (older uploads).
 const slotOf = (title) => (DOCUMENT_TITLES.includes(title) ? title : "Other");
 
+// Aadhaar upload of one family member, in their row of the Family section.
+// title is what the file is saved under ("Father Aadhaar card"). Picked files
+// wait in pending like the Documents section's.
+export function FamilyAadhaar({ title, employeeId, saved, onSavedChange, pending, onPendingChange }) {
+  const [problem, setProblem] = useState("");
+  const [deleting, setDeleting] = useState("");
+  const [viewing, setViewing] = useState(null);
+  const confirm = useConfirm();
+  const inputId = `ae-family-doc-${titleWords(title)}`;
+
+  function add(e) {
+    const { added, problem: bad } = pickFiles(title, Array.from(e.target.files || []));
+    setProblem(bad);
+    if (added.length) onPendingChange([...pending, ...added]);
+    e.target.value = "";
+  }
+
+  async function remove(doc) {
+    const ok = await confirm({
+      title: `Delete ${doc.title}?`,
+      message: `${doc.fileName} will be deleted (from Google Drive it goes to the bin for 30 days).`,
+      confirmLabel: "Delete",
+      danger: true
+    });
+    if (!ok) return;
+    setDeleting(doc.id);
+    setProblem("");
+    try {
+      await api.delete(`/employees/${encodeURIComponent(employeeId)}/documents/${doc.id}`);
+      onSavedChange(saved.filter((d) => d.id !== doc.id));
+    } catch (err) {
+      setProblem(err.response?.data?.message || err.message);
+    } finally {
+      setDeleting("");
+    }
+  }
+
+  return (
+    <div className="ae-family-doc">
+      <input id={inputId} className="ae-slot-input" type="file" multiple accept={ACCEPT} aria-label={`Upload ${title}`} onChange={add} />
+      <label htmlFor={inputId} className="btn ae-slot-btn">
+        Upload Aadhaar
+      </label>
+      {saved
+        .filter((doc) => doc.title === title)
+        .map((doc) => (
+          <span key={doc.id} className="ae-family-file">
+            <button type="button" className="ae-family-file-name" title={`View ${doc.fileName}`} onClick={() => setViewing(doc)}>
+              {doc.fileName}
+            </button>
+            <button type="button" className="ae-family-file-x" aria-label={`Delete ${doc.fileName}`} disabled={deleting === doc.id} onClick={() => remove(doc)}>
+              ×
+            </button>
+          </span>
+        ))}
+      {pending
+        .filter((item) => item.title === title)
+        .map((item) => (
+          <span key={item.key} className="ae-family-file is-pending" title="Uploads when the form is saved">
+            <span className="ae-family-file-name">{item.file.name}</span>
+            <button
+              type="button"
+              className="ae-family-file-x"
+              aria-label={`Remove ${item.file.name}`}
+              onClick={() => onPendingChange(pending.filter((p) => p.key !== item.key))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+      {problem && (
+        <span className="ae-docs-problem" role="alert">
+          {problem}
+        </span>
+      )}
+      <DocumentViewer employeeId={employeeId} doc={viewing} onClose={() => setViewing(null)} />
+    </div>
+  );
+}
+
+// familyTitles: the titles shown in the Family section, left out here.
 export default function EmployeeDocuments({
+  familyTitles = [],
   employeeId,
   employeeCode,
   employeeName,
@@ -278,14 +372,8 @@ export default function EmployeeDocuments({
   }
 
   function addFiles(title, files) {
-    const bad = [];
-    const added = [];
-    for (const file of files) {
-      if (!allowedFile(file)) bad.push(`${file.name} is not a PDF, JPG, PNG or Excel file`);
-      else if (file.size > MAX_BYTES) bad.push(`${file.name} is over 10 MB`);
-      else added.push({ key: `${Date.now()}-${Math.random()}`, title, file });
-    }
-    setProblem(bad.join(". "));
+    const { added, problem: bad } = pickFiles(title, files);
+    setProblem(bad);
     if (added.length) onPendingChange([...pending, ...added]);
     if (inputRefs.current[title]) inputRefs.current[title].value = "";
   }
@@ -375,8 +463,9 @@ export default function EmployeeDocuments({
       <div className="ae-slots">
         {group.titles.map((title) => {
           const required = KYC_TITLES.includes(title);
-          const slotSaved = saved.filter((d) => slotOf(d.title) === title);
-          const slotPending = pending.filter((p) => slotOf(p.title) === title);
+          const here = (d) => slotOf(d.title) === title && !familyTitles.includes(d.title);
+          const slotSaved = saved.filter(here);
+          const slotPending = pending.filter(here);
           const count = slotSaved.length + slotPending.length;
           const inputId = `ae-doc-${titleWords(title)}`;
           return (
@@ -395,7 +484,7 @@ export default function EmployeeDocuments({
                   className="ae-slot-input"
                   type="file"
                   multiple
-                  accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,application/pdf,image/jpeg,image/png,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                  accept={ACCEPT}
                   onChange={(e) => addFiles(title, Array.from(e.target.files || []))}
                 />
                 {slotSaved.length > 0 && (

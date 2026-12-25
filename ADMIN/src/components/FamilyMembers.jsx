@@ -1,8 +1,10 @@
 import { FAMILY_PARENT_AGE, ageOn, familyEsicCovered } from "@salary";
+import { FamilyAadhaar } from "./EmployeeDocuments";
 
 // Add Employee > Family step: father, mother, spouse and any children, and
 // whom ESIC covers (rule in server/utils/salaryFormulas.js: parents older than
-// 60, spouse and children always). A row counts once it has a name. The PF
+// 60, spouse and children always). A row counts once it has a name, so the name
+// is asked for when anything else in the row is filled. The PF
 // nomination is its own step (PfNominees.jsx). Dates here are YYYY-MM-DD
 // (date input); the page saves DD-MM-YYYY.
 
@@ -17,16 +19,37 @@ const dmyToIso = (dmy) => {
 
 const LABELS = { Father: "Father", Mother: "Mother", Spouse: "Wife / husband", Child: "Child" };
 
-const blankRow = (relation) => ({ relation, name: "", dob: "" });
+// childNo numbers the children (1, 2, ...) and stays with the child, so their
+// Aadhaar file ("Child 2 Aadhaar card") still matches when another is removed.
+const blankRow = (relation, childNo = 0) => ({ relation, name: "", dob: "", aadhaar: "", mobile: "", childNo });
+
+// The title a member's Aadhaar file is saved under.
+export const aadhaarTitle = (row) =>
+  `${row.relation === "Child" ? `Child ${row.childNo}` : row.relation} Aadhaar card`;
+
+// Next free child number: above every child listed and every child file saved.
+function nextChildNo(rows, docs) {
+  const used = docs.map((doc) => Number(/^Child (\d+) /.exec(doc.title)?.[1] || 0));
+  return Math.max(0, ...rows.map((row) => row.childNo || 0), ...used) + 1;
+}
 
 // Fresh rows: one each for father, mother and spouse; children are added.
 export function emptyFamily() {
-  return ["Father", "Mother", "Spouse"].map(blankRow);
+  return ["Father", "Mother", "Spouse"].map((relation) => blankRow(relation));
 }
 
 // A saved employee's family back into rows (always with the three fixed ones).
 export function familyFrom(saved) {
-  const rows = (saved || []).map((m) => ({ relation: m.relation, name: m.name || "", dob: dmyToIso(m.dob) }));
+  const rows = (saved || []).map((m) => ({
+    relation: m.relation,
+    name: m.name || "",
+    dob: dmyToIso(m.dob),
+    aadhaar: m.aadhaar || "",
+    mobile: m.mobile || "",
+    childNo: m.childNo || 0
+  }));
+  // Children saved before they had numbers.
+  for (const row of rows) if (row.relation === "Child" && !row.childNo) row.childNo = nextChildNo(rows, []);
   for (const relation of ["Spouse", "Mother", "Father"]) {
     if (!rows.some((r) => r.relation === relation)) rows.unshift(blankRow(relation));
   }
@@ -38,13 +61,30 @@ export function familyFrom(saved) {
 export function familyRecord(rows) {
   return rows
     .filter((r) => r.name.trim())
-    .map((r) => ({ relation: r.relation, name: r.name.trim(), dob: isoToDmy(r.dob) }));
+    .map((r) => ({
+      relation: r.relation,
+      name: r.name.trim(),
+      dob: isoToDmy(r.dob),
+      aadhaar: r.aadhaar,
+      mobile: r.mobile,
+      childNo: r.childNo
+    }));
 }
 
 export const familyCount = (rows) => rows.filter((r) => r.name.trim()).length;
 
-// Family step: who is in the family and whom ESIC covers.
-export default function FamilyMembers({ rows, onChange, esicApplicable }) {
+// Family step: who is in the family, their Aadhaar, and whom ESIC covers.
+// savedDocs / pendingDocs: the form's documents, saved and waiting to upload.
+export default function FamilyMembers({
+  rows,
+  onChange,
+  esicApplicable,
+  employeeId,
+  savedDocs,
+  onSavedDocsChange,
+  pendingDocs,
+  onPendingDocsChange
+}) {
   const esic = esicApplicable === "Yes";
   const today = new Date().toISOString().slice(0, 10);
 
@@ -62,6 +102,9 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
         <div className="ae-family-row ae-family-head" role="row">
           <span role="columnheader">Relation</span>
           <span role="columnheader">Name</span>
+          <span role="columnheader">Aadhaar no.</span>
+          <span role="columnheader">Phone no.</span>
+          <span role="columnheader">Aadhaar upload</span>
           <span role="columnheader">Date of birth</span>
           <span role="columnheader">Age</span>
           <span role="columnheader">ESIC cover</span>
@@ -71,6 +114,8 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
           const dob = isoToDmy(row.dob);
           const age = ageOn(dob);
           const hasName = Boolean(row.name.trim());
+          const title = aadhaarTitle(row);
+          const needsName = Boolean(row.aadhaar || row.mobile || row.dob || pendingDocs.some((item) => item.title === title));
           const covered = familyEsicCovered({ ...row, dob }, esic);
           const parent = row.relation === "Father" || row.relation === "Mother";
           let cover = "—";
@@ -82,7 +127,7 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
                 : `${FAMILY_PARENT_AGE} or under`
               : "";
           return (
-            <div className="ae-family-row" role="row" key={i}>
+            <div className="ae-family-row" role="row" key={title}>
               <span className="ae-family-rel" role="cell">
                 {LABELS[row.relation]}
               </span>
@@ -91,8 +136,42 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
                 role="cell"
                 aria-label={`${LABELS[row.relation]} name`}
                 placeholder="Name (leave blank if none)"
+                required={needsName}
                 value={row.name}
                 onChange={(e) => update(i, "name", e.target.value)}
+              />
+              <input
+                className="detail-input"
+                role="cell"
+                inputMode="numeric"
+                maxLength={12}
+                pattern="\d{12}"
+                title="12 digits"
+                aria-label={`${LABELS[row.relation]} Aadhaar no.`}
+                placeholder="Aadhaar no."
+                value={row.aadhaar}
+                onChange={(e) => update(i, "aadhaar", e.target.value.replace(/\D/g, ""))}
+              />
+              <input
+                className="detail-input"
+                role="cell"
+                type="tel"
+                inputMode="numeric"
+                maxLength={10}
+                pattern="\d{10}"
+                title="10 digits"
+                aria-label={`${LABELS[row.relation]} phone no.`}
+                placeholder="Phone no."
+                value={row.mobile}
+                onChange={(e) => update(i, "mobile", e.target.value.replace(/\D/g, ""))}
+              />
+              <FamilyAadhaar
+                title={title}
+                employeeId={employeeId}
+                saved={savedDocs}
+                onSavedChange={onSavedDocsChange}
+                pending={pendingDocs}
+                onPendingChange={onPendingDocsChange}
               />
               <input
                 className="detail-input"
@@ -116,7 +195,10 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
                     type="button"
                     className="btn ae-family-remove"
                     aria-label="Remove this child"
-                    onClick={() => onChange(rows.filter((_, j) => j !== i))}
+                    onClick={() => {
+                      onChange(rows.filter((_, j) => j !== i));
+                      onPendingDocsChange(pendingDocs.filter((item) => item.title !== title));
+                    }}
                   >
                     Remove
                   </button>
@@ -126,7 +208,7 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
           );
         })}
       </div>
-      <button type="button" className="btn" onClick={() => onChange([...rows, blankRow("Child")])}>
+      <button type="button" className="btn" onClick={() => onChange([...rows, blankRow("Child", nextChildNo(rows, savedDocs))])}>
         + Add child
       </button>
     </div>

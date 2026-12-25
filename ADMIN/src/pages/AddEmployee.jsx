@@ -7,7 +7,7 @@ import { Country, State } from "country-state-city";
 import BulkEmployeeUpload from "../components/BulkEmployeeUpload";
 import SalarySplit from "../components/SalarySplit";
 import EmployeeDocuments, { missingKyc, uploadDocuments } from "../components/EmployeeDocuments";
-import FamilyMembers, { emptyFamily, familyFrom, familyRecord } from "../components/FamilyMembers";
+import FamilyMembers, { aadhaarTitle, emptyFamily, familyFrom, familyRecord } from "../components/FamilyMembers";
 import PfNominees, { nomineesFrom, nomineesRecord } from "../components/PfNominees";
 import { ageOn, firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
 
@@ -1283,10 +1283,19 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                   </span>
                   <div>
                     <h2 className="ae-card-title">Family (ESIC)</h2>
-                    <p className="ae-card-note">Father, mother, wife / husband and children, and whom ESIC covers.</p>
+                    <p className="ae-card-note">Father, mother, wife / husband and children, their Aadhaar, and whom ESIC covers.</p>
                   </div>
                 </header>
-                <FamilyMembers rows={family} onChange={setFamily} esicApplicable={draft.esicApplicable} />
+                <FamilyMembers
+                  rows={family}
+                  onChange={setFamily}
+                  esicApplicable={draft.esicApplicable}
+                  employeeId={employee?.employeeId}
+                  savedDocs={savedDocs}
+                  onSavedDocsChange={setSavedDocs}
+                  pendingDocs={pendingDocs}
+                  onPendingDocsChange={setPendingDocs}
+                />
               </section>
             );
           }
@@ -1378,6 +1387,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
             </div>
           </header>
           <EmployeeDocuments
+            familyTitles={family.map(aadhaarTitle)}
             employeeId={employee?.employeeId}
             employeeCode={draft.employeeId.trim()}
             employeeName={draft.name}

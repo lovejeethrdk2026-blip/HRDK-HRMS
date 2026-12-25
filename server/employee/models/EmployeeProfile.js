@@ -137,6 +137,10 @@ const employeeProfileSchema = new mongoose.Schema(
         relation: text, // Father, Mother, Spouse or Child
         name: text,
         dob: text, // "DD-MM-YYYY"
+        aadhaar: text, // 12 digits
+        mobile: text, // 10 digits
+        // Children: 1, 2, ... kept for good; names their file ("Child 2 Aadhaar card" in documents).
+        childNo: { type: Number, default: 0 },
         esicCovered: { type: Boolean, default: false }
       }
     ],

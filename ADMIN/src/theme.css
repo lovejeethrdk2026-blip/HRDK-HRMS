@@ -6472,7 +6472,7 @@ tbody tr:hover td.ps-sticky {
 
 .ae-family-row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) 160px 44px 110px 80px;
+  grid-template-columns: 100px minmax(140px, 1fr) 140px 120px minmax(170px, 0.7fr) 150px 36px 90px 76px;
   align-items: center;
   gap: 10px;
 }
@@ -6511,6 +6511,56 @@ tbody tr:hover td.ps-sticky {
 
 .ae-family-row .ae-field-note {
   display: block;
+}
+
+/* A member's Aadhaar upload and its files. */
+.ae-family-doc {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ae-family-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.ae-family-file.is-pending {
+  color: var(--text-muted);
+}
+
+.ae-family-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.ae-family-file-name {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--teal);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.ae-family-file-x {
+  flex: none;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .ae-family-remove {
@@ -6584,11 +6634,15 @@ tbody tr:hover td.ps-sticky {
   font-weight: 600;
 }
 
-/* Narrower screens: Relation, Name, Date of birth, PF share on the first line;
-   age, ESIC cover and Remove under them. */
-@media (max-width: 1280px) {
+/* Narrower screens: Relation, Name, Aadhaar and phone on the first line; the
+   upload, date of birth, age, ESIC cover and Remove under them. */
+@media (max-width: 1440px) {
   .ae-family-row {
-    grid-template-columns: 100px minmax(0, 1fr) 150px 90px;
+    grid-template-columns: 100px repeat(3, minmax(0, 1fr));
+  }
+
+  .ae-family-doc {
+    grid-column: span 2;
   }
 
   .ae-family-head {

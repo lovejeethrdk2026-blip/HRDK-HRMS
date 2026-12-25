@@ -9,7 +9,7 @@ import { SalaryRevisionForm } from "../components/SalaryRevision";
 import { Bc365PayHistory, DepartmentChanges, PayrollHistory, SalaryChanges, StateChanges } from "../components/ChangeHistory";
 import { ExitForm, ExitPanel } from "../components/EmployeeExit";
 import DocumentViewer, { documentUrl } from "../components/DocumentViewer";
-import { DOCUMENT_GROUPS, DOCUMENT_TITLES, downloadDocumentsPdf } from "../components/EmployeeDocuments";
+import { documentGroupsOf, downloadDocumentsPdf } from "../components/EmployeeDocuments";
 import { exportTransfersToExcel } from "../utils/exportTransfers";
 import { exportExitsToExcel } from "../utils/exportExits";
 import { exportSalarySheet } from "../utils/exportSalarySheet";
@@ -704,7 +704,9 @@ function EmployeeDocsBox({ employee }) {
   const [problem, setProblem] = useState("");
   useEffect(() => setLocked(employee.appLockedDocs || []), [employee.employeeId, employee.appLockedDocs]);
   const docs = employee.documents || [];
-  const slotOf = (title) => (DOCUMENT_TITLES.includes(title) ? title : "Other");
+  const groups = documentGroupsOf(docs);
+  const listed = groups.flatMap((group) => group.titles);
+  const slotOf = (title) => (listed.includes(title) ? title : "Other");
   const uploaded = docs.length;
   const titlesWithFile = [...new Set(docs.map((d) => d.title))];
   const allLocked = titlesWithFile.length > 0 && titlesWithFile.every((t) => locked.includes(t));
@@ -770,7 +772,7 @@ function EmployeeDocsBox({ employee }) {
           {problem}
         </p>
       )}
-      {DOCUMENT_GROUPS.map((group) => (
+      {groups.map((group) => (
         <div key={group.heading} className="emp-docs-group">
           <h4 className="emp-box-sub">{group.heading}</h4>
           <div className="emp-docs-grid">
