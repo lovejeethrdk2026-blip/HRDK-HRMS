@@ -18,7 +18,7 @@ const employeeProfileSchema = new mongoose.Schema(
     designation: text,
     employeeRole: text, // "Employee", "Manager" or "Admin" (Add Employee dropdown)
     gender: text, // "Male", "Female" or "Other"
-    dob: text, // "DD-MM-YYYY"; blank: birthdays.js uses COSEC's
+    dob: text, // "DD-MM-YYYY" (Dashboard > Today's birthdays)
     salutation: text, // "Mr.", "Ms.", "Mrs." or "Mx." (fits the gender)
     // Every department worked in, oldest first; a department transfer closes
     // the current spell the day before its effective date ("DD-MM-YYYY").
