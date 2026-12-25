@@ -148,7 +148,7 @@ export default function PfNominees({ nominees, onChange, family, pfApplicable, e
         father 50%.
       </p>
       {pfApplicable !== "Yes" && (
-        <p className="ae-field-note">PF applicable is not Yes on the Joining &amp; pay step; the nomination is still saved.</p>
+        <p className="ae-field-note">PF applicable is not Yes in the Salary structure section; the nomination is still saved.</p>
       )}
 
       {nominees.length === 0 && <p className="ae-salary-empty">No nominees yet.</p>}

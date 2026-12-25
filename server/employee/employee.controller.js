@@ -35,6 +35,8 @@ const TEXT_PATHS = [
   "gender",
   "salutation",
   "dob",
+  "maritalStatus",
+  "marriageAnniversary",
   "department",
   "subDepartment", // optional: a department may have no sub departments
   "designation",
@@ -84,6 +86,8 @@ const FORMATS = {
   gender: [/^(Male|Female|Other)$/, "Gender must be Male, Female or Other"],
   salutation: [/^(Mr|Ms|Mrs|Mx)\.$/, "Salutation must be Mr., Ms., Mrs. or Mx."],
   dob: [/^\d{2}-\d{2}-\d{4}$/, "Date of birth must be DD-MM-YYYY"],
+  maritalStatus: [/^(Single|Married|Widowed|Divorced)$/, "Marital status must be Single, Married, Widowed or Divorced"],
+  marriageAnniversary: [/^\d{2}-\d{2}-\d{4}$/, "Marriage anniversary must be DD-MM-YYYY"],
   joiningDate: [/^\d{2}-\d{2}-\d{4}$/, "Date of joining must be DD-MM-YYYY"],
   aadhaarNo: [/^\d{12}$/, "Aadhaar number must be 12 digits"],
   pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN must look like ABCDE1234F"],
@@ -151,6 +155,12 @@ function buildRecord(body, defaultVersion = "", previous = null) {
   if (record.salutation && record.gender && GENDER_OF_SALUTATION[record.salutation] !== record.gender) {
     return { error: `Salutation ${record.salutation} does not fit gender ${record.gender}` };
   }
+
+  if (record.maritalStatus === "Single" && record.marriageAnniversary) {
+    return { error: "Marriage anniversary must be blank when marital status is Single" };
+  }
+  // Blank fields are left out of the record, so an edit to Single clears a saved date here.
+  if (record.maritalStatus === "Single") record.marriageAnniversary = "";
 
   for (const path of ["yearlyCtc", "monthlyCtc"]) {
     const raw = String(body[path] ?? "").trim();

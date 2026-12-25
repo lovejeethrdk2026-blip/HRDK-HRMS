@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import { isActive } from "../utils/employeeStatus";
-import { COUNTRIES, STATES } from "../data/places";
+import { STATES } from "../data/places";
 import DISTRICTS_BY_STATE from "../data/districts";
 import { Country, State } from "country-state-city";
 import BulkEmployeeUpload from "../components/BulkEmployeeUpload";
 import SalarySplit from "../components/SalarySplit";
 import EmployeeDocuments, { missingKyc, uploadDocuments } from "../components/EmployeeDocuments";
-import FamilyMembers, { emptyFamily, familyCount, familyFrom, familyRecord } from "../components/FamilyMembers";
-import PfNominees, { nomineesFrom, nomineesRecord, pfShareTotal } from "../components/PfNominees";
-import { firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
+import FamilyMembers, { emptyFamily, familyFrom, familyRecord } from "../components/FamilyMembers";
+import PfNominees, { nomineesFrom, nomineesRecord } from "../components/PfNominees";
+import { ageOn, firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
 
 // Employees > Add Employee, laid out like the HR joining sheet. Posts to
 // POST /api/employees (server/employee/employee.controller.js).
@@ -17,12 +17,17 @@ import { firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, stat
 const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // Fields kept as DD-MM-YYYY but picked with a date input (YYYY-MM-DD).
-const DATE_PATHS = new Set(["dob", "joiningDate", "confirmationDate"]);
+const DATE_PATHS = new Set(["dob", "marriageAnniversary", "joiningDate", "confirmationDate"]);
+
+// Today as YYYY-MM-DD: the latest day a birth or marriage date may be.
+const TODAY = new Date().toLocaleDateString("en-CA");
 
 // Salutation <-> gender (server/employee/employee.controller.js checks the same list).
 const SALUTATIONS = ["Mr.", "Ms.", "Mrs.", "Mx."];
 const SALUTATIONS_BY_GENDER = { Male: ["Mr."], Female: ["Ms.", "Mrs."], Other: ["Mx."] };
 const GENDER_OF_SALUTATION = { "Mr.": "Male", "Ms.": "Female", "Mrs.": "Female", "Mx.": "Other" };
+
+const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
 
 const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Daughter", "Friend"];
 
@@ -31,7 +36,8 @@ const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Da
 // "select" takes options, "yesno" is a Yes / No pick, "city" is the city
 // dropdown grouped by state (picking one fills in State and Country),
 // "department" / "subDepartment" are the Department tab's list (the sub
-// department list follows the picked department), wide fields span the row,
+// department list follows the picked department), "age" is worked out from the
+// date of birth and never saved, wide fields span the row,
 // initial is the value a fresh form starts with.
 // Only the employee code and name are required (required: true). Each section is { id, title, note, fields }; id is
 // the anchor the side list jumps to.
@@ -60,6 +66,12 @@ const SECTIONS = [
       { label: "Salutation", path: "salutation", type: "salutation" },
       { label: "Employee name", path: "name", required: true },
       { label: "Gender", path: "gender", type: "select", options: ["Male", "Female", "Other"] },
+      { label: "Date of birth", path: "dob", type: "date", max: TODAY },
+      { label: "Age", path: "age", type: "age" },
+      { label: "Date of joining", path: "joiningDate", type: "date" },
+      { label: "Marital status", path: "maritalStatus", type: "select", options: MARITAL_STATUSES },
+      // Optional; locked and blank while the marital status is Single.
+      { label: "Marriage anniversary", path: "marriageAnniversary", type: "date", max: TODAY },
       { label: "Department", path: "department", type: "department" },
       { label: "Sub department", path: "subDepartment", type: "subDepartment" },
       // The Designation page's list (GET /api/designations).
@@ -70,12 +82,11 @@ const SECTIONS = [
   },
   {
     id: "pay",
-    title: "Joining & pay",
-    note: "Joining date, salary and statutory benefits.",
+    title: "Salary structure",
+    note: "Salary and statutory benefits.",
     fields: [
       // Pay Formulas version the split is worked out with (newest first). First, on top.
       { label: "Pay version", path: "payVersion", type: "select", options: () => [...payVersionIds()].reverse() },
-      { label: "Date of joining", path: "joiningDate", type: "date" },
       { label: "Salary type", path: "salaryType", type: "select", options: ["Salary", "Wages"] },
       {
         label: "Employment type",
@@ -111,9 +122,8 @@ const SECTIONS = [
   {
     id: "personal",
     title: "Personal information",
-    note: "Date of birth, ID proofs and phone.",
+    note: "ID proofs and phone.",
     fields: [
-      { label: "Date of birth", path: "dob", type: "date" },
       {
         label: "Aadhaar no.",
         path: "aadhaarNo",
@@ -171,40 +181,32 @@ const SECTIONS = [
   {
     id: "address",
     title: "Address",
-    note: "Where the employee lives.",
+    note: "Local address (where they live now) and permanent address.",
     fields: [
-      { label: "Address", path: "address.line", type: "textarea", wide: true },
+      { label: "Local address", path: "address.line", type: "textarea", wide: true },
       { label: "Country", path: "address.country", type: "country", initial: "India" },
       { label: "State", path: "address.state", type: "state" },
       { label: "District", path: "address.district", type: "district", hidden: true },
       { label: "City", path: "address.city", type: "city" },
       { label: "PIN code", path: "address.pin", type: "pin", inputMode: "numeric", maxLength: 6, pattern: "\\d{6}", title: "6 digits" },
-      { label: "Permanent address same as current address", path: "permanentSameAsCurrent", type: "checkbox", wide: true, hidden: true },
-      // hidden: kept off the form but still in the
-      // draft, so saved values survive an edit and the bulk upload keeps them.
+      { label: "Permanent address same as local address", path: "permanentSameAsCurrent", type: "checkbox", wide: true },
       // permanent: hidden while the tick box is ticked; toRecord copies these.
-      { label: "Permanent address", path: "permanentAddress.line", type: "textarea", wide: true, permanent: true, hidden: true },
-      { label: "City", path: "permanentAddress.city", type: "city", permanent: true, hidden: true },
-      { label: "District", path: "permanentAddress.district", type: "district", permanent: true, hidden: true },
-      { label: "State", path: "permanentAddress.state", type: "select", options: STATES, permanent: true, hidden: true },
+      { label: "Permanent address", path: "permanentAddress.line", type: "textarea", wide: true, permanent: true },
+      { label: "Permanent country", path: "permanentAddress.country", type: "country", initial: "India", permanent: true },
+      { label: "Permanent state", path: "permanentAddress.state", type: "state", permanent: true },
+      // hidden (both districts): kept off the form but still in the draft, so
+      // saved values survive an edit and the bulk upload keeps them.
+      { label: "Permanent district", path: "permanentAddress.district", type: "district", permanent: true, hidden: true },
+      { label: "Permanent city", path: "permanentAddress.city", type: "city", permanent: true },
       {
-        label: "PIN code",
+        label: "Permanent PIN code",
         path: "permanentAddress.pin",
+        type: "pin",
         inputMode: "numeric",
         maxLength: 6,
         pattern: "\\d{6}",
         title: "6 digits",
-        permanent: true,
-        hidden: true
-      },
-      {
-        label: "Country",
-        path: "permanentAddress.country",
-        type: "select",
-        options: COUNTRIES,
-        initial: "India",
-        permanent: true,
-        hidden: true
+        permanent: true
       }
     ]
   },
@@ -236,12 +238,15 @@ const SECTIONS = [
   // Shift is not on this form: it is given on Employees > Shift (BulkShift.jsx).
 ];
 
-const FIELDS = SECTIONS.flatMap((section) => section.fields);
+// The fields that are saved (age is only shown).
+const FIELDS = SECTIONS.flatMap((section) => section.fields).filter((field) => field.type !== "age");
 
 // Fields shown on the form (hidden ones stay in the draft only).
 const visibleFields = (section) =>
   section.fields.filter((field) => !(typeof field.hidden === "function" ? field.hidden() : field.hidden));
-const SHOWN_COUNT = SECTIONS.reduce((sum, section) => sum + visibleFields(section).length, 0);
+// The ones the "fields filled" count goes by.
+const countedFields = (section) => visibleFields(section).filter((field) => field.type !== "age");
+const SHOWN_COUNT = SECTIONS.reduce((sum, section) => sum + countedFields(section).length, 0);
 
 // Order on the page: Address second, then the rest of the SECTIONS with Family after
 // Personal information, then Documents.
@@ -836,6 +841,17 @@ function Field({ field, value, onChange, locked, hint, lists }) {
         <span>{label}</span>
       </label>
     );
+  } else if (type === "age") {
+    // Blank while the year is still being typed (0019 is not a birth year).
+    const age = ageOn(toDmy(lists.draft?.dob));
+    control = (
+      <input
+        className="detail-input"
+        value={age != null && age <= 120 ? `${age} years` : ""}
+        placeholder="From date of birth"
+        disabled
+      />
+    );
   } else if (type === "city") {
     const group = path.replace(/\.city$/, "");
     control = (
@@ -947,6 +963,7 @@ function Field({ field, value, onChange, locked, hint, lists }) {
         className="detail-input"
         type={type || "text"}
         value={value}
+        disabled={type === "date" && locked}
         onChange={(e) => onChange(path, upper ? e.target.value.toUpperCase() : e.target.value)}
         {...inputProps}
       />
@@ -1023,39 +1040,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const [family, setFamily] = useState(() => (editing ? familyFrom(employee.family) : emptyFamily()));
   // PF nominee section: its own list (PfNominees rows).
   const [nominees, setNominees] = useState(() => (editing ? nomineesFrom(employee.pfNominees) : []));
-  // All sections sit on one scrolling page; `step` is the one in view, lit up
-  // in the side list.
-  const [step, setStep] = useState(0);
-  const lastStep = STEPS.length - 1; // the Documents section
   const formRef = useRef(null);
-  const stepIds = STEPS.map((id) => `ae-${id}`);
-
-  // Scrolls to a section.
-  function goTo(index) {
-    document.getElementById(stepIds[index])?.scrollIntoView({ block: "start" });
-  }
-
-  // The section in view: the last one whose top has passed under the nav bar,
-  // or the last section once the page is scrolled to its end.
-  useEffect(() => {
-    function onScroll() {
-      const doc = document.documentElement;
-      const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 4;
-      let current = 0;
-      STEPS.forEach((id, i) => {
-        const el = document.getElementById(`ae-${id}`);
-        if (el && el.getBoundingClientRect().top <= 140) current = i;
-      });
-      setStep(atEnd ? STEPS.length - 1 : current);
-    }
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
-    };
-  }, []);
 
   // First field the browser says is wrong inside `root`, if any.
   const firstInvalid = (root) => root?.querySelector("input:invalid, select:invalid, textarea:invalid");
@@ -1098,6 +1083,8 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       if (path === "gender" && value && !(SALUTATIONS_BY_GENDER[value] || []).includes(prev.salutation)) {
         next.salutation = "";
       }
+      // Single: no marriage anniversary.
+      if (path === "maritalStatus" && value === "Single") next.marriageAnniversary = "";
       // A new city starts its PIN code over.
       for (const group of ["address", "permanentAddress"]) {
         if (path === `${group}.city` && value !== prev[`${group}.city`]) next[`${group}.pin`] = "";
@@ -1164,7 +1151,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     if (kycMissing.length) {
       setSaved(null);
       setError(`Upload the KYC documents first: ${kycMissing.join(", ")}`);
-      goTo(lastStep);
+      document.getElementById("ae-documents")?.scrollIntoView({ block: "start" });
       return;
     }
     setSaving(true);
@@ -1228,43 +1215,20 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   // PF / ESIC the law fixes for this draft, with the hint under each field.
   const legal = statutoryOf(draft, editing ? employee : null);
   const filledIn = (section) =>
-    visibleFields(section).filter(
+    countedFields(section).filter(
       (field) =>
         (draft[field.path] ?? "").trim() ||
         (field.path === "subDepartment" && subOptional) ||
+        (field.path === "marriageAnniversary" && draft.maritalStatus === "Single") ||
         field.type === "checkbox" || // a tick box is an answer either way
         (field.permanent && sameAsCurrent) // copied from the current address
     ).length;
-  const docCount = savedDocs.length + pendingDocs.length;
-  const kycDone = docCount > 0;
   const filled = SECTIONS.reduce((sum, section) => sum + filledIn(section), 0);
-  const members = familyCount(family);
   // The employee's current address on one line, for PF nominees living there too.
   const employeeAddress = ["line", "city", "district", "state", "pin", "country"]
     .map((key) => draft[`address.${key}`].trim())
     .filter(Boolean)
     .join(", ");
-
-  // Side list title, count line and done tick for one section.
-  function stepInfo(id) {
-    if (id === "family") {
-      return { title: "Family (ESIC)", count: members ? `${members} member${members > 1 ? "s" : ""}` : "Optional", complete: members > 0 };
-    }
-    if (id === "nominee") {
-      const total = pfShareTotal(nominees);
-      return {
-        title: "PF nominee",
-        count: nominees.length ? `${nominees.length} nominee${nominees.length > 1 ? "s" : ""}, ${total}%` : "Optional",
-        complete: nominees.length > 0 && total === 100
-      };
-    }
-    if (id === "documents") {
-      return { title: "Documents", count: docCount ? `${docCount} file${docCount > 1 ? "s" : ""}` : "Optional", complete: kycDone };
-    }
-    const section = SECTIONS.find((s) => s.id === id);
-    const done = filledIn(section);
-    return { title: section.title, count: `${done} of ${visibleFields(section).length}`, complete: done === visibleFields(section).length };
-  }
 
   return (
     <form className="ae" onSubmit={submit} onKeyDown={stopEnter} noValidate ref={formRef}>
@@ -1308,148 +1272,123 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         ))}
       </datalist>
 
-      <div className="ae-layout">
-        {/* Section list: scrolls to a section and shows how much of each is done. */}
-        <nav className="ae-steps" aria-label="Form sections">
-          {STEPS.map((id, i) => {
-            const info = stepInfo(id);
+      <div className="ae-sections" key={formKey}>
+        {STEPS.map((id, i) => {
+          if (id === "family") {
             return (
-              <a
-                key={id}
-                href={`#ae-${id}`}
-                className={`ae-step${info.complete ? " is-done" : ""}${step === i ? " is-current" : ""}`}
-                aria-current={step === i ? "location" : undefined}
-                onClick={(e) => {
-                  e.preventDefault();
-                  goTo(i);
-                }}
-              >
-                <span className="ae-step-num" aria-hidden="true">
-                  {info.complete ? "✓" : i + 1}
-                </span>
-                <span className="ae-step-text">
-                  <span className="ae-step-title">{info.title}</span>
-                  <span className="ae-step-count">{info.count}</span>
-                </span>
-              </a>
-            );
-          })}
-        </nav>
-
-        <div className="ae-sections" key={formKey}>
-          {STEPS.map((id, i) => {
-            if (id === "family") {
-              return (
-                <section key={id} id="ae-family" className="card ae-card">
-                  <header className="ae-card-head">
-                    <span className="ae-card-num" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <div>
-                      <h2 className="ae-card-title">Family (ESIC)</h2>
-                      <p className="ae-card-note">Father, mother, wife / husband and children, and whom ESIC covers.</p>
-                    </div>
-                  </header>
-                  <FamilyMembers rows={family} onChange={setFamily} esicApplicable={draft.esicApplicable} />
-                </section>
-              );
-            }
-            if (id === "nominee") {
-              return (
-                <section key={id} id="ae-nominee" className="card ae-card">
-                  <header className="ae-card-head">
-                    <span className="ae-card-num" aria-hidden="true">
-                      {i + 1}
-                    </span>
-                    <div>
-                      <h2 className="ae-card-title">PF nominee</h2>
-                      <p className="ae-card-note">Who gets the PF if the employee dies, their share, and their bank details.</p>
-                    </div>
-                  </header>
-                  <PfNominees
-                    nominees={nominees}
-                    onChange={setNominees}
-                    family={family}
-                    pfApplicable={draft.pfApplicable}
-                    employeeAddress={employeeAddress}
-                  />
-                </section>
-              );
-            }
-            if (id === "documents") return null; // below, always last
-            const section = SECTIONS.find((s) => s.id === id);
-            return (
-              <section key={section.id} id={`ae-${section.id}`} className="card ae-card">
+              <section key={id} id="ae-family" className="card ae-card">
                 <header className="ae-card-head">
                   <span className="ae-card-num" aria-hidden="true">
                     {i + 1}
                   </span>
                   <div>
-                    <h2 className="ae-card-title">{section.title}</h2>
-                    <p className="ae-card-note">{section.note}</p>
+                    <h2 className="ae-card-title">Family (ESIC)</h2>
+                    <p className="ae-card-note">Father, mother, wife / husband and children, and whom ESIC covers.</p>
                   </div>
                 </header>
-                <div className="ae-grid">
-                  {visibleFields(section).filter((field) => !(field.permanent && sameAsCurrent)).map((field) => (
-                    <Field
-                      key={field.path}
-                      field={field}
-                      value={draft[field.path]}
-                      onChange={changeField}
-                      lists={{ departments, designations, department: draft.department, subOptional, gender: draft.gender, draft }}
-                      locked={(editing && field.path === "employeeId") || field.path in legal.fixed}
-                      hint={legal.hints[field.path]}
-                    />
-                  ))}
-                </div>
-                {section.id === "pay" && <SalaryBreakdown draft={draft} />}
-                {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
-                {/* Fill the emergency contact from someone in the Family section. */}
-                {section.id === "emergency" && family.some((m) => m.name.trim()) && (
-                  <div className="ae-nominee-add ae-emergency-pick">
-                    {family
-                      .filter((m) => m.name.trim())
-                      .map((m) => (
-                        <button
-                          key={`${m.relation}-${m.name}`}
-                          type="button"
-                          className="btn"
-                          onClick={() => {
-                            changeField("emergencyContact.name", m.name.trim());
-                            changeField("emergencyContact.relation", m.relation === "Child" ? "" : m.relation);
-                          }}
-                        >
-                          Use {m.name.trim()} ({m.relation === "Spouse" ? "wife / husband" : m.relation.toLowerCase()})
-                        </button>
-                      ))}
-                  </div>
-                )}
+                <FamilyMembers rows={family} onChange={setFamily} esicApplicable={draft.esicApplicable} />
               </section>
             );
-          })}
-          <section id="ae-documents" className="card ae-card">
-            <header className="ae-card-head">
-              <span className="ae-card-num" aria-hidden="true">
-                {lastStep + 1}
-              </span>
-              <div>
-                <h2 className="ae-card-title">Documents</h2>
-                <p className="ae-card-note">Aadhaar, PAN, bank proof and other papers, as PDF, JPG or PNG.</p>
+          }
+          if (id === "nominee") {
+            return (
+              <section key={id} id="ae-nominee" className="card ae-card">
+                <header className="ae-card-head">
+                  <span className="ae-card-num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <div>
+                    <h2 className="ae-card-title">PF nominee</h2>
+                    <p className="ae-card-note">Who gets the PF if the employee dies, their share, and their bank details.</p>
+                  </div>
+                </header>
+                <PfNominees
+                  nominees={nominees}
+                  onChange={setNominees}
+                  family={family}
+                  pfApplicable={draft.pfApplicable}
+                  employeeAddress={employeeAddress}
+                />
+              </section>
+            );
+          }
+          if (id === "documents") return null; // below, always last
+          const section = SECTIONS.find((s) => s.id === id);
+          return (
+            <section key={section.id} id={`ae-${section.id}`} className="card ae-card">
+              <header className="ae-card-head">
+                <span className="ae-card-num" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <div>
+                  <h2 className="ae-card-title">{section.title}</h2>
+                  <p className="ae-card-note">{section.note}</p>
+                </div>
+              </header>
+              <div className="ae-grid">
+                {visibleFields(section).filter((field) => !(field.permanent && sameAsCurrent)).map((field) => (
+                  <Field
+                    key={field.path}
+                    field={field}
+                    value={draft[field.path]}
+                    onChange={changeField}
+                    lists={{ departments, designations, department: draft.department, subOptional, gender: draft.gender, draft }}
+                    locked={
+                      (editing && field.path === "employeeId") ||
+                      (field.path === "marriageAnniversary" && draft.maritalStatus === "Single") ||
+                      field.path in legal.fixed
+                    }
+                    hint={legal.hints[field.path]}
+                  />
+                ))}
               </div>
-            </header>
-            <EmployeeDocuments
-              employeeId={employee?.employeeId}
-              employeeCode={draft.employeeId.trim()}
-              employeeName={draft.name}
-              saved={savedDocs}
-              onSavedChange={setSavedDocs}
-              pending={pendingDocs}
-              onPendingChange={setPendingDocs}
-              appLocked={appLocked}
-              onAppLockedChange={setAppLocked}
-            />
-          </section>
-        </div>
+              {section.id === "pay" && <SalaryBreakdown draft={draft} />}
+              {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
+              {/* Fill the emergency contact from someone in the Family section. */}
+              {section.id === "emergency" && family.some((m) => m.name.trim()) && (
+                <div className="ae-nominee-add ae-emergency-pick">
+                  {family
+                    .filter((m) => m.name.trim())
+                    .map((m) => (
+                      <button
+                        key={`${m.relation}-${m.name}`}
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          changeField("emergencyContact.name", m.name.trim());
+                          changeField("emergencyContact.relation", m.relation === "Child" ? "" : m.relation);
+                        }}
+                      >
+                        Use {m.name.trim()} ({m.relation === "Spouse" ? "wife / husband" : m.relation.toLowerCase()})
+                      </button>
+                    ))}
+                </div>
+              )}
+            </section>
+          );
+        })}
+        <section id="ae-documents" className="card ae-card">
+          <header className="ae-card-head">
+            <span className="ae-card-num" aria-hidden="true">
+              {STEPS.length}
+            </span>
+            <div>
+              <h2 className="ae-card-title">Documents</h2>
+              <p className="ae-card-note">Aadhaar, PAN, bank proof and other papers, as PDF, JPG or PNG.</p>
+            </div>
+          </header>
+          <EmployeeDocuments
+            employeeId={employee?.employeeId}
+            employeeCode={draft.employeeId.trim()}
+            employeeName={draft.name}
+            saved={savedDocs}
+            onSavedChange={setSavedDocs}
+            pending={pendingDocs}
+            onPendingChange={setPendingDocs}
+            appLocked={appLocked}
+            onAppLockedChange={setAppLocked}
+          />
+        </section>
       </div>
 
       {/* Always in reach while scrolling the long form. */}

@@ -13,16 +13,18 @@ const ID_TYPES = ["Voter ID", "Driving licence", "Ration card", "Passport"];
 const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Daughter", "Friend"];
 const EMPLOYMENT_TYPES = ["Permanent", "Contract", "Trainee", "Probation"];
 const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
 const YES_NO = ["Yes", "No"];
 const TEMPLATE_ROWS = 1000;
 
 // Columns holding a DD-MM-YYYY date.
-const DATE_COLUMNS = new Set(["dob", "joiningDate", "confirmationDate"]);
+const DATE_COLUMNS = new Set(["dob", "marriageAnniversary", "joiningDate", "confirmationDate"]);
 
 
 // Column headings where the form's own label would be unclear or repeated.
 const HEADINGS = {
   dob: "Date of birth (DD-MM-YYYY)",
+  marriageAnniversary: "Marriage anniversary (DD-MM-YYYY)",
   joiningDate: "Date of joining (DD-MM-YYYY)",
   confirmationDate: "Probation end / confirmation date (DD-MM-YYYY)",
   "emergencyContact.relation": "Emergency contact relation",
@@ -50,6 +52,7 @@ const TEXT_COLUMNS = new Set([
   "employeeId",
   "initialsNo",
   "dob",
+  "marriageAnniversary",
   "joiningDate",
   "confirmationDate",
   "uanNo",
@@ -126,6 +129,8 @@ function recordFrom(values, departments) {
   } else v.subDepartment = "";
 
   v.dob = toDmy(v.dob);
+  v.maritalStatus = listed(MARITAL_STATUSES, v.maritalStatus);
+  v.marriageAnniversary = toDmy(v.marriageAnniversary);
   v.joiningDate = toDmy(v.joiningDate);
   v.confirmationDate = toDmy(v.confirmationDate);
   v.employmentType = listed(EMPLOYMENT_TYPES, v.employmentType);
@@ -207,6 +212,7 @@ async function downloadTemplate(fields, departments) {
     "address.country": COUNTRIES,
     pfApplicable: YES_NO,
     esicApplicable: YES_NO,
+    maritalStatus: MARITAL_STATUSES,
     employmentType: EMPLOYMENT_TYPES,
     weeklyOff: WEEK_DAYS,
     permanentSameAsCurrent: YES_NO,

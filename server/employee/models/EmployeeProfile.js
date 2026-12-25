@@ -19,6 +19,8 @@ const employeeProfileSchema = new mongoose.Schema(
     employeeRole: text, // "Employee", "Manager" or "Admin" (Add Employee dropdown)
     gender: text, // "Male", "Female" or "Other"
     dob: text, // "DD-MM-YYYY" (Dashboard > Today's birthdays)
+    maritalStatus: text, // "Single", "Married", "Widowed" or "Divorced"
+    marriageAnniversary: text, // "DD-MM-YYYY", optional; blank when Single
     salutation: text, // "Mr.", "Ms.", "Mrs." or "Mx." (fits the gender)
     // Every department worked in, oldest first; a department transfer closes
     // the current spell the day before its effective date ("DD-MM-YYYY").

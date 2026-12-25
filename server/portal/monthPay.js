@@ -2,7 +2,7 @@ import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { isWorkingOn, resolvePayVersion, salaryForMonth } from "../utils/salaryFormulas.js";
 
-// One employee's salary for a month, simply from Add Employee > Joining & pay:
+// One employee's salary for a month, simply from Add Employee > Salary structure:
 // the full monthly split of that month's CTC (pay history), worked out with
 // the employee's pay version. No punch / attendance (Matrix) days are used,
 // and nothing comes from BC365. Used by the employee app (Salary tab,

@@ -6,7 +6,7 @@ import { useConfirm } from "./ConfirmDialog";
 // Pay Formulas > pay versions: every version of the payroll settings and
 // formulas ("0.1", "0.2", ...). Only the latest is edited on this page; older
 // ones are frozen so the pay worked out with them never changes. Each
-// employee's pay names its version (Add Employee > Joining & pay, Salary
+// employee's pay names its version (Add Employee > Salary structure, Salary
 // revision). Server: /api/payroll-settings (versions, POST /versions).
 
 const when = (d) => (d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "");

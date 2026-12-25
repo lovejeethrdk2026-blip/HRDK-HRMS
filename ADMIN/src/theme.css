@@ -2994,97 +2994,8 @@ tbody tr:hover td.ps-sticky {
 }
 
 /* ---------- Add Employee (pages/AddEmployee.jsx) ----------
-   A side list of the sections (jumps there, shows how much of each is done),
-   one card per section, and a save bar that stays at the bottom of the
+   One card per section, and a save bar that stays at the bottom of the
    window while the long form scrolls. */
-
-.ae-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-
-.ae-steps {
-  position: sticky;
-  top: 76px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-
-.ae-step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  color: var(--text);
-  text-decoration: none;
-}
-
-.ae-step:hover {
-  background: var(--hover-strong);
-}
-
-.ae-step-num {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.ae-step.is-done .ae-step-num {
-  border-color: var(--teal);
-  background: var(--teal);
-  color: #fff;
-}
-
-/* The section in view. */
-.ae-step.is-current {
-  background: var(--hover-strong);
-}
-
-.ae-step.is-current .ae-step-title {
-  font-weight: 600;
-}
-
-.ae-step.is-current .ae-step-num {
-  border-color: var(--teal);
-  color: var(--teal);
-  font-weight: 600;
-}
-
-.ae-step.is-current.is-done .ae-step-num {
-  color: #fff;
-}
-
-.ae-step-text {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ae-step-title {
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.ae-step-count {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--text-faint);
-}
 
 .ae-sections {
   display: flex;
@@ -4085,16 +3996,6 @@ tbody tr:hover td.ps-sticky {
 @media (max-width: 1100px) {
   .ae-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 860px) {
-  .ae-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ae-steps {
-    display: none;
   }
 }
 
@@ -8779,7 +8680,7 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 @media (max-width: 1100px) { .tax-summary, .tax-tds-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tax-rules-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .tax-summary, .tax-tds-strip, .tax-fields { grid-template-columns: 1fr; } .tax-rule { flex-wrap: wrap; } }
 
-/* Add Employee > Joining & pay: TDS check under the salary split. */
+/* Add Employee > Salary structure: TDS check under the salary split. */
 .ae-tds .ae-salary-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ae-tds-lead { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text); }
 .ae-tds-yes .ae-tds-lead { color: var(--warn); }

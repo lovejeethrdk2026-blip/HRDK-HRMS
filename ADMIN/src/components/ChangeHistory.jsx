@@ -269,7 +269,7 @@ export function monthsWorked(employee, shown = MONTHS_SHOWN) {
   return months.slice(-shown);
 }
 
-// Each month's full salary from Joining & pay, newest first: that month's
+// Each month's full salary from Salary structure, newest first: that month's
 // CTC split with the employee's pay version (server portal/monthPay.js). No
 // punch (Matrix) days, no BC365 -- what BC365 gave is the other tab.
 export function PayrollHistory({ employee }) {

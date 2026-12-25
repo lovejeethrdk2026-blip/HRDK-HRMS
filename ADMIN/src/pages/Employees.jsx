@@ -23,7 +23,7 @@ function lastMonth() {
 import { exportEmployeeStatesToExcel, exportEmployeeToExcel, exportEmployeesToExcel } from "../utils/exportEmployees";
 import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
 import { statusOf } from "../utils/employeeStatus";
-import { firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
+import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
 import AddEmployee from "./AddEmployee";
 import { inMyDepartments, myDepartmentNames } from "../utils/userScope";
 import { useLive } from "../api/live";
@@ -105,6 +105,9 @@ function detailSections(employee, seeSalary) {
       "Personal",
       [
         ["Date of birth", employee.dob],
+        ["Age", ageOn(employee.dob)],
+        ["Marital status", employee.maritalStatus],
+        ["Marriage anniversary", employee.marriageAnniversary],
         ["Mobile no.", employee.mobile],
         ["Aadhaar no.", employee.aadhaarNo],
         ["PAN no.", employee.pan],
@@ -122,7 +125,7 @@ function detailSections(employee, seeSalary) {
     [
       "Address",
       [
-        ["Address", address.line],
+        ["Local address", address.line],
         ["City", address.city],
         ["District", address.district],
         ["State", address.state],
@@ -131,7 +134,7 @@ function detailSections(employee, seeSalary) {
         [
           "Permanent address",
           employee.permanentSameAsCurrent === "Yes"
-            ? "Same as current"
+            ? "Same as local"
             : [permanent.line, permanent.city, permanent.district, permanent.state, permanent.pin, permanent.country]
                 .filter(Boolean)
                 .join(", ")
@@ -544,7 +547,7 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
         <section className="emp-box">
           <h3 className="emp-box-title">Payroll</h3>
           <p className="emp-box-note">
-            This month's split, each month's full salary from Joining &amp; pay (with the pay version) and what BC365 actually gave, and every salary
+            This month's split, each month's full salary from Salary structure (with the pay version) and what BC365 actually gave, and every salary
             revision with the pay before and after.
           </p>
           <SalarySplit salary={employee.salary} />

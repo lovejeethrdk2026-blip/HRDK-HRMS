@@ -56,7 +56,7 @@ export default function FamilyMembers({ rows, onChange, esicApplicable }) {
       <p className="ae-family-rule">
         {esic
           ? `ESIC covers father and mother above ${FAMILY_PARENT_AGE} years, and wife / husband and children always.`
-          : "ESIC applicable is not Yes for this employee (Joining & pay step), so no family member is covered."}
+          : "ESIC applicable is not Yes for this employee (Salary structure section), so no family member is covered."}
       </p>
       <div className="ae-family-table" role="table">
         <div className="ae-family-row ae-family-head" role="row">
