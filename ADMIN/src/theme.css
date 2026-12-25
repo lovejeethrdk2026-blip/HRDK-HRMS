@@ -3050,7 +3050,7 @@ tbody tr:hover td.ps-sticky {
   color: #fff;
 }
 
-/* Add Employee wizard: the step on screen. */
+/* The section in view. */
 .ae-step.is-current {
   background: var(--hover-strong);
 }
@@ -3067,13 +3067,6 @@ tbody tr:hover td.ps-sticky {
 
 .ae-step.is-current.is-done .ae-step-num {
   color: #fff;
-}
-
-.ae-step-of {
-  margin-right: 4px;
-  font-size: 12.5px;
-  color: var(--text-muted);
-  align-self: center;
 }
 
 .ae-step-text {

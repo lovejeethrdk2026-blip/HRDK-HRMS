@@ -242,7 +242,7 @@ const visibleFields = (section) =>
   section.fields.filter((field) => !(typeof field.hidden === "function" ? field.hidden() : field.hidden));
 const SHOWN_COUNT = SECTIONS.reduce((sum, section) => sum + visibleFields(section).length, 0);
 
-// Wizard order: Address second, then the rest of the SECTIONS with Family after
+// Order on the page: Address second, then the rest of the SECTIONS with Family after
 // Personal information, then Documents.
 const STEPS = ["employee", "address", "pay", "personal", "family", "emergency", "nominee", "bank", "documents"];
 
@@ -1018,36 +1018,56 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const [savedDocs, setSavedDocs] = useState(() => employee?.documents || []);
   const [appLocked, setAppLocked] = useState(() => employee?.appLockedDocs || []);
   const [pendingDocs, setPendingDocs] = useState([]);
-  // Family step: father, mother, spouse and children (FamilyMembers rows).
+  // Family section: father, mother, spouse and children (FamilyMembers rows).
   const [family, setFamily] = useState(() => (editing ? familyFrom(employee.family) : emptyFamily()));
-  // PF nominee step: its own list (PfNominees rows).
+  // PF nominee section: its own list (PfNominees rows).
   const [nominees, setNominees] = useState(() => (editing ? nomineesFrom(employee.pfNominees) : []));
-  // Wizard: which step of STEPS is on screen. All steps stay rendered (hidden
-  // ones with `hidden`) so typed values and field state survive moving between steps.
+  // All sections sit on one scrolling page; `step` is the one in view, lit up
+  // in the side list.
   const [step, setStep] = useState(0);
-  const lastStep = STEPS.length - 1; // the Documents step
+  const lastStep = STEPS.length - 1; // the Documents section
   const formRef = useRef(null);
   const stepIds = STEPS.map((id) => `ae-${id}`);
 
+  // Scrolls to a section.
   function goTo(index) {
-    setStep(index);
-    formRef.current?.scrollIntoView({ block: "start" });
+    document.getElementById(stepIds[index])?.scrollIntoView({ block: "start" });
   }
+
+  // The section in view: the last one whose top has passed under the nav bar,
+  // or the last section once the page is scrolled to its end.
+  useEffect(() => {
+    function onScroll() {
+      const doc = document.documentElement;
+      const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= doc.scrollHeight - 4;
+      let current = 0;
+      STEPS.forEach((id, i) => {
+        const el = document.getElementById(`ae-${id}`);
+        if (el && el.getBoundingClientRect().top <= 140) current = i;
+      });
+      setStep(atEnd ? STEPS.length - 1 : current);
+    }
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, []);
 
   // First field the browser says is wrong inside `root`, if any.
   const firstInvalid = (root) => root?.querySelector("input:invalid, select:invalid, textarea:invalid");
 
-  // Shows the step holding `el` and the browser's message on it.
+  // Scrolls to `el` and shows the browser's message on it.
   function showInvalid(el) {
-    const index = stepIds.indexOf(el.closest(".ae-card")?.id);
-    if (index >= 0) setStep(index);
-    setTimeout(() => el.reportValidity(), 0);
+    el.scrollIntoView({ block: "center" });
+    el.reportValidity();
   }
 
-  function next() {
-    const bad = firstInvalid(document.getElementById(stepIds[step]));
-    if (bad) return showInvalid(bad);
-    goTo(Math.min(step + 1, lastStep));
+  // Enter in a field of a new employee must not save a half-filled form.
+  function stopEnter(e) {
+    if (!editing && e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "file") e.preventDefault();
   }
 
   useEffect(() => {
@@ -1118,7 +1138,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     setFamily(emptyFamily());
     setNominees([]);
     setError("");
-    setStep(0);
+    window.scrollTo(0, 0);
     setFormKey((key) => key + 1);
   }
 
@@ -1136,9 +1156,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
 
   async function submit(e) {
     e.preventDefault();
-    // Enter in a field before the last step moves on instead of saving.
-    if (!editing && step < lastStep) return next();
-    // Fields on other steps are checked here (the form has noValidate).
+    // All fields are checked here (the form has noValidate).
     const bad = firstInvalid(formRef.current);
     if (bad) return showInvalid(bad);
     const kycMissing = missingKyc(savedDocs, pendingDocs);
@@ -1226,7 +1244,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     .filter(Boolean)
     .join(", ");
 
-  // Side list title, count line and done tick for one step.
+  // Side list title, count line and done tick for one section.
   function stepInfo(id) {
     if (id === "family") {
       return { title: "Family (ESIC)", count: members ? `${members} member${members > 1 ? "s" : ""}` : "Optional", complete: members > 0 };
@@ -1248,7 +1266,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   }
 
   return (
-    <form className="ae" onSubmit={submit} noValidate ref={formRef}>
+    <form className="ae" onSubmit={submit} onKeyDown={stopEnter} noValidate ref={formRef}>
       <datalist id="reporting-managers">
         {managerNames.map((name) => (
           <option key={name} value={name} />
@@ -1290,8 +1308,8 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       </datalist>
 
       <div className="ae-layout">
-        {/* Step list: opens a step and shows how much of each is done. */}
-        <nav className="ae-steps" aria-label="Form steps">
+        {/* Section list: scrolls to a section and shows how much of each is done. */}
+        <nav className="ae-steps" aria-label="Form sections">
           {STEPS.map((id, i) => {
             const info = stepInfo(id);
             return (
@@ -1299,7 +1317,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                 key={id}
                 href={`#ae-${id}`}
                 className={`ae-step${info.complete ? " is-done" : ""}${step === i ? " is-current" : ""}`}
-                aria-current={step === i ? "step" : undefined}
+                aria-current={step === i ? "location" : undefined}
                 onClick={(e) => {
                   e.preventDefault();
                   goTo(i);
@@ -1318,10 +1336,49 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         </nav>
 
         <div className="ae-sections" key={formKey}>
-          {SECTIONS.map((section) => {
-            const i = STEPS.indexOf(section.id);
+          {STEPS.map((id, i) => {
+            if (id === "family") {
+              return (
+                <section key={id} id="ae-family" className="card ae-card">
+                  <header className="ae-card-head">
+                    <span className="ae-card-num" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <div>
+                      <h2 className="ae-card-title">Family (ESIC)</h2>
+                      <p className="ae-card-note">Father, mother, wife / husband and children, and whom ESIC covers.</p>
+                    </div>
+                  </header>
+                  <FamilyMembers rows={family} onChange={setFamily} esicApplicable={draft.esicApplicable} />
+                </section>
+              );
+            }
+            if (id === "nominee") {
+              return (
+                <section key={id} id="ae-nominee" className="card ae-card">
+                  <header className="ae-card-head">
+                    <span className="ae-card-num" aria-hidden="true">
+                      {i + 1}
+                    </span>
+                    <div>
+                      <h2 className="ae-card-title">PF nominee</h2>
+                      <p className="ae-card-note">Who gets the PF if the employee dies, their share, and their bank details.</p>
+                    </div>
+                  </header>
+                  <PfNominees
+                    nominees={nominees}
+                    onChange={setNominees}
+                    family={family}
+                    pfApplicable={draft.pfApplicable}
+                    employeeAddress={employeeAddress}
+                  />
+                </section>
+              );
+            }
+            if (id === "documents") return null; // below, always last
+            const section = SECTIONS.find((s) => s.id === id);
             return (
-              <section key={section.id} id={`ae-${section.id}`} className="card ae-card" hidden={step !== i}>
+              <section key={section.id} id={`ae-${section.id}`} className="card ae-card">
                 <header className="ae-card-head">
                   <span className="ae-card-num" aria-hidden="true">
                     {i + 1}
@@ -1346,7 +1403,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                 </div>
                 {section.id === "pay" && <SalaryBreakdown draft={draft} />}
                 {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
-                {/* Fill the emergency contact from someone on the Family step. */}
+                {/* Fill the emergency contact from someone in the Family section. */}
                 {section.id === "emergency" && family.some((m) => m.name.trim()) && (
                   <div className="ae-nominee-add ae-emergency-pick">
                     {family
@@ -1369,37 +1426,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
               </section>
             );
           })}
-          <section id="ae-family" className="card ae-card" hidden={step !== STEPS.indexOf("family")}>
-            <header className="ae-card-head">
-              <span className="ae-card-num" aria-hidden="true">
-                {STEPS.indexOf("family") + 1}
-              </span>
-              <div>
-                <h2 className="ae-card-title">Family (ESIC)</h2>
-                <p className="ae-card-note">Father, mother, wife / husband and children, and whom ESIC covers.</p>
-              </div>
-            </header>
-            <FamilyMembers rows={family} onChange={setFamily} esicApplicable={draft.esicApplicable} />
-          </section>
-          <section id="ae-nominee" className="card ae-card" hidden={step !== STEPS.indexOf("nominee")}>
-            <header className="ae-card-head">
-              <span className="ae-card-num" aria-hidden="true">
-                {STEPS.indexOf("nominee") + 1}
-              </span>
-              <div>
-                <h2 className="ae-card-title">PF nominee</h2>
-                <p className="ae-card-note">Who gets the PF if the employee dies, their share, and their bank details.</p>
-              </div>
-            </header>
-            <PfNominees
-              nominees={nominees}
-              onChange={setNominees}
-              family={family}
-              pfApplicable={draft.pfApplicable}
-              employeeAddress={employeeAddress}
-            />
-          </section>
-          <section id="ae-documents" className="card ae-card" hidden={step !== lastStep}>
+          <section id="ae-documents" className="card ae-card">
             <header className="ae-card-head">
               <span className="ae-card-num" aria-hidden="true">
                 {lastStep + 1}
@@ -1435,9 +1462,6 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
           </span>
         </div>
         <div className="ae-bar-actions">
-          <span className="ae-step-of">
-            Step {step + 1} of {lastStep + 1}
-          </span>
           <button
             type="button"
             className="btn"
@@ -1446,23 +1470,10 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
           >
             {editing ? "Cancel" : "Clear"}
           </button>
-          {step > 0 && (
-            <button type="button" className="btn" onClick={() => goTo(step - 1)} disabled={saving}>
-              Back
-            </button>
-          )}
-          {step < lastStep && (
-            <button type="button" className={`btn${editing ? "" : " btn-primary"}`} onClick={next} disabled={saving}>
-              Next
-            </button>
-          )}
-          {/* A new employee saves from the last step; an edit can save from any step. */}
-          {(editing || step === lastStep) && (
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving && <span className="spinner" aria-hidden="true" />}
-              {saving ? "Saving…" : editing ? "Save changes" : "Save employee"}
-            </button>
-          )}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving && <span className="spinner" aria-hidden="true" />}
+            {saving ? "Saving…" : editing ? "Save changes" : "Save employee"}
+          </button>
         </div>
       </div>
     </form>
