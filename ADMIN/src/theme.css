@@ -6112,6 +6112,12 @@ tbody tr:hover td.ps-sticky {
   margin-bottom: 10px;
 }
 
+.lp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 .lp-search {
   width: min(280px, 100%);
   height: 36px;
