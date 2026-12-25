@@ -213,6 +213,7 @@ function EmployeeList({ employees, onOpen }) {
               <th>Department</th>
               <th>State</th>
               <th>PF / ESIC</th>
+              <th>Date of birth</th>
               <th>Joined</th>
               <th>Status</th>
               {seeSalary && <th className="st-num">Monthly CTC</th>}
@@ -251,6 +252,7 @@ function EmployeeList({ employees, onOpen }) {
                       <Applicable label="ESIC" value={employee.esicApplicable} />
                     </span>
                   </td>
+                  <td className="emp-list-date">{employee.dob || "—"}</td>
                   <td className="emp-list-date">{employee.joiningDate || "—"}</td>
                   <td>
                     <ExitChip employee={employee} />
