@@ -45,6 +45,7 @@ const employeeProfileSchema = new mongoose.Schema(
     workLocation: text, // company unit / work location
     weeklyOff: text, // "Sunday" ... "Saturday"
     uanNo: text, // PF UAN, 12 digits
+    pfNo: text, // PF number (member ID) here
     esicNo: text, // ESIC IP number, 10 digits
     yearlyCtc: { type: Number, default: null },
     monthlyCtc: { type: Number, default: null },
@@ -100,6 +101,7 @@ const employeeProfileSchema = new mongoose.Schema(
       }
     ],
     otherBenefits: text,
+    remarks: text,
     // Monthly split worked out from monthlyCtc at save (utils/salaryFormulas.js).
     salary: {
       basic: Number,
@@ -118,7 +120,23 @@ const employeeProfileSchema = new mongoose.Schema(
     pan: text,
     otherId: { type: { type: String, default: "" }, number: text },
     mobile: text,
-    emergencyContact: { name: text, phone: text, relation: text },
+    alternateMobile: text,
+    email: text,
+    emergencyContact: { name: text, phone: text, relation: text, address: text },
+    emergencyContact2: { name: text, phone: text, relation: text, address: text },
+    // "Yes" / "No" each, and the board or degree name.
+    qualification: {
+      tenth: text,
+      tenthName: text,
+      twelfth: text,
+      twelfthName: text,
+      graduate: text,
+      graduateName: text,
+      postGraduate: text,
+      postGraduateName: text
+    },
+    // Before joining: "Fresher" or "Experienced", old UAN ("Yes" / "No"), PF and ESIC numbers.
+    previousJob: { experience: text, uanAvailable: text, uanNo: text, pfNo: text, esicNo: text },
     address: { line: text, city: text, district: text, state: text, pin: text, country: text },
     // "Yes" when the permanent address is the same as the current one (the
     // form then copies address into permanentAddress on save).
@@ -139,6 +157,8 @@ const employeeProfileSchema = new mongoose.Schema(
         dob: text, // "DD-MM-YYYY"
         aadhaar: text, // 12 digits
         mobile: text, // 10 digits
+        residing: text, // "Yes" / "No": lives with the employee
+        address: text, // when they do not
         // Children: 1, 2, ... kept for good; names their file ("Child 2 Aadhaar card" in documents).
         childNo: { type: Number, default: 0 },
         esicCovered: { type: Boolean, default: false }

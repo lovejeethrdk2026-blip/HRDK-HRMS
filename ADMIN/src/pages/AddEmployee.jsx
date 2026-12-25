@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
+import { useAuth } from "../auth/AuthContext";
 import { isActive } from "../utils/employeeStatus";
+import { printJoiningForm } from "../utils/joiningForm";
 import { STATES } from "../data/places";
 import DISTRICTS_BY_STATE from "../data/districts";
 import { Country, State } from "country-state-city";
@@ -109,6 +111,7 @@ const SECTIONS = [
         pattern: "\\d{12}",
         title: "12 digits"
       },
+      { label: "PF number", path: "pfNo", upper: true },
       {
         label: "ESIC no. (IP number)",
         path: "esicNo",
@@ -116,13 +119,14 @@ const SECTIONS = [
         pattern: "\\d{10}",
         title: "10 digits"
       },
-      { label: "Other benefit, if any", path: "otherBenefits", wide: true }
+      { label: "Other benefit, if any", path: "otherBenefits", wide: true },
+      { label: "Remarks", path: "remarks", wide: true }
     ]
   },
   {
     id: "personal",
     title: "Personal information",
-    note: "ID proofs and phone.",
+    note: "ID proofs, phone and email.",
     fields: [
       {
         label: "Aadhaar no.",
@@ -158,6 +162,16 @@ const SECTIONS = [
         pattern: "\\d{10}",
         title: "10 digits"
       },
+      {
+        label: "Alternate contact no.",
+        path: "alternateMobile",
+        type: "tel",
+        inputMode: "numeric",
+        maxLength: 10,
+        pattern: "\\d{10}",
+        title: "10 digits"
+      },
+      { label: "Email ID", path: "email", type: "email", placeholder: "name@example.com" }
     ]
   },
   {
@@ -175,7 +189,62 @@ const SECTIONS = [
         pattern: "\\d{10}",
         title: "10 digits"
       },
-      { label: "Relation", path: "emergencyContact.relation", list: "add-emp-relations" }
+      { label: "Relation", path: "emergencyContact.relation", list: "add-emp-relations" },
+      { label: "Emergency contact address", path: "emergencyContact.address" },
+      { label: "Second emergency contact name", path: "emergencyContact2.name" },
+      {
+        label: "Second emergency contact no.",
+        path: "emergencyContact2.phone",
+        type: "tel",
+        inputMode: "numeric",
+        maxLength: 10,
+        pattern: "\\d{10}",
+        title: "10 digits"
+      },
+      { label: "Second contact relation", path: "emergencyContact2.relation", list: "add-emp-relations" },
+      { label: "Second contact address", path: "emergencyContact2.address" }
+    ]
+  },
+  {
+    id: "qualification",
+    title: "Qualification",
+    note: "What they have passed, and the board or degree name.",
+    fields: [
+      { label: "10th pass", path: "qualification.tenth", type: "yesno" },
+      { label: "10th board / school", path: "qualification.tenthName" },
+      { label: "12th pass", path: "qualification.twelfth", type: "yesno" },
+      { label: "12th board / stream", path: "qualification.twelfthName" },
+      { label: "Graduate", path: "qualification.graduate", type: "yesno" },
+      { label: "Graduate degree name", path: "qualification.graduateName" },
+      { label: "Post graduate", path: "qualification.postGraduate", type: "yesno" },
+      { label: "Post graduate degree name", path: "qualification.postGraduateName" }
+    ]
+  },
+  {
+    id: "previous",
+    title: "Previous employment",
+    note: "Fresher or experienced, and their old UAN, PF and ESIC numbers, if any.",
+    fields: [
+      { label: "Fresher / experienced", path: "previousJob.experience", type: "select", options: ["Fresher", "Experienced"] },
+      { label: "Previous UAN available", path: "previousJob.uanAvailable", type: "yesno" },
+      // Locked and blank while "Previous UAN available" is No.
+      {
+        label: "Previous UAN no.",
+        path: "previousJob.uanNo",
+        inputMode: "numeric",
+        maxLength: 12,
+        pattern: "\\d{12}",
+        title: "12 digits"
+      },
+      { label: "Previous PF no.", path: "previousJob.pfNo", upper: true },
+      {
+        label: "Previous ESIC no.",
+        path: "previousJob.esicNo",
+        inputMode: "numeric",
+        maxLength: 10,
+        pattern: "\\d{10}",
+        title: "10 digits"
+      }
     ]
   },
   {
@@ -250,7 +319,24 @@ const SHOWN_COUNT = SECTIONS.reduce((sum, section) => sum + countedFields(sectio
 
 // Order on the page: Address second, then the rest of the SECTIONS with Family after
 // Personal information, then Documents.
-const STEPS = ["employee", "address", "pay", "personal", "family", "emergency", "nominee", "bank", "documents"];
+const STEPS = [
+  "employee",
+  "address",
+  "pay",
+  "personal",
+  "family",
+  "emergency",
+  "qualification",
+  "previous",
+  "nominee",
+  "bank",
+  "documents"
+];
+
+// Fields that do not apply because of another answer: kept blank and locked.
+const notNeeded = (path, draft) =>
+  (path === "marriageAnniversary" && draft.maritalStatus === "Single") ||
+  (path === "previousJob.uanNo" && draft["previousJob.uanAvailable"] === "No");
 
 function emptyDraft() {
   return Object.fromEntries(FIELDS.map((field) => [field.path, field.initial ?? ""]));
@@ -987,6 +1073,7 @@ function Field({ field, value, onChange, locked, hint, lists }) {
 // with PUT and hands the saved record to onSaved (onCancel goes back).
 export default function AddEmployee({ onNavigate, employee, onSaved, onCancel }) {
   const editing = Boolean(employee);
+  const { can } = useAuth();
   // Reporting manager suggestions: active employees in the employee master.
   const [managerNames, setManagerNames] = useState([]);
   useEffect(() => {
@@ -1025,7 +1112,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   const [taxPrev, setTaxPrev] = useState({ gross: "", tds: "", touched: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(null); // { employeeId, name } of the last save
+  const [saved, setSaved] = useState(null); // the record of the last save
   // Bumped on Clear, so fields with their own state (the City dropdown) start over.
   const [formKey, setFormKey] = useState(0);
   // The Department tab's list, for the Department / Sub department dropdowns.
@@ -1085,6 +1172,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       }
       // Single: no marriage anniversary.
       if (path === "maritalStatus" && value === "Single") next.marriageAnniversary = "";
+      if (path === "previousJob.uanAvailable" && value === "No") next["previousJob.uanNo"] = "";
       // A new city starts its PIN code over.
       for (const group of ["address", "permanentAddress"]) {
         if (path === `${group}.city` && value !== prev[`${group}.city`]) next[`${group}.pin`] = "";
@@ -1191,7 +1279,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       });
       const prevError = await savePrevJob(data.employeeId);
       const { failed } = await uploadDocuments(data.employeeId, pendingDocs);
-      setSaved({ employeeId: data.employeeId, name: data.name });
+      setSaved(data);
       clearForm();
       const problems = [
         prevError ? `${prevError} (enter it on Income Tax > Tax Declarations)` : "",
@@ -1219,7 +1307,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       (field) =>
         (draft[field.path] ?? "").trim() ||
         (field.path === "subDepartment" && subOptional) ||
-        (field.path === "marriageAnniversary" && draft.maritalStatus === "Single") ||
+        notNeeded(field.path, draft) ||
         field.type === "checkbox" || // a tick box is an answer either way
         (field.permanent && sameAsCurrent) // copied from the current address
     ).length;
@@ -1253,6 +1341,15 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
           <span>
             Employee {saved.employeeId} ({saved.name}) saved.
           </span>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (!printJoiningForm(saved, { seeSalary: can("employees.salary") })) setError("Allow pop-ups for this site to print the joining form.");
+            }}
+          >
+            Print joining form
+          </button>
           <button type="button" className="btn" onClick={() => onNavigate("employees")}>
             View in Employees
           </button>
@@ -1344,7 +1441,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                     lists={{ departments, designations, department: draft.department, subOptional, gender: draft.gender, draft }}
                     locked={
                       (editing && field.path === "employeeId") ||
-                      (field.path === "marriageAnniversary" && draft.maritalStatus === "Single") ||
+                      notNeeded(field.path, draft) ||
                       field.path in legal.fixed
                     }
                     hint={legal.hints[field.path]}

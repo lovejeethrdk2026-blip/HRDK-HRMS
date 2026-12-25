@@ -49,17 +49,39 @@ const TEXT_PATHS = [
   "workLocation",
   "weeklyOff",
   "uanNo",
+  "pfNo",
   "esicNo",
   "state",
   "otherBenefits",
+  "remarks",
   "aadhaarNo",
   "pan",
   "otherId.type",
   "otherId.number",
   "mobile",
+  "alternateMobile",
+  "email",
   "emergencyContact.name",
   "emergencyContact.phone",
   "emergencyContact.relation",
+  "emergencyContact.address",
+  "emergencyContact2.name",
+  "emergencyContact2.phone",
+  "emergencyContact2.relation",
+  "emergencyContact2.address",
+  "qualification.tenth",
+  "qualification.tenthName",
+  "qualification.twelfth",
+  "qualification.twelfthName",
+  "qualification.graduate",
+  "qualification.graduateName",
+  "qualification.postGraduate",
+  "qualification.postGraduateName",
+  "previousJob.experience",
+  "previousJob.uanAvailable",
+  "previousJob.uanNo",
+  "previousJob.pfNo",
+  "previousJob.esicNo",
   "address.line",
   "address.city",
   "address.district",
@@ -100,6 +122,17 @@ const FORMATS = {
   esicNo: [/^\d{10}$/, "ESIC number must be 10 digits"],
   "otherId.type": [/^(Voter ID|Driving licence|Ration card|Passport)$/, "Unknown ID proof type"],
   mobile: [/^\d{10}$/, "Mobile number must be 10 digits"],
+  alternateMobile: [/^\d{10}$/, "Alternate contact number must be 10 digits"],
+  email: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Email ID must look like name@example.com"],
+  "emergencyContact2.phone": [/^\d{10}$/, "Second emergency contact number must be 10 digits"],
+  "qualification.tenth": [/^(Yes|No)$/, "10th pass must be Yes or No"],
+  "qualification.twelfth": [/^(Yes|No)$/, "12th pass must be Yes or No"],
+  "qualification.graduate": [/^(Yes|No)$/, "Graduate must be Yes or No"],
+  "qualification.postGraduate": [/^(Yes|No)$/, "Post graduate must be Yes or No"],
+  "previousJob.experience": [/^(Fresher|Experienced)$/, "Pick Fresher or Experienced"],
+  "previousJob.uanAvailable": [/^(Yes|No)$/, "Previous UAN available must be Yes or No"],
+  "previousJob.uanNo": [/^\d{12}$/, "Previous UAN must be 12 digits"],
+  "previousJob.esicNo": [/^\d{10}$/, "Previous ESIC number must be 10 digits"],
   "emergencyContact.phone": [/^\d{10}$/, "Emergency contact number must be 10 digits"],
   "address.pin": [/^\d{6}$/, "PIN code must be 6 digits"],
   "permanentAddress.pin": [/^\d{6}$/, "Permanent address PIN code must be 6 digits"],
@@ -161,6 +194,10 @@ function buildRecord(body, defaultVersion = "", previous = null) {
   }
   // Blank fields are left out of the record, so an edit to Single clears a saved date here.
   if (record.maritalStatus === "Single") record.marriageAnniversary = "";
+  if (record.previousJob?.uanAvailable === "No") {
+    if (record.previousJob.uanNo) return { error: "Previous UAN must be blank when previous UAN available is No" };
+    record.previousJob.uanNo = "";
+  }
 
   for (const path of ["yearlyCtc", "monthlyCtc"]) {
     const raw = String(body[path] ?? "").trim();
@@ -244,7 +281,10 @@ function buildFamily(rows, esicApplicable) {
     if (relation !== "Child" && family.some((m) => m.relation === relation)) {
       return { error: `Only one ${relation.toLowerCase()} can be listed` };
     }
-    const member = { relation, name, dob, aadhaar, mobile };
+    const residing = String(row?.residing ?? "").trim();
+    if (residing && !["Yes", "No"].includes(residing)) return { error: `Lives with employee of ${name} must be Yes or No` };
+    const address = residing === "Yes" ? "" : String(row?.address ?? "").trim();
+    const member = { relation, name, dob, aadhaar, mobile, residing, address };
     if (relation === "Child") member.childNo = Math.max(0, Math.trunc(Number(row.childNo)) || 0);
     member.esicCovered = familyEsicCovered(member, Boolean(esicApplicable));
     family.push(member);

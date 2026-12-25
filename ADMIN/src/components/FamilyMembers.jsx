@@ -21,7 +21,7 @@ const LABELS = { Father: "Father", Mother: "Mother", Spouse: "Wife / husband", C
 
 // childNo numbers the children (1, 2, ...) and stays with the child, so their
 // Aadhaar file ("Child 2 Aadhaar card") still matches when another is removed.
-const blankRow = (relation, childNo = 0) => ({ relation, name: "", dob: "", aadhaar: "", mobile: "", childNo });
+const blankRow = (relation, childNo = 0) => ({ relation, name: "", dob: "", aadhaar: "", mobile: "", residing: "", address: "", childNo });
 
 // The title a member's Aadhaar file is saved under.
 export const aadhaarTitle = (row) =>
@@ -46,6 +46,8 @@ export function familyFrom(saved) {
     dob: dmyToIso(m.dob),
     aadhaar: m.aadhaar || "",
     mobile: m.mobile || "",
+    residing: m.residing || "",
+    address: m.address || "",
     childNo: m.childNo || 0
   }));
   // Children saved before they had numbers.
@@ -67,6 +69,8 @@ export function familyRecord(rows) {
       dob: isoToDmy(r.dob),
       aadhaar: r.aadhaar,
       mobile: r.mobile,
+      residing: r.residing,
+      address: r.residing === "Yes" ? "" : r.address.trim(),
       childNo: r.childNo
     }));
 }
@@ -107,6 +111,7 @@ export default function FamilyMembers({
           <span role="columnheader">Aadhaar upload</span>
           <span role="columnheader">Date of birth</span>
           <span role="columnheader">Age</span>
+          <span role="columnheader">Lives with employee</span>
           <span role="columnheader">ESIC cover</span>
           <span aria-hidden="true" />
         </div>
@@ -115,7 +120,7 @@ export default function FamilyMembers({
           const age = ageOn(dob);
           const hasName = Boolean(row.name.trim());
           const title = aadhaarTitle(row);
-          const needsName = Boolean(row.aadhaar || row.mobile || row.dob || pendingDocs.some((item) => item.title === title));
+          const needsName = Boolean(row.aadhaar || row.mobile || row.dob || row.residing || pendingDocs.some((item) => item.title === title));
           const covered = familyEsicCovered({ ...row, dob }, esic);
           const parent = row.relation === "Father" || row.relation === "Mother";
           let cover = "—";
@@ -185,6 +190,17 @@ export default function FamilyMembers({
               <span className="ae-family-age" role="cell">
                 {age == null ? "—" : age}
               </span>
+              <select
+                className="detail-input"
+                role="cell"
+                aria-label={`${LABELS[row.relation]} lives with employee`}
+                value={row.residing}
+                onChange={(e) => update(i, "residing", e.target.value)}
+              >
+                <option value="">Select…</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
               <span role="cell">
                 <span className={`ae-family-cover${cover === "Yes" ? " is-yes" : ""}`}>{cover}</span>
                 {why && <span className="ae-field-note">{why}</span>}
@@ -204,6 +220,16 @@ export default function FamilyMembers({
                   </button>
                 )}
               </span>
+              {row.residing === "No" && (
+                <input
+                  className="detail-input ae-family-address"
+                  role="cell"
+                  aria-label={`${LABELS[row.relation]} address`}
+                  placeholder={`${LABELS[row.relation]}'s address`}
+                  value={row.address}
+                  onChange={(e) => update(i, "address", e.target.value)}
+                />
+              )}
             </div>
           );
         })}

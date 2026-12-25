@@ -22,6 +22,7 @@ function lastMonth() {
 }
 import { exportEmployeeStatesToExcel, exportEmployeeToExcel, exportEmployeesToExcel } from "../utils/exportEmployees";
 import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
+import { printJoiningForm } from "../utils/joiningForm";
 import { statusOf } from "../utils/employeeStatus";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
 import AddEmployee from "./AddEmployee";
@@ -70,6 +71,8 @@ function Applicable({ label, value }) {
 function detailSections(employee, seeSalary) {
   const { otherId = {}, emergencyContact = {}, address = {}, bank = {} } = employee;
   const permanent = employee.permanentAddress || {};
+  const { emergencyContact2: second = {}, qualification = {}, previousJob = {} } = employee;
+  const passed = (answer, name) => [answer, name].filter(Boolean).join(", "); // "Yes, B.Com"
   const ctcRows = seeSalary
     ? [
         ["Monthly CTC", employee.monthlyCtc == null ? "" : rupees(employee.monthlyCtc)],
@@ -97,8 +100,10 @@ function detailSections(employee, seeSalary) {
         ["Work location", employee.workLocation],
         ["Weekly off", employee.weeklyOff],
         ["UAN no.", employee.uanNo],
+        ["PF number", employee.pfNo],
         ["ESIC no.", employee.esicNo],
-        ["Other benefit", employee.otherBenefits]
+        ["Other benefit", employee.otherBenefits],
+        ["Remarks", employee.remarks]
       ]
     ],
     [
@@ -109,6 +114,8 @@ function detailSections(employee, seeSalary) {
         ["Marital status", employee.maritalStatus],
         ["Marriage anniversary", employee.marriageAnniversary],
         ["Mobile no.", employee.mobile],
+        ["Alternate contact no.", employee.alternateMobile],
+        ["Email ID", employee.email],
         ["Aadhaar no.", employee.aadhaarNo],
         ["PAN no.", employee.pan],
         [otherId.type || "Other ID", otherId.number]
@@ -119,7 +126,31 @@ function detailSections(employee, seeSalary) {
       [
         ["Name", emergencyContact.name],
         ["Relation", emergencyContact.relation],
-        ["Phone", emergencyContact.phone]
+        ["Phone", emergencyContact.phone],
+        ["Address", emergencyContact.address],
+        ["Second contact", second.name],
+        ["Second contact relation", second.relation],
+        ["Second contact phone", second.phone],
+        ["Second contact address", second.address]
+      ]
+    ],
+    [
+      "Qualification",
+      [
+        ["10th pass", passed(qualification.tenth, qualification.tenthName)],
+        ["12th pass", passed(qualification.twelfth, qualification.twelfthName)],
+        ["Graduate", passed(qualification.graduate, qualification.graduateName)],
+        ["Post graduate", passed(qualification.postGraduate, qualification.postGraduateName)]
+      ]
+    ],
+    [
+      "Previous employment",
+      [
+        ["Fresher / experienced", previousJob.experience],
+        ["Previous UAN available", previousJob.uanAvailable],
+        ["Previous UAN no.", previousJob.uanNo],
+        ["Previous PF no.", previousJob.pfNo],
+        ["Previous ESIC no.", previousJob.esicNo]
       ]
     ],
     [
@@ -441,6 +472,18 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
               State-wise Excel
               {new Set(stateHistoryOf(employee).map((stay) => stay.state)).size > 1 &&
                 ` (${new Set(stateHistoryOf(employee).map((stay) => stay.state)).size} files)`}
+            </button>
+          )}
+          {can("employees.report") && (
+            <button
+              type="button"
+              className="btn"
+              title="The company joining form with this employee's details filled in, to print or save as PDF"
+              onClick={() =>
+                setHistoryNote(printJoiningForm(employee, { seeSalary }) ? "" : "Allow pop-ups for this site to print the joining form.")
+              }
+            >
+              Print joining form
             </button>
           )}
           {can("employees.add") && (

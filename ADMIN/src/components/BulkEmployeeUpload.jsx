@@ -15,6 +15,17 @@ const EMPLOYMENT_TYPES = ["Permanent", "Contract", "Trainee", "Probation"];
 const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
 const YES_NO = ["Yes", "No"];
+const EXPERIENCE = ["Fresher", "Experienced"];
+const YES_NO_PATHS = [
+  "pfApplicable",
+  "esicApplicable",
+  "permanentSameAsCurrent",
+  "qualification.tenth",
+  "qualification.twelfth",
+  "qualification.graduate",
+  "qualification.postGraduate",
+  "previousJob.uanAvailable"
+];
 const TEMPLATE_ROWS = 1000;
 
 // Columns holding a DD-MM-YYYY date.
@@ -49,6 +60,12 @@ const normal = (text) => String(text ?? "").trim().toLowerCase().replace(/\s+/g,
 
 // Columns typed as text, so Excel keeps leading zeros and long numbers whole.
 const TEXT_COLUMNS = new Set([
+  "alternateMobile",
+  "emergencyContact2.phone",
+  "pfNo",
+  "previousJob.uanNo",
+  "previousJob.pfNo",
+  "previousJob.esicNo",
   "employeeId",
   "initialsNo",
   "dob",
@@ -141,6 +158,8 @@ function recordFrom(values, departments) {
   v["address.state"] = listed(STATES, v["address.state"]);
   v["address.country"] = listed(COUNTRIES, v["address.country"] || "India");
   v["otherId.type"] = listed(ID_TYPES, v["otherId.type"]);
+  v["emergencyContact2.relation"] = listed(RELATIONS, v["emergencyContact2.relation"]);
+  v["previousJob.experience"] = listed(EXPERIENCE, v["previousJob.experience"]);
   v["emergencyContact.relation"] = listed(RELATIONS, v["emergencyContact.relation"]);
   // A listed city settles its state, as the form's City dropdown does.
   for (const group of ["address", "permanentAddress"]) {
@@ -150,7 +169,7 @@ function recordFrom(values, departments) {
       v[`${group}.state`] ||= STATE_OF_CITY[city];
     }
   }
-  for (const path of ["pfApplicable", "esicApplicable", "permanentSameAsCurrent"]) {
+  for (const path of YES_NO_PATHS) {
     const answer = normal(v[path]);
     v[path] = ["yes", "y", "true"].includes(answer) ? "Yes" : ["no", "n", "false"].includes(answer) ? "No" : v[path];
   }
@@ -210,16 +229,16 @@ async function downloadTemplate(fields, departments) {
     state: STATES,
     "address.state": STATES,
     "address.country": COUNTRIES,
-    pfApplicable: YES_NO,
-    esicApplicable: YES_NO,
+    ...Object.fromEntries(YES_NO_PATHS.map((path) => [path, YES_NO])),
+    "previousJob.experience": EXPERIENCE,
     maritalStatus: MARITAL_STATUSES,
     employmentType: EMPLOYMENT_TYPES,
     weeklyOff: WEEK_DAYS,
-    permanentSameAsCurrent: YES_NO,
     "permanentAddress.state": STATES,
     "permanentAddress.country": COUNTRIES,
     "otherId.type": ID_TYPES,
-    "emergencyContact.relation": RELATIONS
+    "emergencyContact.relation": RELATIONS,
+    "emergencyContact2.relation": RELATIONS
   };
   // Each list in its own column of the Lists sheet; the range a dropdown reads.
   const ranges = {};
@@ -250,7 +269,7 @@ async function downloadTemplate(fields, departments) {
         type: "list",
         allowBlank: true,
         formulae: [range],
-        showErrorMessage: field.path !== "emergencyContact.relation",
+        showErrorMessage: !field.path.endsWith(".relation"),
         errorTitle: field.label,
         error: "Pick a value from the list."
       };

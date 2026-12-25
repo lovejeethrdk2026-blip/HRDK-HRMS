@@ -6472,7 +6472,7 @@ tbody tr:hover td.ps-sticky {
 
 .ae-family-row {
   display: grid;
-  grid-template-columns: 100px minmax(140px, 1fr) 140px 120px minmax(170px, 0.7fr) 150px 36px 90px 76px;
+  grid-template-columns: 100px minmax(140px, 1fr) 140px 120px minmax(170px, 0.7fr) 150px 36px 118px 80px 76px;
   align-items: center;
   gap: 10px;
 }
@@ -6511,6 +6511,11 @@ tbody tr:hover td.ps-sticky {
 
 .ae-family-row .ae-field-note {
   display: block;
+}
+
+/* Address of a member who does not live with the employee, under their row. */
+.ae-family-address {
+  grid-column: 2 / -1;
 }
 
 /* A member's Aadhaar upload and its files. */
@@ -6636,7 +6641,7 @@ button.ae-family-file-name {
 
 /* Narrower screens: Relation, Name, Aadhaar and phone on the first line; the
    upload, date of birth, age, ESIC cover and Remove under them. */
-@media (max-width: 1440px) {
+@media (max-width: 1580px) {
   .ae-family-row {
     grid-template-columns: 100px repeat(3, minmax(0, 1fr));
   }
