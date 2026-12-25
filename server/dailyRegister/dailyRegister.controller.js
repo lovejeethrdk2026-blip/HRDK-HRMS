@@ -9,7 +9,6 @@ import { employeeMaster, monthRecords } from "./attendanceCache.js";
 import { headCounts } from "./headCountCache.js";
 import { memo } from "../utils/memo.js";
 import { employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
-import { employeeGenders } from "./employeeGenders.js";
 import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
@@ -39,12 +38,7 @@ const PAIR_KEY = /^pair\d+$/;
 // department, date and punch pairs -- no timestamps or whatever else COSEC
 // left on the document. Department comes from the employee master copy.
 async function toRegisterRows(records) {
-  const [master, shifts, leave, genders] = await Promise.all([
-    employeeMaster(),
-    employeeShifts(),
-    approvedLeaveDays(),
-    employeeGenders()
-  ]);
+  const [master, shifts, leave] = await Promise.all([employeeMaster(), employeeShifts(), approvedLeaveDays()]);
 
   return records.map((record) => {
     const employee = master.get(String(record.ID)) || {};
@@ -61,9 +55,6 @@ async function toRegisterRows(records) {
       leavingDate: employee.leavingDate || "",
       Date: record.Date
     };
-    // "Male" / "Female" / "Other", left out when not known.
-    const gender = genders.get(String(record.ID));
-    if (gender) row.gender = gender;
     // Night shift rows run noon to noon (nightShift.js).
     if (record.nightShift) row.nightShift = true;
     // "device": IN/OUT from the ENTRY / EXIT machines; "guess": alternated

@@ -14,9 +14,6 @@ const FILTERS = [
   ["IN", "IN"],
   ["OUT", "OUT"]
 ];
-// Gender buttons; "Other" and "Not set" show only when someone today has it.
-const GENDERS = ["Male", "Female", "Other", "Not set"];
-const genderOf = (row) => row.gender || "Not set";
 
 const pad = (n) => String(n).padStart(2, "0");
 const isoToday = () => {
@@ -40,7 +37,6 @@ export default function LivePunches() {
   const [updated, setUpdated] = useState(null); // Date of the last load
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
-  const [gender, setGender] = useState("all");
   const [search, setSearch] = useState("");
 
   // New punches from the COSEC sync: reload at once (live refresh).
@@ -70,18 +66,10 @@ export default function LivePunches() {
 
   // Every punch of the day, newest first, with whether its employee is in now
   // (their last punch an IN) or out.
-  const everyone = (rows || []).map((row) => {
+  const people = (rows || []).map((row) => {
     const punches = punchesOf(row);
     return { row, punches, now: punches.at(-1)?.type === "IN" ? "In" : "Out" };
   });
-  // The gender picked narrows the figures and the list alike.
-  const genderButtons = [
-    ["all", "All", everyone.length],
-    ...GENDERS.map((key) => [key, key, everyone.filter((p) => genderOf(p.row) === key).length]).filter(
-      ([key, , count]) => count || key === "Male" || key === "Female" || key === gender
-    )
-  ];
-  const people = everyone.filter((p) => gender === "all" || genderOf(p.row) === gender);
   const events = people
     .flatMap(({ row, punches, now }) => punches.map((punch) => ({ ...punch, row, now })))
     .sort((a, b) => b.time.localeCompare(a.time) || String(a.row.ID).localeCompare(String(b.row.ID)));
@@ -132,33 +120,18 @@ export default function LivePunches() {
           </div>
 
           <div className="lp-tools">
-            <div className="lp-filters">
-              <div className="segmented emp-status" role="group" aria-label="Punch type">
-                {FILTERS.map(([key, label]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={filter === key ? "active" : undefined}
-                    aria-pressed={filter === key}
-                    onClick={() => setFilter(key)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <div className="segmented emp-status" role="group" aria-label="Gender">
-                {genderButtons.map(([key, label, count]) => (
-                  <button
-                    key={key}
-                    type="button"
-                    className={gender === key ? "active" : undefined}
-                    aria-pressed={gender === key}
-                    onClick={() => setGender(key)}
-                  >
-                    {label} ({count})
-                  </button>
-                ))}
-              </div>
+            <div className="segmented emp-status" role="group" aria-label="Punch type">
+              {FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={filter === key ? "active" : undefined}
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
             <input
               className="lp-search"
@@ -204,7 +177,7 @@ export default function LivePunches() {
               </table>
             </div>
           ) : (
-            <p className="state-panel">{everyone.length ? "No punch matches." : "No punches yet today."}</p>
+            <p className="state-panel">{events.length ? "No punch matches." : "No punches yet today."}</p>
           )}
         </>
       )}
