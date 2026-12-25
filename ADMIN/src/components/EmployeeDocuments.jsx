@@ -16,6 +16,8 @@ export const DOCUMENT_GROUPS = [
     titles: [
       "Aadhaar card",
       "PAN card",
+      "Voter ID",
+      "Driving licence",
       "Bank passbook / cheque",
       "Photo",
       "10th marksheet",
