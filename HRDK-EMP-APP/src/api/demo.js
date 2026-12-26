@@ -206,7 +206,28 @@ let loans = [
     approvedEmi: 4000,
     startMonth: "2026-08",
     remarks: "Up to 2 months' salary",
-    createdAt: "2026-07-10T06:30:00.000Z"
+    createdAt: "2026-07-10T06:30:00.000Z",
+    paidOn: "2026-07-20",
+    state: {
+      stage: "Running",
+      amount: 24000,
+      emi: 4000,
+      paid: 12000,
+      balance: 12000,
+      emisPaid: 3,
+      emisLeft: 3,
+      nextMonth: "2026-12",
+      lastMonth: "2027-02",
+      schedule: [
+        { type: "EMI", month: "2026-08", amount: 4000, status: "Paid", paymentId: "p1" },
+        { type: "EMI", month: "2026-09", amount: 4000, status: "Paid", paymentId: "p2" },
+        { type: "EMI", month: "2026-10", amount: 0, status: "Skipped", note: "Festival month" },
+        { type: "EMI", month: "2026-11", amount: 4000, status: "Paid", paymentId: "p3" },
+        { type: "EMI", month: "2026-12", amount: 4000, status: "Due" },
+        { type: "EMI", month: "2027-01", amount: 4000, status: "Upcoming" },
+        { type: "EMI", month: "2027-02", amount: 4000, status: "Upcoming" }
+      ]
+    }
   }
 ];
 

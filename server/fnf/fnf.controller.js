@@ -122,7 +122,7 @@ async function workOut(profile, exit, lwd, saved, rules) {
     ).lean(),
     LeaveQuota.find({ employeeId: cosecId }, { _id: 0, type: 1, days: 1 }).lean(),
     LeaveAdjustment.find({ employeeId: cosecId, fy }, { _id: 0, type: 1, days: 1 }).lean(),
-    LoanRequest.find({ employeeId: cosecId, status: "Approved" }, { _id: 0, approvedAmount: 1, startMonth: 1 }).lean(),
+    LoanRequest.find({ employeeId: cosecId, status: "Approved", closedAt: null }, { _id: 0, approvedAmount: 1, startMonth: 1 }).lean(),
     rules.loanFromBc365 ? bc365Loan(cosecId, fy) : Promise.resolve({ balance: 0, note: "BC365 loan balance switched off (F&F Rules)" }),
     // Leave clicked in the Attendance Register, up to the last working day.
     registerLeaveMarks({ employeeId: cosecId, date: { $gte: fyStart, $lte: lwdIso } })

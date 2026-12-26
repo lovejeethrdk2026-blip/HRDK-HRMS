@@ -69,8 +69,8 @@ export const PERMISSIONS = [
   {
     group: "Employee Loan",
     items: [
-      { key: "loans.view", label: "See loan requests from the employee app" },
-      { key: "loans.approve", label: "Approve, reject and cancel loan requests" }
+      { key: "loans.view", label: "See loan requests, balances and EMIs" },
+      { key: "loans.approve", label: "Approve loans, record payouts and EMIs" }
     ]
   },
   {
