@@ -240,7 +240,7 @@ const SECTIONS = [
     title: "Previous employment",
     note: "Fresher or experienced, and their old UAN, PF and ESIC numbers, if any.",
     fields: [
-      { label: "Fresher / experienced", path: "previousJob.experience", type: "select", options: ["Fresher", "Experienced"] },
+      { label: "Fresher / experienced", path: "previousJob.experience", type: "select", options: ["Fresher", "Experienced"], docs: ["Experience letter", "Resume"] },
       { label: "Previous UAN available", path: "previousJob.uanAvailable", type: "yesno" },
       // Locked and blank while "Previous UAN available" is No.
       {
@@ -1545,6 +1545,13 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                   />
                 ))}
               </div>}
+              {section.id === "previous" &&
+                section.fields.flatMap((field) => field.docs || []).map((title) => (
+                  <div key={title} className="ae-section-doc">
+                    <span className="detail-label">{title}</span>
+                    <RowUpload title={title} {...uploadProps} />
+                  </div>
+                ))}
               {section.id === "previous" && (
                 <IdProofs
                   below

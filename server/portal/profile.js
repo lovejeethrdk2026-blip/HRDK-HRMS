@@ -77,7 +77,7 @@ const SECTIONS = [
   {
     title: "Previous employment",
     fields: [
-      { path: "previousJob.experience", label: "Fresher / experienced", edit: true, options: ["Fresher", "Experienced"] },
+      { path: "previousJob.experience", label: "Fresher / experienced", edit: true, options: ["Fresher", "Experienced"], docs: ["Experience letter", "Resume"] },
       { path: "previousJob.uanAvailable", label: "Previous UAN available", edit: true, options: ["Yes", "No"] },
       { path: "previousJob.uanNo", label: "Previous UAN no.", edit: true, rule: [/^\d{12}$/, "Previous UAN must be 12 digits"], keyboard: "number-pad", docs: ["Previous UAN"] },
       { path: "previousJob.pfNo", label: "Previous PF no.", edit: true, upper: true, docs: ["Previous PF"] },
