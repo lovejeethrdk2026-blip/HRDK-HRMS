@@ -118,6 +118,10 @@ const employeeProfileSchema = new mongoose.Schema(
 
     aadhaarNo: text,
     pan: text,
+    voterId: text,
+    drivingLicence: text,
+    rationCard: text,
+    // Passport; on older records also the three above (employee/idProofs.js).
     otherId: { type: { type: String, default: "" }, number: text },
     mobile: text,
     alternateMobile: text,

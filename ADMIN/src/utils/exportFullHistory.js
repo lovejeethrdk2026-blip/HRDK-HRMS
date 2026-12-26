@@ -2,6 +2,7 @@ import api from "../api/axios";
 import { XLSX, loadXlsx } from "./xlsx";
 import { departmentHistoryOf, payHistoryOf, payVersionIds, resolvePayVersion, salaryOn, sortableDate, stateHistoryOf } from "@salary";
 import { monthsWorked } from "../components/ChangeHistory";
+import { idNumber, passportNumber } from "./idProofs";
 import { statusOf } from "./employeeStatus";
 
 // Employee page > Full history: ONE Excel sheet, one row per month on the
@@ -55,7 +56,10 @@ const PERSON = [
   ["Mobile", (e) => e.mobile, 12],
   ["Aadhaar", (e) => e.aadhaarNo, 14],
   ["PAN", (e) => e.pan, 12],
-  ["Other ID", (e) => join(e.otherId?.type, e.otherId?.number), 18],
+  ["Voter ID", (e) => idNumber(e, "voterId"), 14],
+  ["Driving licence", (e) => idNumber(e, "drivingLicence"), 18],
+  ["Ration card", (e) => idNumber(e, "rationCard"), 16],
+  ["Passport", (e) => passportNumber(e), 12],
   ["UAN (PF)", (e) => e.uanNo, 14],
   ["ESIC no.", (e) => e.esicNo, 12],
   ["PF nominees", nominees, 30],

@@ -23,6 +23,7 @@ function lastMonth() {
 import { exportEmployeeStatesToExcel, exportEmployeeToExcel, exportEmployeesToExcel } from "../utils/exportEmployees";
 import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
 import { printJoiningForm } from "../utils/joiningForm";
+import { idNumber, passportNumber } from "../utils/idProofs";
 import { statusOf } from "../utils/employeeStatus";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
 import AddEmployee from "./AddEmployee";
@@ -69,7 +70,7 @@ function Applicable({ label, value }) {
 // The rest of the joining sheet, shown when a card is opened: section title
 // and [label, value] rows. The CTC rows only when the role may see salary.
 function detailSections(employee, seeSalary) {
-  const { otherId = {}, emergencyContact = {}, address = {}, bank = {} } = employee;
+  const { emergencyContact = {}, address = {}, bank = {} } = employee;
   const permanent = employee.permanentAddress || {};
   const { emergencyContact2: second = {}, qualification = {}, previousJob = {} } = employee;
   const passed = (answer, name) => [answer, name].filter(Boolean).join(", "); // "Yes, B.Com"
@@ -118,7 +119,10 @@ function detailSections(employee, seeSalary) {
         ["Email ID", employee.email],
         ["Aadhaar no.", employee.aadhaarNo],
         ["PAN no.", employee.pan],
-        [otherId.type || "Other ID", otherId.number]
+        ["Voter ID no.", idNumber(employee, "voterId")],
+        ["Driving licence no.", idNumber(employee, "drivingLicence")],
+        ["Ration card no.", idNumber(employee, "rationCard")],
+        ...(passportNumber(employee) ? [["Passport no.", passportNumber(employee)]] : [])
       ]
     ],
     [

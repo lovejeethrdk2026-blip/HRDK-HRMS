@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { Ionicons } from "@expo/vector-icons";
@@ -11,8 +11,9 @@ import { radius, space, type, useTheme } from "../ui/theme";
 
 // My profile: everything HR has on the employee, as on the Add Employee form,
 // with what is missing marked. The employee can correct their own personal,
-// contact, address and bank details ONCE (after that, only HR), and upload
-// each missing document once. Server: portal/profile.js.
+// contact, qualification, address and bank details ONCE (after that, only HR), and upload
+// (or change, until HR locks it) their documents: ID proofs, marksheets and bank
+// passbook right under their details, the rest at the bottom. Server: portal/profile.js.
 
 // Alert with OK/Cancel that also works in the web preview.
 function confirmBox(title, message, okLabel = "Save") {
@@ -29,6 +30,8 @@ const notify = (title, message) => (Platform.OS === "web" ? window.alert(`${titl
 const SECTION_ICON = {
   Employee: "briefcase-outline",
   Personal: "person-outline",
+  Qualification: "school-outline",
+  "Previous employment": "business-outline",
   "Emergency contact": "call-outline",
   "Current address": "home-outline",
   "Permanent address": "location-outline",
@@ -121,6 +124,71 @@ export default function Profile() {
     }
   }
 
+  // One document: its state, View, and Upload / Change (allowed until HR locks
+  // it). line: a line under the row.
+  const docRow = (doc, line, style) => {
+    const done = doc.uploaded > 0;
+    const busy = uploading === doc.title;
+    return (
+      <View key={doc.title} style={[styles.docRow, line && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }, style]}>
+        <IconCircle
+          name={done ? "checkmark" : doc.important ? "alert" : "document-outline"}
+          tone={done ? "good" : doc.important ? "bad" : "brand"}
+          size={34}
+        />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[type.body, { color: c.text, fontWeight: doc.important ? "600" : "500" }]}>{doc.title}</Text>
+          <Text style={[type.small, { color: done ? c.good : doc.important ? c.bad : c.faint }]}>
+            {doc.locked
+              ? "Locked by HR"
+              : done
+                ? "Uploaded, you can still change it"
+                : doc.important
+                  ? "Needed by HR"
+                  : "Optional"}
+          </Text>
+        </View>
+        {done && doc.fileId ? (
+          <Pressable
+            onPress={() => openDocument({ id: doc.fileId, mimeType: doc.mimeType, name: doc.title })}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${doc.title}`}
+            style={({ pressed }) => [styles.uploadBtn, { backgroundColor: c.sunk, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Ionicons name="eye-outline" size={16} color={c.text} />
+            <Text style={[type.label, { color: c.text, fontWeight: "700" }]}>View</Text>
+          </Pressable>
+        ) : null}
+        {doc.locked ? (
+          <Ionicons name="lock-closed" size={16} color={c.faint} />
+        ) : !profileEdit ? (
+          <Text style={[type.small, { color: c.faint }]}>Give to HR</Text>
+        ) : (
+          <Pressable
+            onPress={() => upload(doc.title, done)}
+            disabled={Boolean(uploading)}
+            accessibilityRole="button"
+            accessibilityLabel={`${done ? "Change" : "Upload"} ${doc.title}`}
+            style={({ pressed }) => [styles.uploadBtn, { backgroundColor: c.brandSoft, opacity: uploading && !busy ? 0.4 : pressed ? 0.7 : 1 }]}
+          >
+            <Ionicons name={done ? "swap-horizontal" : "cloud-upload-outline"} size={16} color={c.brand} />
+            <Text style={[type.label, { color: c.brand, fontWeight: "700" }]}>
+              {busy ? "Uploading" : done ? "Change" : "Upload"}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  };
+  // Documents shown right under their field (ID proofs, marksheets, passbook);
+  // the rest are listed at the bottom.
+  const allDocs = data.documents.flatMap((g) => g.items);
+  const docsOf = (field) => allDocs.filter((d) => field.docs?.includes(d.title));
+  const beside = new Set(data.sections.flatMap((s) => s.fields).flatMap((f) => f.docs || []));
+  const otherDocs = data.documents
+    .map((g) => ({ ...g, items: g.items.filter((d) => !beside.has(d.title)) }))
+    .filter((g) => g.items.length);
+
   const footer = editing ? (
     <View style={{ gap: space.sm }}>
       <ErrorText error={saveError} />
@@ -176,10 +244,13 @@ export default function Profile() {
       {data.sections.map((section) => (
         <Section key={section.title} title={section.title}>
           <Card padded={!editing || !section.fields.some((f) => f.editable)} style={editing ? { padding: space.lg } : null}>
-            {section.fields.map((f, i) =>
+            {section.fields.map((f, i) => {
+              const docs = docsOf(f);
+              const last = i === section.fields.length - 1;
+              const field =
               editing && f.editable ? (
                 f.options ? (
-                  <View key={f.path} style={{ gap: 6 }}>
+                  <View style={{ gap: 6 }}>
                     <Text style={[type.label, { color: c.text, fontWeight: "600" }]}>{f.label}</Text>
                     <View style={styles.options}>
                       {f.options.map((option) => {
@@ -203,7 +274,6 @@ export default function Profile() {
                   </View>
                 ) : (
                   <Field
-                    key={f.path}
                     label={f.label}
                     value={values[f.path] ?? ""}
                     onChangeText={(t) => setValues((v) => ({ ...v, [f.path]: f.upper ? t.toUpperCase() : t }))}
@@ -215,7 +285,7 @@ export default function Profile() {
                   />
                 )
               ) : (
-                <View key={f.path} style={[styles.row, i < section.fields.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
+                <View style={[styles.row, !last && !docs.length && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
                   {/* Label keeps its width (wraps by word); a long value wraps in the rest, never squeezing the label. */}
                   <Text style={[type.body, { color: c.muted, flexShrink: 0, maxWidth: "45%" }]}>{f.label}</Text>
                   {f.value ? (
@@ -226,70 +296,22 @@ export default function Profile() {
                     <Text style={[type.body, { color: c.faint }]}>–</Text>
                   )}
                 </View>
-              )
-            )}
+              );
+              return (
+                <Fragment key={f.path}>
+                  {field}
+                  {docs.map((doc, n) => docRow(doc, !editing && !(last && n === docs.length - 1), editing ? styles.docInForm : styles.docInCard))}
+                </Fragment>
+              );
+            })}
           </Card>
         </Section>
       ))}
 
-      {data.documents.map((group) => (
+      {otherDocs.map((group) => (
         <Section key={group.heading} title={group.heading} note="PDF, JPG or PNG, up to 10 MB. You can change a document until HR locks it.">
           <Card padded={false}>
-            {group.items.map((doc, i) => {
-              // You may upload / change a document until HR locks it.
-              const done = doc.uploaded > 0;
-              const busy = uploading === doc.title;
-              return (
-                <View key={doc.title} style={[styles.docRow, i < group.items.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.border }]}>
-                  <IconCircle
-                    name={done ? "checkmark" : doc.important ? "alert" : "document-outline"}
-                    tone={done ? "good" : doc.important ? "bad" : "brand"}
-                    size={34}
-                  />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[type.body, { color: c.text, fontWeight: doc.important ? "600" : "500" }]}>{doc.title}</Text>
-                    <Text style={[type.small, { color: done ? c.good : doc.important ? c.bad : c.faint }]}>
-                      {doc.locked
-                        ? "Locked by HR"
-                        : done
-                          ? "Uploaded, you can still change it"
-                          : doc.important
-                            ? "Needed by HR"
-                            : "Optional"}
-                    </Text>
-                  </View>
-                  {done && doc.fileId ? (
-                    <Pressable
-                      onPress={() => openDocument({ id: doc.fileId, mimeType: doc.mimeType, name: doc.title })}
-                      accessibilityRole="button"
-                      accessibilityLabel={`View ${doc.title}`}
-                      style={({ pressed }) => [styles.uploadBtn, { backgroundColor: c.sunk, opacity: pressed ? 0.7 : 1 }]}
-                    >
-                      <Ionicons name="eye-outline" size={16} color={c.text} />
-                      <Text style={[type.label, { color: c.text, fontWeight: "700" }]}>View</Text>
-                    </Pressable>
-                  ) : null}
-                  {doc.locked ? (
-                    <Ionicons name="lock-closed" size={16} color={c.faint} />
-                  ) : !profileEdit ? (
-                    <Text style={[type.small, { color: c.faint }]}>Give to HR</Text>
-                  ) : (
-                    <Pressable
-                      onPress={() => upload(doc.title, done)}
-                      disabled={Boolean(uploading)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${done ? "Change" : "Upload"} ${doc.title}`}
-                      style={({ pressed }) => [styles.uploadBtn, { backgroundColor: c.brandSoft, opacity: uploading && !busy ? 0.4 : pressed ? 0.7 : 1 }]}
-                    >
-                      <Ionicons name={done ? "swap-horizontal" : "cloud-upload-outline"} size={16} color={c.brand} />
-                      <Text style={[type.label, { color: c.brand, fontWeight: "700" }]}>
-                        {busy ? "Uploading" : done ? "Change" : "Upload"}
-                      </Text>
-                    </Pressable>
-                  )}
-                </View>
-              );
-            })}
+            {group.items.map((doc, i) => docRow(doc, i < group.items.length - 1))}
           </Card>
         </Section>
       ))}
@@ -306,5 +328,8 @@ const styles = StyleSheet.create({
   options: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   option: { borderWidth: 1.5, borderRadius: radius.pill, paddingVertical: 9, paddingHorizontal: space.lg },
   docRow: { flexDirection: "row", alignItems: "center", gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg, minHeight: 64 },
+  // The same row inside a section card, in line with its field rows.
+  docInCard: { marginHorizontal: -space.lg - 2 },
+  docInForm: { paddingHorizontal: 0, paddingTop: 0 },
   uploadBtn: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 36 }
 });

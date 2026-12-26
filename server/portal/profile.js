@@ -1,5 +1,6 @@
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { replaceOlder, storeDocument } from "../employee/employeeDocuments.js";
+import { idNumber, isIdPath, ID_PATHS } from "../employee/idProofs.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 // Employee app > My profile: the employee's own record as on the Add Employee
@@ -28,7 +29,8 @@ const handle = (fn) =>
 
 // Sections as on Add Employee. edit: the employee may correct it (once);
 // rule: [pattern, message] as the admin form checks it; need: shown as missing
-// when empty.
+// when empty; docs: documents uploaded right under the field (the app takes
+// those out of its documents list); when: only shown if true for the employee.
 const SECTIONS = [
   {
     title: "Employee",
@@ -51,10 +53,35 @@ const SECTIONS = [
     fields: [
       { path: "gender", label: "Gender", edit: true, need: true, options: ["Male", "Female", "Other"] },
       { path: "mobile", label: "Mobile", edit: true, need: true, rule: [/^\d{10}$/, "Mobile must be 10 digits"], keyboard: "phone-pad" },
-      { path: "aadhaarNo", label: "Aadhaar no.", edit: true, need: true, rule: [/^\d{12}$/, "Aadhaar must be 12 digits"], keyboard: "number-pad" },
-      { path: "pan", label: "PAN", edit: true, need: true, rule: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN must look like ABCDE1234F"], upper: true },
-      { path: "otherId.type", label: "Other ID type", edit: true, options: ["Voter ID", "Driving licence", "Ration card", "Passport"] },
-      { path: "otherId.number", label: "Other ID no.", edit: true }
+      { path: "aadhaarNo", label: "Aadhaar no.", edit: true, need: true, rule: [/^\d{12}$/, "Aadhaar must be 12 digits"], keyboard: "number-pad", docs: ["Aadhaar card"] },
+      { path: "pan", label: "PAN", edit: true, need: true, rule: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, "PAN must look like ABCDE1234F"], upper: true, docs: ["PAN card"] },
+      { path: "voterId", label: "Voter ID no.", edit: true, upper: true, docs: ["Voter ID"] },
+      { path: "drivingLicence", label: "Driving licence no.", edit: true, upper: true, docs: ["Driving licence"] },
+      { path: "rationCard", label: "Ration card no.", edit: true, upper: true, docs: ["Ration card"] },
+      { path: "otherId.number", label: "Passport no.", when: (p) => p.otherId?.type === "Passport" }
+    ]
+  },
+  {
+    title: "Qualification",
+    fields: [
+      { path: "qualification.tenth", label: "10th pass", edit: true, options: ["Yes", "No"] },
+      { path: "qualification.tenthName", label: "10th board / school name", edit: true, docs: ["10th marksheet"] },
+      { path: "qualification.twelfth", label: "12th pass", edit: true, options: ["Yes", "No"] },
+      { path: "qualification.twelfthName", label: "12th board / school name", edit: true, docs: ["12th marksheet"] },
+      { path: "qualification.graduate", label: "UG", edit: true, options: ["Yes", "No"] },
+      { path: "qualification.graduateName", label: "UG name", edit: true, docs: ["UG degree", "UG marksheet"] },
+      { path: "qualification.postGraduate", label: "PG", edit: true, options: ["Yes", "No"] },
+      { path: "qualification.postGraduateName", label: "PG name", edit: true, docs: ["PG degree", "PG marksheet"] }
+    ]
+  },
+  {
+    title: "Previous employment",
+    fields: [
+      { path: "previousJob.experience", label: "Fresher / experienced", edit: true, options: ["Fresher", "Experienced"] },
+      { path: "previousJob.uanAvailable", label: "Previous UAN available", edit: true, options: ["Yes", "No"] },
+      { path: "previousJob.uanNo", label: "Previous UAN no.", edit: true, rule: [/^\d{12}$/, "Previous UAN must be 12 digits"], keyboard: "number-pad", docs: ["Previous UAN"] },
+      { path: "previousJob.pfNo", label: "Previous PF no.", edit: true, upper: true, docs: ["Previous PF"] },
+      { path: "previousJob.esicNo", label: "Previous ESIC no.", edit: true, rule: [/^\d{10}$/, "Previous ESIC number must be 10 digits"], keyboard: "number-pad", docs: ["Previous ESIC"] }
     ]
   },
   {
@@ -89,7 +116,7 @@ const SECTIONS = [
     fields: [
       { path: "bank.bankName", label: "Bank name", edit: true, need: true },
       { path: "bank.accountNo", label: "Account no.", edit: true, need: true, rule: [/^\d{6,18}$/, "Account number must be 6 to 18 digits"], keyboard: "number-pad" },
-      { path: "bank.ifscCode", label: "IFSC", edit: true, need: true, rule: [/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC must look like SBIN0001234"], upper: true }
+      { path: "bank.ifscCode", label: "IFSC", edit: true, need: true, rule: [/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC must look like SBIN0001234"], upper: true, docs: ["Bank passbook / cheque"] }
     ]
   }
 ];
@@ -104,16 +131,22 @@ const DOCUMENT_GROUPS = [
       "PAN card",
       "Voter ID",
       "Driving licence",
+      "Ration card",
       "Bank passbook / cheque",
       "Photo",
       "10th marksheet",
       "12th marksheet",
+      "UG degree",
       "UG marksheet",
+      "PG degree",
       "PG marksheet",
       "Educational certificate",
       "Resume",
       "Offer letter",
       "Experience letter",
+      "Previous UAN",
+      "Previous PF",
+      "Previous ESIC",
       "Other"
     ]
   },
@@ -125,7 +158,7 @@ const DOCUMENT_GROUPS = [
 const IMPORTANT_DOCS = new Set(["Aadhaar card", "PAN card", "Bank passbook / cheque", "Photo"]);
 const ALL_TITLES = DOCUMENT_GROUPS.flatMap((group) => group.titles);
 
-const get = (obj, path) => path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), obj);
+const get = (obj, path) => isIdPath(path) ? idNumber(obj, path) : path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), obj);
 const FIELDS = SECTIONS.flatMap((section) => section.fields);
 const EDITABLE = new Map(FIELDS.filter((f) => f.edit).map((f) => [f.path, f]));
 
@@ -137,7 +170,7 @@ function details(p) {
   const corrected = Boolean(p.selfCorrection?.at);
   const sections = SECTIONS.map((section) => ({
     title: section.title,
-    fields: section.fields.map(({ path, label, edit, need, options, keyboard, upper, multiline }) => {
+    fields: section.fields.filter(({ when }) => !when || when(p)).map(({ path, label, edit, need, options, keyboard, upper, multiline, docs }) => {
       const value = String(get(p, path) ?? "");
       return {
         path,
@@ -148,7 +181,8 @@ function details(p) {
         ...(options && { options }),
         ...(keyboard && { keyboard }),
         ...(upper && { upper }),
-        ...(multiline && { multiline })
+        ...(multiline && { multiline }),
+        ...(docs && { docs })
       };
     })
   }));
@@ -209,8 +243,14 @@ export const correctDetails = handle(async (req, res) => {
     if (before === value) continue;
     changes.push({ path, before, after: value });
     p.set(path, value);
+    // The number an older record kept in otherId is this one now.
+    if (isIdPath(path) && ID_PATHS[p.otherId?.type] === path) p.set("otherId", { type: "", number: "" });
   }
   if (!changes.length) fail(400, "Nothing changed");
+  // As on Add Employee: no old UAN number while "Previous UAN available" is No.
+  if (p.previousJob?.uanAvailable === "No" && p.previousJob.uanNo) {
+    fail(400, "Previous UAN no. must be blank when previous UAN available is No");
+  }
 
   p.selfCorrection = { at: new Date(), changes };
   await p.save();

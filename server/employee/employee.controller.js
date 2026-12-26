@@ -17,6 +17,7 @@ import {
 } from "../utils/salaryFormulas.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { registerScope, profileInScope } from "../dailyRegister/registerScope.js";
+import { moveOtherId } from "./idProofs.js";
 import { renameInDrive } from "./employeeDocuments.js";
 import { clearShiftCache } from "../dailyRegister/employeeShifts.js";
 import { fnfBlocksUndo } from "../fnf/fnf.controller.js";
@@ -56,6 +57,9 @@ const TEXT_PATHS = [
   "remarks",
   "aadhaarNo",
   "pan",
+  "voterId",
+  "drivingLicence",
+  "rationCard",
   "otherId.type",
   "otherId.number",
   "mobile",
@@ -144,7 +148,7 @@ const FORMATS = {
 };
 
 // Stored upper-case, so "abcde1234f" and "ABCDE1234F" are the same PAN.
-const UPPERCASE_PATHS = new Set(["pan", "bank.ifscCode"]);
+const UPPERCASE_PATHS = new Set(["pan", "voterId", "drivingLicence", "rationCard", "bank.ifscCode"]);
 
 function getPath(object, path) {
   return path.split(".").reduce((node, key) => (node == null ? undefined : node[key]), object);
@@ -182,6 +186,8 @@ function buildRecord(body, defaultVersion = "", previous = null) {
     if (format && !format[0].test(value)) return { error: format[1] };
     setPath(record, path, value);
   }
+
+  moveOtherId(record, previous);
 
   // Salutation must fit the gender (the Add Employee form keeps them in step).
   const GENDER_OF_SALUTATION = { "Mr.": "Male", "Ms.": "Female", "Mrs.": "Female", "Mx.": "Other" };

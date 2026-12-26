@@ -18,16 +18,22 @@ export const DOCUMENT_GROUPS = [
       "PAN card",
       "Voter ID",
       "Driving licence",
+      "Ration card",
       "Bank passbook / cheque",
       "Photo",
       "10th marksheet",
       "12th marksheet",
+      "UG degree",
       "UG marksheet",
+      "PG degree",
       "PG marksheet",
       "Educational certificate",
       "Resume",
       "Offer letter",
       "Experience letter",
+      "Previous UAN",
+      "Previous PF",
+      "Previous ESIC",
       "Other"
     ]
   }
@@ -36,7 +42,7 @@ export const DOCUMENT_GROUPS = [
 export const DOCUMENT_TITLES = DOCUMENT_GROUPS.flatMap((group) => group.titles);
 
 // A family member's paper: "Father Aadhaar card", "Child 2 Aadhaar card". The
-// Aadhaar ones are uploaded in the Family section (FamilyAadhaar below), not here;
+// Aadhaar ones are uploaded in the Family section (RowUpload below), not here;
 // the employee app also has PAN card and photo of the parents.
 const isFamilyTitle = (title) => /^(Father|Mother|Spouse|Child \d+) /.test(title || "");
 
@@ -237,10 +243,11 @@ async function buildCombinedPdf(employeeId, saved, pending) {
 // in DOCUMENT_TITLES (older uploads).
 const slotOf = (title) => (DOCUMENT_TITLES.includes(title) ? title : "Other");
 
-// Aadhaar upload of one family member, in their row of the Family section.
-// title is what the file is saved under ("Father Aadhaar card"). Picked files
+// Upload of one document next to its number: a family member's Aadhaar (Family
+// section), the ID proofs (Personal information), marksheets, the bank passbook. title is what the file is
+// saved under ("Father Aadhaar card"), label the button's text. Picked files
 // wait in pending like the Documents section's.
-export function FamilyAadhaar({ title, employeeId, saved, onSavedChange, pending, onPendingChange }) {
+export function RowUpload({ title, label = "Upload", employeeId, saved, onSavedChange, pending, onPendingChange }) {
   const [problem, setProblem] = useState("");
   const [deleting, setDeleting] = useState("");
   const [viewing, setViewing] = useState(null);
@@ -278,7 +285,7 @@ export function FamilyAadhaar({ title, employeeId, saved, onSavedChange, pending
     <div className="ae-family-doc">
       <input id={inputId} className="ae-slot-input" type="file" multiple accept={ACCEPT} aria-label={`Upload ${title}`} onChange={add} />
       <label htmlFor={inputId} className="btn ae-slot-btn">
-        Upload Aadhaar
+        {label}
       </label>
       {saved
         .filter((doc) => doc.title === title)
@@ -317,9 +324,10 @@ export function FamilyAadhaar({ title, employeeId, saved, onSavedChange, pending
   );
 }
 
-// familyTitles: the titles shown in the Family section, left out here.
+// elsewhere: the titles uploaded in their own section (Family, ID proofs in
+// Personal information, passbook in Bank details, marksheets in Qualification), left out here. Lock all and the one PDF still cover them.
 export default function EmployeeDocuments({
-  familyTitles = [],
+  elsewhere = [],
   employeeId,
   employeeCode,
   employeeName,
@@ -463,9 +471,9 @@ export default function EmployeeDocuments({
       <section key={group.heading} className="ae-slot-group">
       <h3 className="ae-salary-title">{group.heading}</h3>
       <div className="ae-slots">
-        {group.titles.map((title) => {
+        {group.titles.filter((title) => !elsewhere.includes(title)).map((title) => {
           const required = KYC_TITLES.includes(title);
-          const here = (d) => slotOf(d.title) === title && !familyTitles.includes(d.title);
+          const here = (d) => slotOf(d.title) === title && !elsewhere.includes(d.title);
           const slotSaved = saved.filter(here);
           const slotPending = pending.filter(here);
           const count = slotSaved.length + slotPending.length;

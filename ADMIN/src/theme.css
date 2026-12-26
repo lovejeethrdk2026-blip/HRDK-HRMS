@@ -6518,7 +6518,81 @@ tbody tr:hover td.ps-sticky {
   grid-column: 2 / -1;
 }
 
-/* A member's Aadhaar upload and its files. */
+/* Personal information > ID proofs: all on one row, each its name on top, then
+   number and Upload side by side, its files under them. Wraps when narrow. */
+.ae-ids {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  align-items: start;
+  gap: 14px 18px;
+  margin-bottom: 18px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--row-line);
+}
+
+/* Under a section's other fields (Previous employment), not on top of them. */
+.ae-ids-below {
+  margin: 18px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--row-line);
+  border-bottom: 0;
+}
+
+.ae-id-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.ae-id-row .detail-input {
+  height: 38px;
+}
+
+/* The upload's button and files take their own places in the grid above. */
+.ae-id-row .ae-family-doc {
+  display: contents;
+}
+
+.ae-id-row .detail-label,
+.ae-id-row .ae-family-file,
+.ae-id-row .ae-docs-problem {
+  grid-column: 1 / -1;
+}
+
+/* Qualification: Yes / No, name and uploads of one class or degree on a row. */
+.ae-qual-row {
+  grid-template-columns: 130px minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+}
+
+.ae-qual-row + .ae-qual-row {
+  margin-top: 14px;
+}
+
+.ae-qual-row .ae-family-doc {
+  grid-column: auto;
+  min-height: 38px;
+}
+
+@media (max-width: 760px) {
+  .ae-qual-row {
+    grid-template-columns: 100px minmax(0, 1fr);
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--row-line);
+  }
+}
+
+/* A section's own document under its fields (Bank details > passbook). */
+.ae-section-doc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 16px;
+}
+
+/* An upload next to its number (family Aadhaar, ID proofs) and its files. */
 .ae-family-doc {
   position: relative;
   display: flex;

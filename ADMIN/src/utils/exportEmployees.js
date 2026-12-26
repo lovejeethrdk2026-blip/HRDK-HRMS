@@ -1,6 +1,7 @@
 import { XLSX, loadXlsx } from "./xlsx";
 import { employeeOn, openExitOf, salaryOn, sortableDate, stateHistoryOf } from "@salary";
 import { monthsWorked } from "../components/ChangeHistory";
+import { idNumber, passportNumber } from "./idProofs";
 import { statusOf } from "./employeeStatus";
 import { HISTORY_SHEET, TRANSFER_SHEET, addSheet, historyRows, transferRows } from "./exportTransfers";
 
@@ -48,8 +49,10 @@ const COLUMNS = [
   ["Mobile no.", (e) => e.mobile, 12],
   ["Aadhaar no.", (e) => e.aadhaarNo, 14],
   ["PAN no.", (e) => e.pan, 12],
-  ["Other ID proof", (e) => e.otherId?.type, 14],
-  ["Other ID no.", (e) => e.otherId?.number, 14],
+  ["Voter ID no.", (e) => idNumber(e, "voterId"), 14],
+  ["Driving licence no.", (e) => idNumber(e, "drivingLicence"), 18],
+  ["Ration card no.", (e) => idNumber(e, "rationCard"), 16],
+  ["Passport no.", passportNumber, 12],
   ["Emergency contact name", (e) => e.emergencyContact?.name, 20],
   ["Emergency contact no.", (e) => e.emergencyContact?.phone, 12],
   ["Emergency contact relation", (e) => e.emergencyContact?.relation, 12],

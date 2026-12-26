@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
+import { idNumber, isIdPath } from "../utils/idProofs";
 import { isActive } from "../utils/employeeStatus";
 import { printJoiningForm } from "../utils/joiningForm";
 import { STATES } from "../data/places";
@@ -8,7 +9,7 @@ import DISTRICTS_BY_STATE from "../data/districts";
 import { Country, State } from "country-state-city";
 import BulkEmployeeUpload from "../components/BulkEmployeeUpload";
 import SalarySplit from "../components/SalarySplit";
-import EmployeeDocuments, { missingKyc, uploadDocuments } from "../components/EmployeeDocuments";
+import EmployeeDocuments, { RowUpload, missingKyc, uploadDocuments } from "../components/EmployeeDocuments";
 import FamilyMembers, { aadhaarTitle, emptyFamily, familyFrom, familyRecord } from "../components/FamilyMembers";
 import PfNominees, { nomineesFrom, nomineesRecord } from "../components/PfNominees";
 import { ageOn, firstPayVersion, latestPayVersion, payVersionIds, salaryStructure, statutoryRule } from "@salary";
@@ -40,7 +41,8 @@ const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Da
 // "department" / "subDepartment" are the Department tab's list (the sub
 // department list follows the picked department), "age" is worked out from the
 // date of birth and never saved, wide fields span the row,
-// initial is the value a fresh form starts with.
+// doc puts the field among the ID proofs with an upload of that document beside it
+// (IdProofs), docs are uploads beside the field (Qualifications), initial is the value a fresh form starts with.
 // Only the employee code and name are required (required: true). Each section is { id, title, note, fields }; id is
 // the anchor the side list jumps to.
 const SECTIONS = [
@@ -131,6 +133,7 @@ const SECTIONS = [
       {
         label: "Aadhaar no.",
         path: "aadhaarNo",
+        doc: "Aadhaar card",
         inputMode: "numeric",
         maxLength: 12,
         pattern: "\\d{12}",
@@ -140,6 +143,7 @@ const SECTIONS = [
       {
         label: "PAN no.",
         path: "pan",
+        doc: "PAN card",
         maxLength: 10,
         pattern: "[A-Z]{5}[0-9]{4}[A-Z]",
         title: "Like ABCDE1234F",
@@ -147,12 +151,23 @@ const SECTIONS = [
         upper: true
       },
       {
+        label: "Voter ID no.",
+        path: "voterId",
+        doc: "Voter ID",
+        upper: true
+      },
+      { label: "Driving licence no.", path: "drivingLicence", doc: "Driving licence", upper: true },
+      { label: "Ration card no.", path: "rationCard", doc: "Ration card", upper: true },
+      // Off the form, except the number of a saved Passport (IdProofs); kept for
+      // those and for the bulk upload sheet.
+      {
         label: "Other ID proof",
         path: "otherId.type",
+        hidden: true,
         type: "select",
         options: ["Voter ID", "Driving licence", "Ration card", "Passport"]
       },
-      { label: "Other ID no.", path: "otherId.number" },
+      { label: "Other ID no.", path: "otherId.number", hidden: true },
       {
         label: "Mobile no.",
         path: "mobile",
@@ -208,16 +223,16 @@ const SECTIONS = [
   {
     id: "qualification",
     title: "Qualification",
-    note: "What they have passed, and the board or degree name.",
+    note: "What they have passed, the board or degree name, and the marksheets.",
     fields: [
       { label: "10th pass", path: "qualification.tenth", type: "yesno" },
-      { label: "10th board / school", path: "qualification.tenthName" },
+      { label: "10th board / school name", path: "qualification.tenthName", docs: ["10th marksheet"] },
       { label: "12th pass", path: "qualification.twelfth", type: "yesno" },
-      { label: "12th board / stream", path: "qualification.twelfthName" },
-      { label: "Graduate", path: "qualification.graduate", type: "yesno" },
-      { label: "Graduate degree name", path: "qualification.graduateName" },
-      { label: "Post graduate", path: "qualification.postGraduate", type: "yesno" },
-      { label: "Post graduate degree name", path: "qualification.postGraduateName" }
+      { label: "12th board / school name", path: "qualification.twelfthName", docs: ["12th marksheet"] },
+      { label: "UG", path: "qualification.graduate", type: "yesno" },
+      { label: "UG name", path: "qualification.graduateName", docs: ["UG degree", "UG marksheet"] },
+      { label: "PG", path: "qualification.postGraduate", type: "yesno" },
+      { label: "PG name", path: "qualification.postGraduateName", docs: ["PG degree", "PG marksheet"] }
     ]
   },
   {
@@ -231,15 +246,17 @@ const SECTIONS = [
       {
         label: "Previous UAN no.",
         path: "previousJob.uanNo",
+        doc: "Previous UAN",
         inputMode: "numeric",
         maxLength: 12,
         pattern: "\\d{12}",
         title: "12 digits"
       },
-      { label: "Previous PF no.", path: "previousJob.pfNo", upper: true },
+      { label: "Previous PF no.", path: "previousJob.pfNo", doc: "Previous PF", upper: true },
       {
         label: "Previous ESIC no.",
         path: "previousJob.esicNo",
+        doc: "Previous ESIC",
         inputMode: "numeric",
         maxLength: 10,
         pattern: "\\d{10}",
@@ -283,6 +300,7 @@ const SECTIONS = [
     id: "bank",
     title: "Bank details",
     note: "The account salary is paid into.",
+    doc: "Bank passbook / cheque", // its upload, under the fields
     fields: [
       { label: "Bank name", path: "bank.bankName" },
       {
@@ -358,11 +376,13 @@ function toIso(dmyDate) {
 function draftFrom(employee) {
   const draft = emptyDraft();
   for (const path of Object.keys(draft)) {
-    const value = path.split(".").reduce((node, key) => node?.[key], employee);
+    const value = isIdPath(path) ? idNumber(employee, path) : path.split(".").reduce((node, key) => node?.[key], employee);
     if (value == null) continue;
     if (typeof value === "boolean") draft[path] = value ? "Yes" : "No";
     else draft[path] = DATE_PATHS.has(path) ? toIso(String(value)) : String(value);
   }
+  // Any other old "Other ID" now shows as its own field (idNumber above).
+  if (draft["otherId.type"] !== "Passport") draft["otherId.type"] = draft["otherId.number"] = "";
   return draft;
 }
 
@@ -912,7 +932,7 @@ function DesignationSelect({ path, value, onChange, designations }) {
 // ESIC below the CTC limit); hint is a line under it saying why. lists holds
 // the Department tab's departments and the draft's picked department.
 function Field({ field, value, onChange, locked, hint, lists }) {
-  const { label, path, type, options, wide, upper, initial, permanent, ...fieldProps } = field;
+  const { label, path, type, options, wide, upper, initial, permanent, docs, ...fieldProps } = field;
   const inputProps = locked ? { ...fieldProps, readOnly: true, autoFocus: false } : fieldProps;
 
   let control;
@@ -1065,6 +1085,62 @@ function Field({ field, value, onChange, locked, hint, lists }) {
       {control}
       {hint && <span className="ae-field-note">{hint}</span>}
     </label>
+  );
+}
+
+// Documents uploaded in their own section (ID proofs, marksheets, bank passbook), so not
+// listed under Documents.
+const SECTION_DOCS = SECTIONS.flatMap((section) => [section, ...section.fields]).flatMap(({ doc, docs }) => docs || doc || []);
+
+// Qualification: one row each, "passed [Yes / No], name, its uploads". fields
+// come in pairs: the Yes / No, then the name that has the docs.
+function Qualifications({ fields, draft, onChange, ...upload }) {
+  return fields
+    .filter((field) => field.docs)
+    .map((name) => {
+      const passed = fields[fields.indexOf(name) - 1];
+      return (
+        <div key={name.path} className="ae-grid ae-qual-row">
+          {[passed, name].map((field) => (
+            <Field key={field.path} field={field} value={draft[field.path]} onChange={onChange} lists={{ draft }} />
+          ))}
+          {name.docs.map((title) => (
+            <div key={title} className="detail-row">
+              <span className="detail-label">{title}</span>
+              <RowUpload title={title} {...upload} />
+            </div>
+          ))}
+        </div>
+      );
+    });
+}
+
+// Personal information > ID proofs, side by side on one row: "name [number] [upload]".
+// Also Previous employment's old UAN / PF / ESIC (below: under the section's
+// other fields, and no passport row).
+function IdProofs({ fields, draft, onChange, below, ...upload }) {
+  const row = ({ label, path, doc, upper, ...inputProps }) => (
+    <div key={path} className="ae-id-row">
+      <label className="detail-label" htmlFor={`ae-id-${path}`}>
+        {label}
+      </label>
+      <input
+        id={`ae-id-${path}`}
+        className="detail-input"
+        type="text"
+        value={draft[path]}
+        readOnly={notNeeded(path, draft)}
+        onChange={(e) => onChange(path, upper ? e.target.value.toUpperCase() : e.target.value)}
+        {...inputProps}
+      />
+      {doc && <RowUpload title={doc} {...upload} />}
+    </div>
+  );
+  return (
+    <div className={`ae-ids${below ? " ae-ids-below" : ""}`}>
+      {fields.map(row)}
+      {!below && draft["otherId.type"] === "Passport" && row({ label: "Passport no.", path: "otherId.number", upper: true })}
+    </div>
   );
 }
 
@@ -1319,6 +1395,15 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     .filter(Boolean)
     .join(", ");
 
+  // What every RowUpload on this page needs.
+  const uploadProps = {
+    employeeId: employee?.employeeId,
+    saved: savedDocs,
+    onSavedChange: setSavedDocs,
+    pending: pendingDocs,
+    onPendingChange: setPendingDocs
+  };
+
   return (
     <form className="ae" onSubmit={submit} onKeyDown={stopEnter} noValidate ref={formRef}>
       <datalist id="reporting-managers">
@@ -1432,8 +1517,19 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                   <p className="ae-card-note">{section.note}</p>
                 </div>
               </header>
-              <div className="ae-grid">
-                {visibleFields(section).filter((field) => !(field.permanent && sameAsCurrent)).map((field) => (
+              {section.id === "personal" && (
+                <IdProofs
+                  fields={section.fields.filter((field) => field.doc)}
+                  draft={draft}
+                  onChange={changeField}
+                  {...uploadProps}
+                />
+              )}
+              {section.id === "qualification" && (
+                <Qualifications fields={section.fields} draft={draft} onChange={changeField} {...uploadProps} />
+              )}
+              {section.id !== "qualification" && <div className="ae-grid">
+                {visibleFields(section).filter((field) => !field.doc && !(field.permanent && sameAsCurrent)).map((field) => (
                   <Field
                     key={field.path}
                     field={field}
@@ -1448,7 +1544,22 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                     hint={legal.hints[field.path]}
                   />
                 ))}
-              </div>
+              </div>}
+              {section.id === "previous" && (
+                <IdProofs
+                  below
+                  fields={section.fields.filter((field) => field.doc)}
+                  draft={draft}
+                  onChange={changeField}
+                  {...uploadProps}
+                />
+              )}
+              {section.doc && (
+                <div className="ae-section-doc">
+                  <span className="detail-label">{section.doc}</span>
+                  <RowUpload title={section.doc} {...uploadProps} />
+                </div>
+              )}
               {section.id === "pay" && <SalaryBreakdown draft={draft} />}
               {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
               {/* Fill the emergency contact from someone in the Family section. */}
@@ -1481,11 +1592,11 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
             </span>
             <div>
               <h2 className="ae-card-title">Documents</h2>
-              <p className="ae-card-note">Aadhaar, PAN, bank proof and other papers, as PDF, JPG or PNG.</p>
+              <p className="ae-card-note">Photo and other papers. ID proofs, marksheets and the bank passbook are uploaded in their own sections above.</p>
             </div>
           </header>
           <EmployeeDocuments
-            familyTitles={family.map(aadhaarTitle)}
+            elsewhere={[...SECTION_DOCS, ...family.map(aadhaarTitle)]}
             employeeId={employee?.employeeId}
             employeeCode={draft.employeeId.trim()}
             employeeName={draft.name}

@@ -1,5 +1,5 @@
 import { FAMILY_PARENT_AGE, ageOn, familyEsicCovered } from "@salary";
-import { FamilyAadhaar } from "./EmployeeDocuments";
+import { RowUpload } from "./EmployeeDocuments";
 
 // Add Employee > Family step: father, mother, spouse and any children, and
 // whom ESIC covers (rule in server/utils/salaryFormulas.js: parents older than
@@ -170,8 +170,9 @@ export default function FamilyMembers({
                 value={row.mobile}
                 onChange={(e) => update(i, "mobile", e.target.value.replace(/\D/g, ""))}
               />
-              <FamilyAadhaar
+              <RowUpload
                 title={title}
+                label="Upload Aadhaar"
                 employeeId={employeeId}
                 saved={savedDocs}
                 onSavedChange={onSavedDocsChange}

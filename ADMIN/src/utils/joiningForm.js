@@ -64,7 +64,7 @@ export function joiningFormHtml(e, { seeSalary = false } = {}) {
   const dependents = family.filter((m) => m.esicCovered);
   const ctc = seeSalary && e.yearlyCtc != null ? `₹ ${Number(e.yearlyCtc).toLocaleString("en-IN")}` : "";
 
-  const page = (content, i) => `<section class="page"><div class="frame">
+  const page = (content, i) => `<section class="page${i === 1 || i === 2 ? " tight" : ""}"><div class="frame">
 <table class="head${i === 0 ? " has-photo" : ""}"><tr><td rowspan="2" class="logo"><img src="${esc(new URL(logo, window.location.href).href)}" alt=""><div><i>Hari Ram</i> <b>Dilip Kumar</b></div></td><td class="co">HRDK JEWEL CRAFT LIMITED</td>${i === 0 ? `<td rowspan="2" class="photo"><div id="photo">Paste passport size photo</div></td>` : ""}</tr>
 <tr><td class="title">EMPLOYEE JOINING FORM</td></tr></table>
 ${content}</div></section>`;
@@ -96,7 +96,7 @@ ${content}</div></section>`;
   ])}</tbody></table>`;
 
   const contacts = `<h2>B. EMERGENCY CONTACT DETAILS</h2>
-<table class="grid boxed"><thead><tr><th style="width:32%">Name</th><th style="width:20%">Relationship</th><th style="width:20%">Mobile No.</th><th>Address</th></tr></thead><tbody>
+<table class="grid boxed"><thead><tr><th style="width:27%">Name</th><th style="width:15%">Relationship</th><th style="width:16%">Mobile No.</th><th>Address</th></tr></thead><tbody>
 ${contactList.map((c) => `<tr>${[c.name, c.relation, c.phone, c.address].map((v) => `<td>${line(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>
 <h2>C. QUALIFICATION DETAILS</h2>
 <table class="grid boxed"><thead><tr><th style="width:36%">Highest Qualification</th><th style="width:22%">Yes/No</th><th>Degree Name</th></tr></thead><tbody>
@@ -127,10 +127,11 @@ ${atLeast(e.pfNominees || [], 2)
         .map((v) => `<td>${line(v)}</td>`)
         .join("")}</tr>`
   )
-  .join("")}</tbody></table>
-<h2>F. EMPLOYEE STATE INSURANCE (ESIC) DEPENDENT DETAILS</h2>
+  .join("")}</tbody></table>`;
+
+  const esic = `<h2>F. EMPLOYEE STATE INSURANCE (ESIC) DEPENDENT DETAILS</h2>
 <p>I, ${line(e.name, "mid")}, hereby declare the following dependents for the purpose of ESIC coverage under the Employees’ State Insurance Act, 1948.</p>
-<table class="grid boxed small"><thead><tr><th style="width:23%">Dependent Name</th><th style="width:13%">Relationship</th><th style="width:11%">Date of Birth</th><th style="width:14%">Aadhar No.</th><th>Address</th><th style="width:15%">Residing with Employee (Y/N)</th></tr></thead><tbody>
+<table class="grid boxed small"><thead><tr><th style="width:20%">Dependent Name</th><th style="width:11%">Relationship</th><th style="width:11%">Date of Birth</th><th style="width:12%">Aadhar No.</th><th>Address</th><th style="width:14%">Residing with Employee (Y/N)</th></tr></thead><tbody>
 ${atLeast(dependents, 4)
   .map(
     (m) =>
@@ -184,11 +185,15 @@ h2{font-size:11.5pt;margin:7mm 8mm 3mm}p{margin:0 8mm 3mm;line-height:1.55}
 .line.mid{width:62mm}.line.short{width:28mm}.grid .line{width:100%}
 .line:empty::before{content:"\\200b"}.box{white-space:nowrap;margin-right:2mm;cursor:pointer}.box::before{content:"☐ "}.box[aria-checked=true]::before{content:"☑ "}.child+.child{margin-top:2.5mm}
 .sign{margin-top:10mm}.sign p{margin-bottom:6mm}
+/* Pages holding several sections (B to E, F and G): closer rows, so they fit one sheet. */
+.tight h2{margin:3mm 8mm 1.5mm}.tight p{margin-bottom:2mm;line-height:1.4}.tight .title{padding:2.5mm}
+.tight .fields td,.tight .fields th{padding:1.2mm 3mm}.tight .grid td,.tight .grid th{padding:1.3mm 2mm}.tight .small td{padding-top:2mm}
+.tight .sign{margin:7mm 8mm 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6mm 4mm}.tight .sign p{margin:0;display:flex;align-items:flex-end;gap:1mm;white-space:nowrap}.tight .sign .line{flex:1;width:0;min-width:0;white-space:normal}
 .bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;background:#163832;color:#fff;font-size:11pt}.bar button{padding:7px 22px;border:0;border-radius:6px;background:#fff;color:#163832;font:inherit;font-weight:700;cursor:pointer}.bar button:disabled{opacity:.5;cursor:default}
 @media screen{.line[contenteditable]{background:#eef5ff;cursor:text}.line[contenteditable]:focus{outline:2px solid #2563eb}body{background:#e5e7e6}.page{background:#fff;margin:6mm auto;box-shadow:0 1px 6px #0003}}
 @media print{.bar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="bar"><span>Click any line to type, click a box to tick it. Typing here changes only this print, it is not saved in HRMS.</span><button type="button" id="print">Print</button></div>
-${[personal, contacts, nominees, declaration, office].map(page).join("\n")}
+${[personal, contacts + nominees, esic + declaration, office].map(page).join("\n")}
 <script>${SCRIPT}</script>
 </body></html>`;
 }
