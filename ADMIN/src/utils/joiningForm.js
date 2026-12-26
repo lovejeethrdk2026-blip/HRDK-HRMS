@@ -1,10 +1,12 @@
+import api from "../api/axios";
 import logo from "../assets/logo.png";
 
 // The company's Employee Joining Form (sections A to H, as on the paper form)
 // filled in from an employee record, opened in a new window to print (Save as
 // PDF works too). Every line can be typed on and every box ticked there before
 // printing; that changes the paper only, nothing is saved. The two signature
-// lines are for the pen.
+// lines are for the pen. The first page has the passport size photo: the image
+// uploaded under Documents > Photo, or an empty box to paste one in.
 
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -62,8 +64,8 @@ export function joiningFormHtml(e, { seeSalary = false } = {}) {
   const dependents = family.filter((m) => m.esicCovered);
   const ctc = seeSalary && e.yearlyCtc != null ? `₹ ${Number(e.yearlyCtc).toLocaleString("en-IN")}` : "";
 
-  const page = (content) => `<section class="page"><div class="frame">
-<table class="head"><tr><td rowspan="2" class="logo"><img src="${esc(new URL(logo, window.location.href).href)}" alt=""><div><i>Hari Ram</i> <b>Dilip Kumar</b></div></td><td class="co">HRDK JEWEL CRAFT LIMITED</td></tr>
+  const page = (content, i) => `<section class="page"><div class="frame">
+<table class="head${i === 0 ? " has-photo" : ""}"><tr><td rowspan="2" class="logo"><img src="${esc(new URL(logo, window.location.href).href)}" alt=""><div><i>Hari Ram</i> <b>Dilip Kumar</b></div></td><td class="co">HRDK JEWEL CRAFT LIMITED</td>${i === 0 ? `<td rowspan="2" class="photo"><div id="photo">Paste passport size photo</div></td>` : ""}</tr>
 <tr><td class="title">EMPLOYEE JOINING FORM</td></tr></table>
 ${content}</div></section>`;
 
@@ -170,6 +172,9 @@ I also confirm that for the purpose of <b>PF and ESIC</b>, I have provided the <
 .frame{flex:1;min-width:0;border:1px solid #555;padding:4mm}
 table{width:100%;border-collapse:collapse}td,th{text-align:left;vertical-align:bottom}tr{break-inside:avoid}
 .head td{border:2px solid #000;text-align:center;vertical-align:middle}.head .logo{width:28mm;padding:2mm}
+/* Same width left and right of the headings, so they sit in the page's centre. */
+.head .co,.head .title{padding-right:28mm}.has-photo .logo,.has-photo .photo{width:38mm}.head.has-photo .co,.head.has-photo .title{padding-left:0;padding-right:0}
+.photo{padding:1mm}#photo{width:35mm;height:45mm;margin:0 auto;display:flex;align-items:center;justify-content:center;padding:3mm;font-size:8.5pt;color:#777}#photo.filled{padding:0}#photo img{display:block;width:100%;height:100%;object-fit:cover}
 .logo img{display:block;width:20mm;height:20mm;margin:0 auto}.logo div{font-size:6.5pt;font-weight:700;white-space:nowrap}.logo i{font-style:normal;color:#1f6f94}.logo b{color:#d11}
 .co{font-family:"Times New Roman",serif;font-size:17pt;font-weight:700;padding:1.5mm}.title{font-size:13pt;font-weight:700;padding:4mm}
 h2{font-size:11.5pt;margin:7mm 8mm 3mm}p{margin:0 8mm 3mm;line-height:1.55}
@@ -179,13 +184,45 @@ h2{font-size:11.5pt;margin:7mm 8mm 3mm}p{margin:0 8mm 3mm;line-height:1.55}
 .line.mid{width:62mm}.line.short{width:28mm}.grid .line{width:100%}
 .line:empty::before{content:"\\200b"}.box{white-space:nowrap;margin-right:2mm;cursor:pointer}.box::before{content:"☐ "}.box[aria-checked=true]::before{content:"☑ "}.child+.child{margin-top:2.5mm}
 .sign{margin-top:10mm}.sign p{margin-bottom:6mm}
-.bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;background:#163832;color:#fff;font-size:11pt}.bar button{padding:7px 22px;border:0;border-radius:6px;background:#fff;color:#163832;font:inherit;font-weight:700;cursor:pointer}
+.bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;background:#163832;color:#fff;font-size:11pt}.bar button{padding:7px 22px;border:0;border-radius:6px;background:#fff;color:#163832;font:inherit;font-weight:700;cursor:pointer}.bar button:disabled{opacity:.5;cursor:default}
 @media screen{.line[contenteditable]{background:#eef5ff;cursor:text}.line[contenteditable]:focus{outline:2px solid #2563eb}body{background:#e5e7e6}.page{background:#fff;margin:6mm auto;box-shadow:0 1px 6px #0003}}
 @media print{.bar{display:none}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="bar"><span>Click any line to type, click a box to tick it. Typing here changes only this print, it is not saved in HRMS.</span><button type="button" id="print">Print</button></div>
 ${[personal, contacts, nominees, declaration, office].map(page).join("\n")}
 <script>${SCRIPT}</script>
 </body></html>`;
+}
+
+// The employee's newest uploaded photo that is an image (a PDF can't go in the box).
+const photoOf = (employee) => (employee.documents || []).filter((doc) => doc.title === "Photo" && /^image\//.test(doc.mimeType || "")).pop();
+
+// Puts the uploaded photo in the box of the open form. Print waits for it. If
+// it can't be read the box stays empty, to paste a photo in.
+async function fillPhoto(win, employee) {
+  const doc = photoOf(employee);
+  if (!doc) return;
+  const box = win.document.getElementById("photo");
+  const print = win.document.getElementById("print");
+  const emptyText = box.textContent;
+  box.textContent = "Loading photo…";
+  print.disabled = true;
+  let url = "";
+  try {
+    const { data } = await api.get(`/employees/${encodeURIComponent(employee.employeeId)}/documents/${doc.id}`, { responseType: "blob" });
+    url = URL.createObjectURL(new Blob([data], { type: doc.mimeType }));
+    const img = win.document.createElement("img");
+    img.alt = "";
+    img.src = url;
+    await img.decode();
+    box.replaceChildren(img);
+    box.classList.add("filled");
+  } catch {
+    box.textContent = emptyText;
+    win.document.querySelector(".bar span").textContent += " The uploaded photo could not be loaded.";
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    print.disabled = false;
+  }
 }
 
 // Opens the filled form in a new window, to complete and print. false when the
@@ -196,5 +233,6 @@ export function printJoiningForm(employee, options) {
   win.document.open();
   win.document.write(joiningFormHtml(employee, options));
   win.document.close();
+  fillPhoto(win, employee);
   return true;
 }

@@ -1278,7 +1278,8 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         pfNominees: nomineesRecord(nominees, employeeAddress)
       });
       const prevError = await savePrevJob(data.employeeId);
-      const { failed } = await uploadDocuments(data.employeeId, pendingDocs);
+      const { uploaded, failed } = await uploadDocuments(data.employeeId, pendingDocs);
+      data.documents = [...(data.documents || []), ...uploaded]; // the joining form prints the photo
       setSaved(data);
       clearForm();
       const problems = [
