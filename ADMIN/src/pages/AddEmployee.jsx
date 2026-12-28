@@ -191,6 +191,7 @@ const SECTIONS = [
   },
   {
     id: "emergency",
+    cols: 4, // one contact per row
     title: "Emergency contact",
     note: "Whom to call in an emergency. Pick a family member below to fill it in.",
     fields: [
@@ -424,168 +425,6 @@ function SalaryBreakdown({ draft }) {
     <div className="ae-salary">
       <h3 className="ae-salary-title">Monthly salary split</h3>
       <SalarySplit salary={salary} />
-    </div>
-  );
-}
-
-// TDS check under the salary split: will income tax have to be deducted from
-// this salary, and how much a month (GET /api/tax/estimate, worked with the
-// Income Tax > Tax Rules of the year). New regime (the default), no
-// investments yet; the exact working is on Income Tax > TDS Working.
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const monthName = (ym) => (ym ? `${MONTH_NAMES[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : "");
-const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
-
-// code: the employee's code when editing (the server then counts TDS already
-// deducted and their declaration). prev / onPrev: the previous job's salary
-// and TDS this year (Form 12B), saved with the employee (submit below).
-function TdsCheck({ draft, code, prev, onPrev }) {
-  const [est, setEst] = useState(null);
-  const [hidden, setHidden] = useState(false); // no permission: show nothing
-  const ask = useRef(0);
-  const salary =
-    draft.monthlyCtc === ""
-      ? null
-      : salaryStructure({
-          monthlyCtc: draft.monthlyCtc,
-          state: draft.state,
-          pfApplicable: draft.pfApplicable === "Yes",
-          esicApplicable: draft.esicApplicable === "Yes",
-          payVersion: draft.payVersion
-        });
-  const params = salary && {
-    basic: salary.basic || 0,
-    hra: salary.hra || 0,
-    other: (salary.specialAllowance || 0) + (salary.statutoryBonus || 0),
-    pf: salary.pfEmployee || 0,
-    pt: salary.professionalTax || 0,
-    joiningDate: draft.joiningDate || "",
-    pan: draft.pan || "",
-    ...(code && { employeeId: code }),
-    ...(prev.touched && { prevGross: prev.gross, prevTds: prev.tds })
-  };
-  const key = params ? JSON.stringify(params) : "";
-  // A saved previous job (editing) fills the fields once.
-  useEffect(() => {
-    if (!est || prev.touched || prev.gross || prev.tds) return;
-    const p = est.prevEmployer || {};
-    if (p.gross || p.tds) onPrev({ gross: p.gross ? String(p.gross) : "", tds: p.tds ? String(p.tds) : "", touched: false });
-  }, [est]);
-
-  useEffect(() => {
-    if (!params) return setEst(null);
-    const id = ++ask.current;
-    const timer = setTimeout(async () => {
-      try {
-        const { data } = await api.get("/tax/estimate", { params });
-        if (id === ask.current) setEst(data);
-      } catch (err) {
-        if (err.response?.status === 403) setHidden(true);
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [key]);
-
-  if (hidden || !salary || !est) return null;
-  const applies = est.tds.required > 0;
-  const digitsOnly = (t) => String(t).replace(/[^\d]/g, "").slice(0, 9);
-  // Joining mid-year: the previous job's salary and TDS count towards the
-  // year's tax (and are saved to the tax declaration with the employee).
-  const prevFields = est.midYear ? (
-    <div className="ae-tds-prev">
-      <span className="ae-tds-prev-title">Previous job this year (Form 12B), if any</span>
-      <label>
-        Salary there (₹)
-        <input className="detail-input" inputMode="numeric" value={prev.gross} onChange={(e) => onPrev({ ...prev, gross: digitsOnly(e.target.value), touched: true })} />
-      </label>
-      <label>
-        TDS deducted there (₹)
-        <input className="detail-input" inputMode="numeric" value={prev.tds} onChange={(e) => onPrev({ ...prev, tds: digitsOnly(e.target.value), touched: true })} />
-      </label>
-    </div>
-  ) : null;
-  // Within the tax-free limit even for a full year: one line is enough (most
-  // employees). A mid-year joiner still gets the previous-job fields.
-  if (!applies && !est.fullYear.tax) {
-    return (
-      <div className="ae-salary ae-tds ae-tds-short" aria-live="polite">
-        <p className="ae-tds-lead">
-          <span className="pill pill-good">No TDS</span> Gross {inr(est.monthlyGross)} a month ({inr(est.fullYear.gross)} a year) is within the tax-free limit of{" "}
-          {inr(est.noTaxUpTo)} (new regime).
-        </p>
-        {prevFields}
-      </div>
-    );
-  }
-  const inHandAfterTds = applies && est.tds.perMonth ? (salary.inHand || 0) - est.tds.perMonth : null;
-  return (
-    <div className={`ae-salary ae-tds ${applies ? "ae-tds-yes" : "ae-tds-no"}`} aria-live="polite">
-      <h3 className="ae-salary-title">
-        TDS check (income tax on salary, FY {est.fy})
-        <span className={`pill ${applies ? "pill-warn" : "pill-good"}`}>{applies ? "TDS applies" : "No TDS"}</span>
-      </h3>
-      <p className="ae-tds-lead">
-        {applies
-          ? `Deduct about ${inr(est.tds.perMonth)} a month from ${monthName(est.firstTdsMonth)} (${est.tdsMonths} month${est.tdsMonths === 1 ? "" : "s"})${est.tds.noPanFloor > est.new.total ? ", at least 20% of taxable income as there is no PAN" : ""}.`
-          : `Salary this year stays within the no-tax limit: gross up to ${inr(est.noTaxUpTo)} a year pays no tax (new regime, rebate s.87A / new s.156).`}
-      </p>
-      <dl className="ae-tds-grid">
-        <div>
-          <dt>Gross a month</dt>
-          <dd>{inr(est.monthlyGross)}</dd>
-        </div>
-        <div>
-          <dt>Salary this year ({est.payMonths} month{est.payMonths === 1 ? "" : "s"})</dt>
-          <dd>{inr(est.yearGross)}</dd>
-        </div>
-        <div>
-          <dt>Taxable income ({est.applied === "old" ? "old" : "new"} regime)</dt>
-          <dd>{inr(est.applied === "old" ? est.old.taxable : est.new.taxable)}</dd>
-        </div>
-        <div>
-          <dt>Tax this year: new / old regime</dt>
-          <dd>
-            {inr(est.new.total)} / {inr(est.old.total)}
-          </dd>
-        </div>
-        {est.tds.paid || est.tds.prevTds ? (
-          <div>
-            <dt>TDS already deducted</dt>
-            <dd>
-              {inr(est.tds.paid + est.tds.prevTds)} · {inr(est.tds.remaining)} left
-            </dd>
-          </div>
-        ) : null}
-        {inHandAfterTds !== null && (
-          <div className="ae-tds-inhand">
-            <dt>In hand after TDS</dt>
-            <dd>{inr(inHandAfterTds)} a month</dd>
-          </div>
-        )}
-        <div>
-          <dt>Full year from next April</dt>
-          <dd>
-            {est.fullYear.tax
-              ? `${inr(est.fullYear.tax)} tax, ${inr(est.fullYear.perMonth)} a month${est.fullYear.noPan ? " (20% rule: no PAN)" : ""}`
-              : "No tax"}
-          </dd>
-        </div>
-      </dl>
-      {prevFields}
-      {est.flags.length > 0 && (
-        <ul className="ae-tds-flags">
-          {est.flags.map((f, i) => (
-            <li key={i} className={`ae-tds-flag-${f.level}`}>
-              {f.text}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p className="ae-tds-note">
-        {est.source === "working"
-          ? "Worked like Income Tax > TDS Working: salary and TDS already paid from BC365, their tax declaration, and this form's salary for the months left."
-          : "Estimate with the new regime (the default) and no investments. Regime, rent and investments go on Income Tax > Tax Declarations."}
-      </p>
     </div>
   );
 }
@@ -1117,8 +956,8 @@ function Qualifications({ fields, draft, onChange, ...upload }) {
 
 // Personal information > ID proofs, side by side on one row: "name [number] [upload]".
 // Also Previous employment's old UAN / PF / ESIC (below: under the section's
-// other fields, and no passport row).
-function IdProofs({ fields, draft, onChange, below, ...upload }) {
+// other fields, and no passport row). uploads: papers with no number, after them.
+function IdProofs({ fields, draft, onChange, below, uploads = [], ...upload }) {
   const row = ({ label, path, doc, upper, ...inputProps }) => (
     <div key={path} className="ae-id-row">
       <label className="detail-label" htmlFor={`ae-id-${path}`}>
@@ -1140,6 +979,12 @@ function IdProofs({ fields, draft, onChange, below, ...upload }) {
     <div className={`ae-ids${below ? " ae-ids-below" : ""}`}>
       {fields.map(row)}
       {!below && draft["otherId.type"] === "Passport" && row({ label: "Passport no.", path: "otherId.number", upper: true })}
+      {uploads.map((title) => (
+        <div key={title} className="ae-id-row ae-id-only">
+          <span className="detail-label">{title}</span>
+          <RowUpload title={title} {...upload} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -1184,8 +1029,6 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
   // Whether the admin has chosen PF / ESIC themselves (a saved employee has);
   // ones the law does not fix and nobody chose go back to blank when the CTC changes.
   const [statutoryPicked, setStatutoryPicked] = useState(editing);
-  // TDS check: previous job this year (Form 12B); touched = typed on this form.
-  const [taxPrev, setTaxPrev] = useState({ gross: "", tds: "", touched: false });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(null); // the record of the last save
@@ -1285,25 +1128,12 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     setDraft({ ...emptyDraft(), payVersion: latestPayVersion() });
     setMonthlyTyped(false);
     setStatutoryPicked(false);
-    setTaxPrev({ gross: "", tds: "", touched: false });
     setPendingDocs([]);
     setFamily(emptyFamily());
     setNominees([]);
     setError("");
     window.scrollTo(0, 0);
     setFormKey((key) => key + 1);
-  }
-
-  // The previous job typed in the TDS check goes to the employee's tax
-  // declaration once the employee is saved. -> "" or why it did not.
-  async function savePrevJob(code) {
-    if (!taxPrev.touched) return "";
-    try {
-      await api.put("/tax/prev-employer", { employeeId: code, gross: Number(taxPrev.gross) || 0, tds: Number(taxPrev.tds) || 0 });
-      return "";
-    } catch (err) {
-      return `Previous job (for TDS) not saved: ${err.response?.data?.message || err.message}`;
-    }
   }
 
   async function submit(e) {
@@ -1328,13 +1158,6 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
           family: familyRecord(family),
           pfNominees: nomineesRecord(nominees, employeeAddress)
         });
-        const prevError = await savePrevJob(data.employeeId);
-        if (prevError) {
-          setError(`Details saved. ${prevError}`);
-          window.scrollTo(0, 0);
-          return;
-        }
-        setTaxPrev((p) => ({ ...p, touched: false }));
         const { uploaded, failed } = await uploadDocuments(data.employeeId, pendingDocs);
         data.documents = [...(data.documents || []), ...uploaded];
         if (failed.length) {
@@ -1353,16 +1176,11 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         family: familyRecord(family),
         pfNominees: nomineesRecord(nominees, employeeAddress)
       });
-      const prevError = await savePrevJob(data.employeeId);
       const { uploaded, failed } = await uploadDocuments(data.employeeId, pendingDocs);
       data.documents = [...(data.documents || []), ...uploaded]; // the joining form prints the photo
       setSaved(data);
       clearForm();
-      const problems = [
-        prevError ? `${prevError} (enter it on Income Tax > Tax Declarations)` : "",
-        failed.length ? `some documents did not upload (add them from Edit): ${failed.join("; ")}` : ""
-      ].filter(Boolean);
-      if (problems.length) setError(`Employee saved, but ${problems.join("; ")}`);
+      if (failed.length) setError(`Employee saved, but some documents did not upload (add them from Edit): ${failed.join("; ")}`);
       window.scrollTo(0, 0);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
@@ -1528,7 +1346,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
               {section.id === "qualification" && (
                 <Qualifications fields={section.fields} draft={draft} onChange={changeField} {...uploadProps} />
               )}
-              {section.id !== "qualification" && <div className="ae-grid">
+              {section.id !== "qualification" && <div className={`ae-grid${section.cols ? ` ae-grid-${section.cols}` : ""}`}>
                 {visibleFields(section).filter((field) => !field.doc && !(field.permanent && sameAsCurrent)).map((field) => (
                   <Field
                     key={field.path}
@@ -1545,16 +1363,10 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                   />
                 ))}
               </div>}
-              {section.id === "previous" &&
-                section.fields.flatMap((field) => field.docs || []).map((title) => (
-                  <div key={title} className="ae-section-doc">
-                    <span className="detail-label">{title}</span>
-                    <RowUpload title={title} {...uploadProps} />
-                  </div>
-                ))}
               {section.id === "previous" && (
                 <IdProofs
                   below
+                  uploads={section.fields.flatMap((field) => field.docs || [])}
                   fields={section.fields.filter((field) => field.doc)}
                   draft={draft}
                   onChange={changeField}
@@ -1568,7 +1380,6 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
                 </div>
               )}
               {section.id === "pay" && <SalaryBreakdown draft={draft} />}
-              {section.id === "pay" && <TdsCheck draft={draft} code={editing ? employee.employeeId : ""} prev={taxPrev} onPrev={setTaxPrev} />}
               {/* Fill the emergency contact from someone in the Family section. */}
               {section.id === "emergency" && family.some((m) => m.name.trim()) && (
                 <div className="ae-nominee-add ae-emergency-pick">

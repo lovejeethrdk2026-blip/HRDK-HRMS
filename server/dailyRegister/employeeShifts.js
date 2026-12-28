@@ -72,6 +72,20 @@ export async function employeeWeeklyOffs() {
   return offs;
 }
 
+let cardCache = null; // { at, ids: Set(COSEC ID) }
+
+// Set of the COSEC IDs (Matrix ID, initialsNo; the employee code when a card
+// has none) of everyone on the HRMS employee master (Employees page). The
+// Attendance Register lists only these, not the whole COSEC machine list
+// (HR, 2026-12-26). Kept for CACHE_MS like the shifts.
+export async function cardCosecIds() {
+  if (cardCache && Date.now() - cardCache.at < CACHE_MS) return cardCache.ids;
+  const rows = await EmployeeProfile.find({}, { _id: 0, employeeId: 1, initialsNo: 1 }).lean();
+  const ids = new Set(rows.map((row) => String(row.initialsNo || row.employeeId || "").trim()).filter(Boolean));
+  cardCache = { at: Date.now(), ids };
+  return ids;
+}
+
 // Drop the cached shifts (after an employee's shift is saved).
 export function clearShiftCache() {
   cache = null;

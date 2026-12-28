@@ -27,17 +27,20 @@ export function dayKindOf(doc) {
 // The server marks a left employee "Left"; shown here as Inactive.
 export const employeeStatusOf = (doc) => (doc.status === "Left" ? "Inactive" : "Active");
 
-// Attendance Mark buttons, one row each: P, H/D and A always, then every leave
+// Attendance Mark buttons, one row each: P, H/D, OT and A always, then every leave
 // type in use with "Attendance Register" ticked (Leave > Leave Types). `pay` =
 // share of the day's salary (a leave's pay setting).
 // H/D = half day (HR: "HL is HD", so no separate HL mark, 2026-11-30).
+// OT = overtime day: present and paid double, 1 + 1 extra day (HR, 2026-12-26).
 export const FIXED_MARKS = [
   { value: "P", title: "Present", className: "mark-btn-p", pay: 1 },
   { value: "H/D", title: "Half day", className: "mark-btn-hd", pay: 0.5 },
+  { value: "OT", title: "Overtime (double pay)", className: "mark-btn-ot", pay: 2 },
   { value: "A", title: "Absent", className: "mark-btn-a", pay: 0 }
 ];
 // PL, ML and CL keep their colours; other leave takes the next spare one.
-const LEAVE_COLOURS = { PL: "mark-btn-pl", ML: "mark-btn-ml", CL: "mark-btn-cl" };
+// SL took over from ML (2026-12-26), so it wears ML's colour.
+const LEAVE_COLOURS = { PL: "mark-btn-pl", ML: "mark-btn-ml", SL: "mark-btn-ml", CL: "mark-btn-cl" };
 const SPARE_COLOURS = ["mark-btn-x1", "mark-btn-x2", "mark-btn-x3", "mark-btn-x4"];
 export function marksFrom(types) {
   let spare = 0;
@@ -79,13 +82,16 @@ export const shareText = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor
 // Worked on the weekly off (the employee's own, Sunday by default) or a
 // holiday: the off day stays paid and one day extra is added, ½ for H/D
 // (HR, 2026-12-02). A mark of A or a leave there is paid as usual.
+// OT: the day and one day extra (double pay); on a weekly off or holiday the
+// off day stays paid and OT's two days are extra (1 + 2).
 export function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
   const offDay = doc.holidayName ? "Holiday" : doc.weeklyOff ? weekdayOf(doc.Date) : "";
-  const worked = mark ? mark === "P" || mark === "H/D" : kind === "Present";
+  const worked = mark ? mark === "P" || mark === "H/D" || mark === "OT" : kind === "Present";
   if (offDay && worked) {
-    const extra = mark === "H/D" ? 0.5 : 1;
-    return { label: `${offDay} worked`, paid: 1 + extra, extra, text: `${offDay} worked: 1 + ${shareText(extra)} extra` };
+    const extra = mark === "OT" ? 2 : mark === "H/D" ? 0.5 : 1;
+    return { label: `${offDay} worked${mark === "OT" ? " (OT)" : ""}`, paid: 1 + extra, extra, text: `${offDay} worked${mark === "OT" ? " on OT" : ""}: 1 + ${shareText(extra)} extra` };
   }
+  if (mark === "OT") return { label: "OT", paid: 2, extra: 1, text: "OT: 1 + 1 extra (double pay)" };
   if (mark) return { label: mark, paid: markPay[mark] ?? 0 };
   if (kind === "Present") return { label: "P (no mark)", paid: 1 };
   if (kind === "Weekly off" || kind === "Holiday") return { label: kind, paid: 1 };
@@ -104,7 +110,7 @@ export function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
 //   then: a raise counts from its effective date), or 0 / undefined when not
 //   known or not shown
 // -> { lines, codes } where each line is { id, name, department, section,
-// status, days, counts: { P, "H/D", A, CL, ..., WO, HO }, offWorked, extra,
+// status, days, counts: { P, "H/D", OT, A, CL, ..., WO, HO }, offWorked, extra,
 // paid, inHand, inHandBefore, amount } and codes are the leave codes found,
 // after the given ones (MARKS order). inHand is the month's last day's in
 // hand; inHandBefore its first day's when the pay changed within the month
@@ -150,7 +156,8 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
     const share = paidShareOf(mark, kind, doc, markPay, payOfLeave);
     let bucket;
     let units = 1;
-    if (share.extra) bucket = "";
+    if (mark === "OT") bucket = "OT"; // an OT day, also on a weekly off / holiday
+    else if (share.extra) bucket = "";
     else if (mark) bucket = mark;
     else if (kind === "Present") bucket = "P";
     else if (kind === "Weekly off") bucket = "WO";
@@ -161,7 +168,7 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
     } else bucket = "A"; // automatic A cleared by hand: no mark, unpaid
     if (bucket) line.counts[bucket] = (line.counts[bucket] || 0) + units;
     else line.offWorked += 1;
-    if (bucket && !["P", "H/D", "A", "WO", "HO"].includes(bucket)) codes.add(bucket);
+    if (bucket && !["P", "H/D", "OT", "A", "WO", "HO"].includes(bucket)) codes.add(bucket);
     line.days += 1;
     line.extra += share.extra || 0;
     line.paid += share.paid;

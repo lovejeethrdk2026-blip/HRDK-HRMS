@@ -38,8 +38,6 @@ const Messages = pageCode(() => import("./pages/Messages"));
 const EmpCost = pageCode(() => import("./pages/EmpCost"));
 const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
-const IncomeTax = pageCode(() => import("./pages/IncomeTax"));
-const TaxRules = pageCode(() => import("./pages/TaxRules"));
 // F&F Settlement is ON HOLD until HR decides the rules (2026-12-10): its menu
 // entry opens this blank page. pages/FnfSettlement.jsx and pages/FnfRules.jsx
 // (and the server's /api/fnf) are kept; to bring them back, import them here
@@ -93,9 +91,6 @@ const PAGES = {
   paySheet3: () => <PaySheets sheetKey="paySheet3" />,
   empCost: EmpCost,
   employeeLoan: EmployeeLoan, // Payroll > Employee Loan: loans given in HRMS
-  tdsWorking: IncomeTax, // Payroll > Income Tax: each employee's TDS on salary
-  taxDeclarations: (props) => <IncomeTax view="declarations" {...props} />,
-  taxRules: TaxRules, // slabs, rebate, limits per year (admin edits)
   fnf: FnfOnHold, // F&F Settlement: blank while on hold (see FnfOnHold above)
   payFormulas: PayFormulas, // Payroll > Pay Formulas: HR's own pay components (admin only)
   financialSummary: FinancialSummary,
@@ -114,8 +109,7 @@ const CODE_OF = {
   leaveBalances: Leave,
   paySheet1: PaySheets,
   paySheet2: PaySheets,
-  paySheet3: PaySheets,
-  taxDeclarations: IncomeTax
+  paySheet3: PaySheets
 };
 const fetched = new Set();
 function preloadPage(key) {
@@ -156,9 +150,6 @@ const PAGE_PERMISSION = {
   paySheet3: "paysheet.view",
   empCost: "paysheet.reports",
   employeeLoan: "loans.view",
-  tdsWorking: "tax.view",
-  taxDeclarations: "tax.view",
-  taxRules: "tax.view", // read-only unless admin
   fnf: "fnf.view", // blank page while F&F is on hold
   payFormulas: "admin",
   financialSummary: "paysheet.reports",

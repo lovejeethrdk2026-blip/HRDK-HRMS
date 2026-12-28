@@ -74,13 +74,6 @@ export const PERMISSIONS = [
     ]
   },
   {
-    group: "Income Tax",
-    items: [
-      { key: "tax.view", label: "See the TDS working, declarations and tax rules (shows salaries)" },
-      { key: "tax.edit", label: "Enter declarations and verify investment proofs" }
-    ]
-  },
-  {
     group: "F&F Settlement",
     items: [
       { key: "fnf.view", label: "See full and final settlements and F&F rules (shows salaries)" },

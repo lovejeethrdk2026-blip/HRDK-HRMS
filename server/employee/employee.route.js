@@ -53,7 +53,7 @@ const router = express.Router();
 router.use(isLoggedIn);
 
 // Employees page.
-router.get("/", cacheGet(["employees", "fnf", "loans", "tax"], 2 * MIN), listEmployees);
+router.get("/", cacheGet(["employees", "fnf", "loans"], 2 * MIN), listEmployees);
 // Dashboard > Today's birthdays.
 router.get("/birthdays", todaysBirthdays);
 // App logins page: every employee's app password state, and new first

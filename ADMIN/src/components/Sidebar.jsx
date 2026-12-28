@@ -178,17 +178,6 @@ export const MENU = [
           { key: "paySheet3", label: "Loans (BC365)" }
         ]
       },
-      // TDS on salary (pages/IncomeTax.jsx, pages/TaxRules.jsx).
-      {
-        key: "incomeTaxMenu",
-        label: "Income Tax",
-        icon: "tax",
-        items: [
-          { key: "tdsWorking", label: "TDS Working" },
-          { key: "taxDeclarations", label: "Tax Declarations" },
-          { key: "taxRules", label: "Tax Rules" }
-        ]
-      },
       // Full and final settlement: ON HOLD until HR decides the rules
       // (2026-12-10), so one entry to a blank page (FnfOnHold in App.jsx). To
       // bring it back, make this the dropdown again: key "fnfMenu", items

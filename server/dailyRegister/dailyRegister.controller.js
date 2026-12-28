@@ -8,7 +8,7 @@ import NightShiftStaff from "./models/NightShiftStaff.js";
 import { employeeMaster, monthRecords } from "./attendanceCache.js";
 import { headCounts } from "./headCountCache.js";
 import { memo } from "../utils/memo.js";
-import { employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
+import { cardCosecIds, employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
 import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
@@ -103,7 +103,8 @@ function todaySortKey() {
 }
 
 // Attendance Register (?absent=1): besides the rows with punches, an empty row
-// for every employee on the COSEC master on every day counted -- the picked
+// for every employee on the COSEC master that `wanted` lets through (those
+// with an HRMS employee card) on every day counted -- the picked
 // day, or the month up to today -- so the page can list who was absent. An
 // employee who left (inactive) gets rows only up to their leaving date, or
 // only days with punches when no leaving date is known.
@@ -178,10 +179,15 @@ async function getAttendance(req, res) {
     }
     const day = month ? null : toDisplayDate(date);
     const ids = scope ? new Set(scope.ids) : null;
+    // Attendance Register (?absent=1): only employees on the HRMS employee
+    // master (Employees page), not everyone on the COSEC machines. The Daily
+    // Register (punch log) still shows every punch.
+    const cards = req.query.absent === "1" ? await cardCosecIds() : null;
     const wanted = (id, rowDate) =>
       (!day || rowDate === day) &&
       (!employeeId || String(id) === String(employeeId)) &&
-      (!ids || ids.has(String(id)));
+      (!ids || ids.has(String(id))) &&
+      (!cards || cards.has(String(id)));
     const records = (await monthRecords(m, y)).filter((r) => wanted(r.ID, r.Date));
     // An employee on approved leave who did not punch gets a row too, so the
     // register shows the leave instead of leaving them out.

@@ -11,7 +11,7 @@
       "environment": "preview",
       "distribution": "internal",
       "android": { "buildType": "apk" },
-      "env": { "EXPO_PUBLIC_API_URL": "https://hrdk-hrms.onrender.com", "EXPO_PUBLIC_DEMO": "0" }
+      "env": { "EXPO_PUBLIC_API_URL": "https://hrmssss-hrdk.onrender.com", "EXPO_PUBLIC_DEMO": "0" }
     },
     "production": {
       "autoIncrement": true,

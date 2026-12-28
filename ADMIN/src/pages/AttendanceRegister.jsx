@@ -24,6 +24,7 @@ import {
 } from "../utils/attendanceMarks";
 import { exportMonthSummary } from "../utils/exportMonthSummary";
 import { exportMonthMatrix } from "../utils/exportMonthMatrix";
+import { changeSummary, planMonthUpload, readMonthSheet } from "../utils/importMonthMatrix";
 import {
   punchCount,
   totalWorkingText,
@@ -59,8 +60,8 @@ const STEP = 300;
 // (Absent: not on leave, weekly off or holiday). Punches arriving later drop
 // the automatic A.
 const markShown = (saved, kind) => saved?.mark ?? (kind === "Absent" ? "A" : "");
-// A leave type code (PL, CL ...), not P, H/D, A or no mark.
-const isLeaveMark = (mark) => Boolean(mark) && !["P", "H/D", "A"].includes(mark);
+// A leave type code (PL, SL ...), not P, H/D, OT, A or no mark.
+const isLeaveMark = (mark) => Boolean(mark) && !["P", "H/D", "OT", "A"].includes(mark);
 // Financial year of a "YYYY-MM" month: 2026 = April 2026 .. March 2027.
 const fyOfMonth = (month) => {
   const [y, m] = month.split("-").map(Number);
@@ -302,6 +303,7 @@ export default function AttendanceRegister() {
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const quiet = useRef(false); // the next load keeps the table on screen (live refresh)
+  const haveRows = useRef(false); // a load has put rows on screen
   const confirm = useConfirm();
   const isAdmin = user.role === "admin";
   const canMark = can("attendance.mark");
@@ -411,6 +413,66 @@ export default function AttendanceRegister() {
       });
     } finally {
       setSheetBusy(false);
+    }
+  }
+  // Upload month sheet: the downloaded day-by-day sheet, corrected in Excel,
+  // read back. Only cells that differ from the register become marks; they
+  // are saved after a confirm, 500 a call (PUT /attendance-marks/bulk).
+  const uploadInput = useRef(null);
+  const [uploadBusy, setUploadBusy] = useState("");
+  const [uploadNote, setUploadNote] = useState(null); // { text, problems: [text] }
+  async function uploadMonthSheet(file) {
+    if (!file || !month) return;
+    setMarksError("");
+    setUploadNote(null);
+    setUploadBusy("Reading…");
+    try {
+      const { cells } = await readMonthSheet(file);
+      const label = monthLabel(month);
+      const plan = planMonthUpload(cells, {
+        rows,
+        marks,
+        leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value),
+        month
+      });
+      if (!plan.changes.length) {
+        setUploadNote({
+          text: plan.otherMonth && !plan.same
+            ? `This sheet is for another month, not ${label}: nothing saved. Pick the sheet's month first.`
+            : `Nothing to change: the sheet matches ${label}'s register (${plan.same} cells checked).`,
+          problems: plan.problems
+        });
+        return;
+      }
+      const people = new Set(plan.changes.map((c) => c.employeeId)).size;
+      const ok = await confirm({
+        title: `Save ${plan.changes.length} mark${plan.changes.length > 1 ? "s" : ""} for ${people} employee${people > 1 ? "s" : ""} in ${label}?`,
+        message:
+          `${changeSummary(plan.changes)}. ${plan.same} cells already match and stay as they are.` +
+          (plan.problems.length ? ` ${plan.problems.length} problem${plan.problems.length > 1 ? "s" : ""} in the sheet will be left out (listed after saving).` : "") +
+          " A leave mark takes 1 day from that leave's balance.",
+        confirmLabel: "Save marks"
+      });
+      if (!ok) return;
+      let saved = 0;
+      const failed = [];
+      for (let at = 0; at < plan.changes.length; at += 500) {
+        setUploadBusy(`Saving ${Math.min(at + 500, plan.changes.length)} of ${plan.changes.length}…`);
+        const items = plan.changes.slice(at, at + 500).map(({ employeeId, date, mark }) => ({ employeeId, date, mark }));
+        const { data } = await api.put("/attendance-marks/bulk", { items });
+        saved += data.saved || 0;
+        failed.push(...(data.failed || []));
+      }
+      setUploadNote({
+        text: `${saved} mark${saved === 1 ? "" : "s"} saved for ${label}${failed.length ? `, ${failed.length} not saved` : ""}. Open Month summary for the month's calculation.`,
+        problems: [...failed.map((f) => `${f.employeeId}, ${displayFromIso(f.date)}, ${f.mark}: ${f.message}`), ...plan.problems]
+      });
+    } catch (err) {
+      setMarksError(`Upload not finished: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setUploadBusy("");
+      setMarksReload((n) => n + 1);
+      setBalanceReload((n) => n + 1);
     }
   }
   async function setMonthClosed(close) {
@@ -525,9 +587,18 @@ export default function AttendanceRegister() {
       .then(({ data }) => {
         if (cancelled) return;
         const next = data.records || [];
+        haveRows.current = next.length > 0;
         setRecords((previous) => (silent ? keepUnchanged(previous, next) : next));
       })
-      .catch((err) => !cancelled && setError(err.response?.data?.message || err.message))
+      .catch((err) => {
+        if (cancelled) return;
+        // A live refresh that fails (server restarting, slow database) keeps
+        // the rows already on screen: showing the error instead took the
+        // table away and, once the next refresh worked, put it back scrolled
+        // to the top. The next live refresh or Refresh tries again.
+        if (silent && haveRows.current) return;
+        setError(err.response?.data?.message || err.message);
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
@@ -821,8 +892,8 @@ export default function AttendanceRegister() {
               Month summary
             </button>
           </div>
-          {showSummary && can("attendance.export") && (
-            <div className="ar-export-buttons">
+          <div className="ar-export-buttons">
+            {showSummary && can("attendance.export") && (
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -831,17 +902,43 @@ export default function AttendanceRegister() {
               >
                 Export to Excel
               </button>
+            )}
+            {can("attendance.export") && (
               <button
                 type="button"
                 className="btn btn-ghost"
                 disabled={sheetBusy || !inView.length}
-                title="Day-by-day sheet (PR / WO / PH / AB / PL) with month totals, like the printed attendance sheet"
+                title="Day-by-day sheet (PR / P/2 / OT / WO / PH / AB / PL) with month totals, like the printed attendance sheet"
                 onClick={downloadMonthSheet}
               >
                 {sheetBusy ? "Preparing…" : "Download month sheet"}
               </button>
-            </div>
-          )}
+            )}
+            {canMark && !closed && (
+              <>
+                <input
+                  ref={uploadInput}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = ""; // the same file can be picked again
+                    uploadMonthSheet(file);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(uploadBusy) || loading || !rows.length}
+                  title="Fill the downloaded month sheet in Excel (PR, P/2, OT, AB, PL, SL per day) and upload it: every changed day is saved as a mark"
+                  onClick={() => uploadInput.current?.click()}
+                >
+                  {uploadBusy || "Upload month sheet"}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -864,6 +961,24 @@ export default function AttendanceRegister() {
         <div className="error-banner" role="alert">
           <span>{marksError}</span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMarksError("")}>
+            Dismiss
+          </button>
+        </div>
+      )}
+      {uploadNote && (
+        <div className="ar-month-state ar-upload-note" role="status">
+          <div>
+            <b>{uploadNote.text}</b>
+            {uploadNote.problems.length > 0 && (
+              <ul>
+                {uploadNote.problems.slice(0, 12).map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+                {uploadNote.problems.length > 12 && <li>and {uploadNote.problems.length - 12} more</li>}
+              </ul>
+            )}
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setUploadNote(null)}>
             Dismiss
           </button>
         </div>
@@ -971,7 +1086,7 @@ export default function AttendanceRegister() {
                   <tr className="ar-total-row">
                     <td colSpan={14}>
                       Day Salary total, {shown.length} {shown.length === 1 ? "row" : "rows"} shown
-                      {extraDays ? `, incl. ${shareText(extraDays)} extra ${extraDays > 1 ? "days" : "day"} for weekly off / holiday worked` : ""}
+                      {extraDays ? `, incl. ${shareText(extraDays)} extra ${extraDays > 1 ? "days" : "day"} for weekly off / holiday worked and OT` : ""}
                       {month ? "" : " (pick a Month and one employee for a month's total)"}
                     </td>
                     <td className="col-day-amount">{rupees(daySalaryTotal)}</td>

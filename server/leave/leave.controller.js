@@ -1,6 +1,6 @@
-import Employee from "../dailyRegister/models/Employee.js";
-import { registerScope } from "../dailyRegister/registerScope.js";
-import { ourStatuses, withOurStatus } from "../dailyRegister/employeeStatus.js";
+import EmployeeProfile from "../employee/models/EmployeeProfile.js";
+import { profileInScope, registerScope } from "../dailyRegister/registerScope.js";
+import { isWorkingOn, openExitOf } from "../utils/salaryFormulas.js";
 import User from "../users/models/User.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { DEFAULT_LEAVE_TYPES, FIXED_LEAVE_CODES, LeaveAdjustment, LeaveApplication, LeaveQuota, LeaveType } from "./models/Leave.js";
@@ -46,8 +46,8 @@ async function scopeIds(req) {
 }
 
 // Every type: the built-in ones first (PL, CL, SL, LWP; always there, only
-// their days, In use and Attendance Register button change; LWP is always in
-// use), then those HR added, oldest first. Each has fixed: true / false,
+// their days, In use and Attendance Register button change; LWP has
+// no yearly limit), then those HR added, oldest first. Each has fixed: true / false,
 // payShare (1, 0.5 or 0) and inRegister. Earned Leave (EL) from before is the
 // same leave as PL: renamed once, with any applications and adjustments that used it.
 export async function allTypes() {
@@ -59,8 +59,6 @@ export async function allTypes() {
   for (const type of DEFAULT_LEAVE_TYPES) {
     if (!(await LeaveType.exists({ code: type.code }))) await LeaveType.create(type).catch(() => {});
   }
-  // LWP is the unpaid fallback: always in use. (PL, CL and SL may be switched off.)
-  await LeaveType.updateOne({ code: "LWP", active: false }, { $set: { active: true } });
   const types = await LeaveType.find({}, { _id: 0, __v: 0, updatedAt: 0 }).sort({ createdAt: 1 }).lean();
   const strip = ({ createdAt, ...t }) => {
     const payShare = PAY_SHARES.includes(t.payShare) ? t.payShare : t.paid ? 1 : 0;
@@ -122,7 +120,7 @@ export const createType = handle(async (req, res) => {
 });
 
 // PUT /api/leave/types/:code -- built-in types: { yearlyDays?, active?,
-// inRegister? } (LWP: inRegister only; it has no limit and is always in use);
+// inRegister? } (LWP: active and inRegister only; it has no limit);
 // added types: { name?, yearlyDays?, payShare?, active?, inRegister? }.
 export const updateType = handle(async (req, res) => {
   await allTypes();
@@ -132,12 +130,12 @@ export const updateType = handle(async (req, res) => {
   const fields = builtIn
     ? typeFields(
         code === "LWP"
-          ? { inRegister: body.inRegister }
+          ? { active: body.active, inRegister: body.inRegister }
           : { yearlyDays: body.yearlyDays, active: body.active, inRegister: body.inRegister },
         { creating: false }
       )
     : typeFields(body, { creating: false });
-  if (!Object.keys(fields).length) fail(400, code === "LWP" ? "Leave Without Pay has no limit and is always in use" : "Nothing to change");
+  if (!Object.keys(fields).length) fail(400, code === "LWP" ? "Leave Without Pay has no limit" : "Nothing to change");
   const done = await LeaveType.updateOne({ code }, { $set: fields });
   if (!done.matchedCount) fail(404, `No leave type ${req.params.code}`);
   res.json({ types: await allTypes() });
@@ -145,33 +143,38 @@ export const updateType = handle(async (req, res) => {
 
 // ---------- employees ----------
 
-// GET /api/leave/employees -> [{ employeeId, name, department, section }],
-// the COSEC master's active employees this user may handle.
+// Today in India as "YYYY-MM-DD" (Render's clock is UTC).
+const todayInIndia = () => new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+// Who gets leave: the active employees of the HRMS employee master (Employees
+// page), not the COSEC machine's list -- HR's choice, 2026-12-26. Leave is
+// kept under the COSEC ID (the card's Matrix ID, initialsNo), the employee
+// code when a card has none. Only this user's departments when they are
+// limited to some. -> [{ employeeId, name, department, section }] by name.
+async function leaveEmployees(req) {
+  const today = todayInIndia();
+  const [profiles, scope] = await Promise.all([
+    EmployeeProfile.find({}, { _id: 0, employeeId: 1, initialsNo: 1, name: 1, department: 1, subDepartment: 1, joiningDate: 1, exits: 1 }).lean(),
+    registerScope(req)
+  ]);
+  const ids = scope && new Set(scope.ids);
+  const seen = new Set();
+  return profiles
+    .filter((p) => !openExitOf(p) || isWorkingOn(p, today))
+    .filter((p) => !scope || profileInScope(scope, ids, p))
+    .map((p) => ({
+      employeeId: String(p.initialsNo || p.employeeId || "").trim(),
+      name: p.name || "",
+      department: p.department || "",
+      section: p.subDepartment || ""
+    }))
+    .filter((e) => e.employeeId && !seen.has(e.employeeId) && seen.add(e.employeeId))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// GET /api/leave/employees -> [{ employeeId, name, department, section }]
 export const listEmployees = handle(async (req, res) => {
-  const ids = await scopeIds(req);
-  const rows = await Employee.find(ids ? { employeeId: { $in: [...ids] } } : {}, {
-    _id: 0,
-    employeeId: 1,
-    name: 1,
-    department: 1,
-    section: 1,
-    isActive: 1,
-    leavingDate: 1
-  }).lean();
-  // HR's own Active / Left (COSEC Employees page) over the COSEC flag.
-  const statuses = await ourStatuses();
-  res.json(
-    rows
-      .map((row) => withOurStatus(row, statuses))
-      .filter((row) => row.isActive !== false && !row.leavingDate)
-      .map((row) => ({
-        employeeId: String(row.employeeId),
-        name: row.name || "",
-        department: row.department || "",
-        section: row.section || ""
-      }))
-      .sort((a, b) => a.name.localeCompare(b.name))
-  );
+  res.json(await leaveEmployees(req));
 });
 
 // ---------- applications ----------
@@ -267,7 +270,7 @@ export async function checkRegisterLeave(employeeId, date, code) {
   fail(
     400,
     `${b.left > 0 ? `Only ${b.left}` : "No"} ${code} left in ${year} (${Math.max(0, b.left)} of ${total} days)` +
-      `${b.left > 0 ? ", but a mark takes 1 day" : ""}. Mark A or LWP instead, or add days in Leave > Leave Balances.`
+      `${b.left > 0 ? ", but a mark takes 1 day" : ""}. Mark A instead, or add days in Leave > Leave Balances.`
   );
 }
 
@@ -282,7 +285,7 @@ export const applyLeave = handle(async (req, res) => {
   if (!employeeId) fail(400, "Pick the employee");
   const ids = await scopeIds(req);
   if (ids && !ids.has(employeeId)) fail(403, "This employee is outside your department");
-  const employee = await Employee.findOne({ employeeId }, { _id: 0, name: 1, department: 1, section: 1 }).lean();
+  const employee = (await leaveEmployees(req)).find((e) => e.employeeId === employeeId);
   if (!employee) fail(404, `No employee ${employeeId}`);
 
   const type = (await allTypes()).find((t) => t.code === body.type);
@@ -376,9 +379,9 @@ export const listBalances = handle(async (req, res) => {
   const fyStart = `${fy}-04-01`;
   const fyEnd = `${fy + 1}-03-31`;
 
-  const [types, employees, apps, adjustments, quotas, statuses, marks] = await Promise.all([
+  const [types, employees, apps, adjustments, quotas, marks] = await Promise.all([
     allTypes(),
-    Employee.find(idFilter, { _id: 0, employeeId: 1, name: 1, department: 1, section: 1, isActive: 1, leavingDate: 1 }).lean(),
+    leaveEmployees(req),
     LeaveApplication.find({
       ...idFilter,
       status: { $in: ["Pending", "Approved"] },
@@ -387,7 +390,6 @@ export const listBalances = handle(async (req, res) => {
     }).lean(),
     LeaveAdjustment.find({ ...idFilter, fy }).lean(),
     LeaveQuota.find(idFilter, { _id: 0, employeeId: 1, type: 1, days: 1 }).lean(),
-    ourStatuses(),
     registerLeaveMarks({ ...idFilter, date: { $gte: fyStart, $lte: fyEnd } })
   ]);
   const ownDays = new Map(quotas.map((q) => [`${q.employeeId}|${q.type}`, q.days]));
@@ -405,10 +407,8 @@ export const listBalances = handle(async (req, res) => {
   const adjust = new Map(adjustments.map((a) => [`${a.employeeId}|${a.type}`, a]));
 
   const rows = employees
-    .map((e) => withOurStatus(e, statuses))
-    .filter((e) => e.isActive !== false && !e.leavingDate)
     .map((e) => {
-      const id = String(e.employeeId);
+      const id = e.employeeId;
       const balances = {};
       for (const type of types) {
         const extra = adjust.get(`${id}|${type.code}`);
@@ -429,9 +429,8 @@ export const listBalances = handle(async (req, res) => {
           left: limited ? quota + (extra?.days || 0) - taken - pending : null
         };
       }
-      return { employeeId: id, name: e.name || "", department: e.department || "", section: e.section || "", balances };
-    })
-    .sort((a, b) => a.name.localeCompare(b.name));
+      return { ...e, balances };
+    });
 
   res.json({ fy, types, rows });
 });

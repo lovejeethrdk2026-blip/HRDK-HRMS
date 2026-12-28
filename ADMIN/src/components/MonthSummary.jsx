@@ -10,6 +10,7 @@ export default function MonthSummary({ summary, titles = {}, seeSalary }) {
   const columns = [
     { key: "P", label: "P", title: "Present: marked P, or punched with no mark (working days)" },
     { key: "H/D", label: "H/D", title: "Half day" },
+    { key: "OT", label: "OT", title: "Overtime days: paid double (1 + 1 extra day)" },
     { key: "A", label: "A", title: "Absent: marked A, or no punch and no mark" },
     ...codes.map((code) => ({ key: code, label: code, title: titles[code] || code })),
     { key: "WO", label: "Weekly off", title: "Weekly off not worked (paid)" },
@@ -36,8 +37,8 @@ export default function MonthSummary({ summary, titles = {}, seeSalary }) {
                 </th>
               ))}
               <th className="col-count" title="Weekly off or holiday worked (P or H/D): paid 1 + 1 extra day (H/D 1 + ½)">Off day worked</th>
-              <th className="col-count" title="Extra days paid for weekly off / holiday worked">Extra days</th>
-              <th className="col-count" title="Days paid: P 1, H/D ½, A 0, leave as its type pays, weekly off and holiday 1, off day worked 1 + extra">
+              <th className="col-count" title="Extra days paid for weekly off / holiday worked and for OT days">Extra days</th>
+              <th className="col-count" title="Days paid: P 1, H/D ½, OT 2, A 0, leave as its type pays, weekly off and holiday 1, off day worked 1 + extra">
                 Paid days
               </th>
               {seeSalary && (

@@ -29,7 +29,6 @@ import roleRoutes from "./roles/roles.route.js";
 import driveRoutes from "./drive/drive.route.js";
 import leaveRoutes from "./leave/leave.route.js";
 import loanRoutes from "./loan/loan.route.js";
-import taxRoutes from "./tax/tax.route.js";
 import fnfRoutes from "./fnf/fnf.route.js";
 import holidayRoutes from "./holidays/holidays.route.js";
 import payrollSettingsRoutes from "./payrollSettings/payrollSettings.route.js";
@@ -96,7 +95,6 @@ app.use("/api/paysheets", paySheetRoutes);
 app.use("/api/drive", driveRoutes);
 app.use("/api/leave", leaveRoutes);
 app.use("/api/loans", loanRoutes); // Employee Loan page: loan requests from the app
-app.use("/api/tax", taxRoutes); // Income Tax: TDS on salary working, declarations, tax rules
 app.use("/api/fnf", fnfRoutes); // F&F Settlement: full and final settlement of employees who left
 // Company holidays: Diwali, Holi, 15 August ... (Holidays page).
 app.use("/api/holidays", holidayRoutes);

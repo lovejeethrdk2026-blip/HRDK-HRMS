@@ -11,6 +11,7 @@ import { AttendanceMark, AttendanceMonth, FIXED_MARKS } from "./models/Attendanc
 // Attendance Register marks, saved (models/AttendanceMark.js):
 //   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks + whether it is closed
 //   PUT  /api/attendance-marks                    { employeeId, date, mark } saves one mark
+//   PUT  /api/attendance-marks/bulk               { items: [...] } saves many (month sheet upload)
 //   POST /api/attendance-marks/months/:month/close    locks the month's marks
 //   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again
 // A user with Daily Register departments (Users page) sees and marks only
@@ -111,6 +112,78 @@ router.put("/", allowed("attendance.mark"), async (req, res, next) => {
       { upsert: true, new: true, setDefaultsOnInsert: true }
     ).lean();
     res.json(toMark(doc));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PUT /api/attendance-marks/bulk { items: [{ employeeId, date, mark }] } -- many
+// marks at once (Attendance Register > Upload month sheet), at most 1000 a
+// call. Same rules as one mark: the user's departments, an open month, a mark
+// or a leave type in use, and a leave mark needs 1 day left. A mark that
+// cannot be saved is reported, the rest are saved:
+// -> { saved, failed: [{ employeeId, date, mark, message }] }.
+router.put("/bulk", allowed("attendance.mark"), async (req, res, next) => {
+  try {
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!items.length) return res.status(400).json({ message: "Nothing to save" });
+    if (items.length > 1000) return res.status(400).json({ message: "At most 1000 marks at once" });
+
+    const [scope, leaveCodes, closedMonths, by] = await Promise.all([
+      registerScope(req),
+      LeaveType.distinct("code", { active: { $ne: false } }),
+      AttendanceMonth.distinct("month", { closed: true }),
+      userName(req)
+    ]);
+    const wantedIds = [...new Set(items.map((item) => String(item?.employeeId ?? "").trim()).filter(Boolean))];
+    const known = new Set(
+      scope ? scope.ids : (await Employee.distinct("employeeId", { employeeId: { $in: wantedIds } })).map(String)
+    );
+
+    const failed = [];
+    const plain = []; // P, H/D, OT, A or cleared
+    const leave = []; // a leave type code: checked against the balance one by one
+    const seen = new Set();
+    for (const item of items) {
+      const row = {
+        employeeId: String(item?.employeeId ?? "").trim(),
+        date: String(item?.date ?? "").trim(),
+        mark: String(item?.mark ?? "").trim()
+      };
+      const refuse = (message) => failed.push({ ...row, message });
+      if (!row.employeeId) refuse("No employee ID");
+      else if (!realDate(row.date)) refuse("Not a date (YYYY-MM-DD)");
+      else if (seen.has(`${row.employeeId}|${row.date}`)) refuse("This day is in the upload twice");
+      else if (!known.has(row.employeeId)) refuse(scope ? "This employee is not in your department" : "Employee not found");
+      else if (closedMonths.includes(row.date.slice(0, 7))) refuse(`${row.date.slice(0, 7)} is closed`);
+      else if (row.mark && !FIXED_MARKS.includes(row.mark) && !leaveCodes.includes(row.mark)) {
+        refuse(`${row.mark} is not an attendance mark or a leave type in use`);
+      } else {
+        seen.add(`${row.employeeId}|${row.date}`);
+        (row.mark && !FIXED_MARKS.includes(row.mark) ? leave : plain).push(row);
+      }
+    }
+
+    const save = ({ employeeId, date, mark }) => ({
+      updateOne: { filter: { employeeId, date }, update: { $set: { mark, by } }, upsert: true }
+    });
+    // Plain marks first: one that replaces a leave mark gives that day back.
+    if (plain.length) await AttendanceMark.bulkWrite(plain.map(save), { ordered: false });
+    let saved = plain.length;
+    // Oldest first, each saved before the next is checked, so the balance
+    // counts the days this upload has already taken.
+    leave.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    for (const row of leave) {
+      try {
+        await checkRegisterLeave(row.employeeId, row.date, row.mark);
+        await AttendanceMark.bulkWrite([save(row)]);
+        saved += 1;
+      } catch (error) {
+        if (!error.status) throw error;
+        failed.push({ ...row, message: error.message });
+      }
+    }
+    res.json({ saved, failed });
   } catch (error) {
     next(error);
   }

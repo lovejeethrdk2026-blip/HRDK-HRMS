@@ -278,7 +278,7 @@ export function computeFnf(a) {
   if (loan.error && !loanEntered) warnings.push(`Loan balance not read from BC365 (${loan.error}). Enter it by hand if any.`);
 
   // ---- income tax ----
-  add("deduction", "tds", "Income tax (TDS)", 0, "Enter if tax is due (Income Tax > TDS Working)");
+  add("deduction", "tds", "Income tax (TDS)", 0, "Enter if tax is due");
 
   // ---- lines HR added ----
   for (const x of a.extras || []) {

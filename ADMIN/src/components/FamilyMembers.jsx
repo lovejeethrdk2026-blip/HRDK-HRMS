@@ -136,18 +136,21 @@ export default function FamilyMembers({
               <span className="ae-family-rel" role="cell">
                 {LABELS[row.relation]}
               </span>
+              <label className="ae-fam-cell ae-fam-name" role="cell">
+                <span className="detail-label ae-fam-label">Name</span>
               <input
                 className="detail-input"
-                role="cell"
                 aria-label={`${LABELS[row.relation]} name`}
                 placeholder="Name (leave blank if none)"
                 required={needsName}
                 value={row.name}
                 onChange={(e) => update(i, "name", e.target.value)}
               />
+              </label>
+              <label className="ae-fam-cell ae-fam-aad" role="cell">
+                <span className="detail-label ae-fam-label">Aadhaar no.</span>
               <input
                 className="detail-input"
-                role="cell"
                 inputMode="numeric"
                 maxLength={12}
                 pattern="\d{12}"
@@ -157,9 +160,11 @@ export default function FamilyMembers({
                 value={row.aadhaar}
                 onChange={(e) => update(i, "aadhaar", e.target.value.replace(/\D/g, ""))}
               />
+              </label>
+              <label className="ae-fam-cell ae-fam-phone" role="cell">
+                <span className="detail-label ae-fam-label">Phone no.</span>
               <input
                 className="detail-input"
-                role="cell"
                 type="tel"
                 inputMode="numeric"
                 maxLength={10}
@@ -170,6 +175,9 @@ export default function FamilyMembers({
                 value={row.mobile}
                 onChange={(e) => update(i, "mobile", e.target.value.replace(/\D/g, ""))}
               />
+              </label>
+              <div className="ae-fam-cell ae-fam-doc" role="cell">
+                <span className="detail-label ae-fam-label">Aadhaar card</span>
               <RowUpload
                 title={title}
                 label="Upload Aadhaar"
@@ -179,21 +187,26 @@ export default function FamilyMembers({
                 pending={pendingDocs}
                 onPendingChange={onPendingDocsChange}
               />
+              </div>
+              <label className="ae-fam-cell ae-fam-dob" role="cell">
+                <span className="detail-label ae-fam-label">Date of birth</span>
               <input
                 className="detail-input"
-                role="cell"
                 type="date"
                 max={today}
                 aria-label={`${LABELS[row.relation]} date of birth`}
                 value={row.dob}
                 onChange={(e) => update(i, "dob", e.target.value)}
               />
-              <span className="ae-family-age" role="cell">
-                {age == null ? "—" : age}
+              </label>
+              <span className="ae-fam-cell ae-fam-age" role="cell">
+                <span className="detail-label ae-fam-label">Age</span>
+                <span className="ae-family-age">{age == null ? "—" : age}</span>
               </span>
+              <label className="ae-fam-cell ae-fam-live" role="cell">
+                <span className="detail-label ae-fam-label">Lives with employee</span>
               <select
                 className="detail-input"
-                role="cell"
                 aria-label={`${LABELS[row.relation]} lives with employee`}
                 value={row.residing}
                 onChange={(e) => update(i, "residing", e.target.value)}
@@ -202,11 +215,13 @@ export default function FamilyMembers({
                 <option value="Yes">Yes</option>
                 <option value="No">No</option>
               </select>
-              <span role="cell">
+              </label>
+              <span className="ae-fam-cell ae-fam-cover" role="cell">
+                <span className="detail-label ae-fam-label">ESIC cover</span>
                 <span className={`ae-family-cover${cover === "Yes" ? " is-yes" : ""}`}>{cover}</span>
                 {why && <span className="ae-field-note">{why}</span>}
               </span>
-              <span role="cell">
+              <span className="ae-fam-rm" role="cell">
                 {row.relation === "Child" && (
                   <button
                     type="button"

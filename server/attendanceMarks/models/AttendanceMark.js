@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-// Attendance Register marks picked by hand (P, H/D, A or a leave type code
+// Attendance Register marks picked by hand (P, H/D, OT, A or a leave type code
 // such as CL), one per employee per day. Only hand picks are stored: a day
 // nobody marked keeps its automatic mark (punch = P, no punch = A, Leave page
 // leave, weekly off, holiday), worked out again each time the register opens.
@@ -23,7 +23,8 @@ export const AttendanceMark = mongoose.model("AttendanceMark", attendanceMarkSch
 
 // Marks that are not leave. Any other mark is a leave type code, taken from
 // that employee's leave balance (server/leave/leaveDays.js registerLeaveUse).
-export const FIXED_MARKS = ["P", "H/D", "A"];
+// OT = overtime day: present, paid double (HR, 2026-12-26).
+export const FIXED_MARKS = ["P", "H/D", "OT", "A"];
 
 // A closed month (Attendance Register "Close month"): its marks are locked
 // until an admin reopens it. month is "YYYY-MM". No document = open.

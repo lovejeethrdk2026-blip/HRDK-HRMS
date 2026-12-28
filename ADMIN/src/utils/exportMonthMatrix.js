@@ -6,9 +6,10 @@ import { daysInMonthOf, displayFromIso, monthLabel, monthSummary } from "./atten
 // employee, then one column per day with a code, then the month totals.
 //   Codes: PR present, P/2 half day, WO weekly off, PH holiday, AB absent, and
 //   the leave code for a leave day (PL, CL, ML, ...). A day worked on a weekly
-//   off or holiday shows PR (the extra shows under OT).
+//   off or holiday shows PR (the extra shows under OT). A day marked OT
+//   (overtime, double pay) shows OT: counted in PR, its extra day under OT.
 //   Totals: HD half days, PR present+holiday, WO weekly off, one column per
-//   leave code in use, AB absent, OT extra days from off-day work, TTL paid
+//   leave code in use, AB absent, OT extra days from off-day work and OT days, TTL paid
 //   days (matches the Month summary's Paid days).
 
 const MONTH_ABBR = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -28,6 +29,7 @@ const orderLeaves = (codes) =>
 
 // The code shown in a day cell. mark = the saved/automatic mark ("" when none).
 function cellCode(mark, kind, doc) {
+  if (mark === "OT") return "OT";
   const worked = mark ? mark === "P" || mark === "H/D" : kind === "Present";
   if (worked) return mark === "H/D" ? "P/2" : "PR";
   if (mark === "A") return "AB";
@@ -90,7 +92,7 @@ export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, pro
   const body = ordered.map((line) => {
     const profile = profiles.get(String(line.id)) || {};
     const dayMap = grid.get(String(line.id)) || {};
-    const present = (line.counts.P || 0) + (line.counts.HO || 0) + line.offWorked;
+    const present = (line.counts.P || 0) + (line.counts.OT || 0) + (line.counts.HO || 0) + line.offWorked;
     return [
       line.id,
       line.name,

@@ -3088,6 +3088,11 @@ tbody tr:hover td.ps-sticky {
   gap: 14px 18px;
 }
 
+/* Four across: Emergency contact, one contact (name, no., relation, address) per row. */
+.ae-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .ae-grid .detail-row {
   display: flex;
   flex-direction: column;
@@ -6513,6 +6518,22 @@ tbody tr:hover td.ps-sticky {
   display: block;
 }
 
+/* One value of a member. Its name shows on top when the header row is hidden. */
+.ae-fam-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ae-fam-cell .detail-input {
+  height: 38px;
+}
+
+.ae-fam-label {
+  display: none;
+}
+
 /* Address of a member who does not live with the employee, under their row. */
 .ae-family-address {
   grid-column: 2 / -1;
@@ -6522,7 +6543,7 @@ tbody tr:hover td.ps-sticky {
    number and Upload side by side, its files under them. Wraps when narrow. */
 .ae-ids {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-items: start;
   gap: 14px 18px;
   margin-bottom: 18px;
@@ -6548,6 +6569,24 @@ tbody tr:hover td.ps-sticky {
 
 .ae-id-row .detail-input {
   height: 38px;
+}
+
+/* An upload with no number (Experience letter, Resume): the button under its name. */
+.ae-id-only .ae-slot-btn {
+  justify-self: start;
+  min-height: 38px;
+}
+
+@media (max-width: 1100px) {
+  .ae-ids {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ae-ids {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* The upload's button and files take their own places in the grid above. */
@@ -6586,10 +6625,10 @@ tbody tr:hover td.ps-sticky {
 /* A section's own document under its fields (Bank details > passbook). */
 .ae-section-doc {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 14px;
-  margin-top: 16px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  margin-top: 14px;
 }
 
 /* An upload next to its number (family Aadhaar, ID proofs) and its files. */
@@ -6713,30 +6752,100 @@ button.ae-family-file-name {
   font-weight: 600;
 }
 
-/* Narrower screens: Relation, Name, Aadhaar and phone on the first line; the
-   upload, date of birth, age, ESIC cover and Remove under them. */
+/* Narrower screens: no header row. Each member is a block of two lines with
+   the name of every value on top of it:
+   relation | name     | Aadhaar no. | phone no.   | date of birth
+   (Remove) | Aadhaar  | age         | lives with  | ESIC cover */
 @media (max-width: 1580px) {
-  .ae-family-row {
-    grid-template-columns: 100px repeat(3, minmax(0, 1fr));
-  }
-
-  .ae-family-doc {
-    grid-column: span 2;
+  .ae-family-table {
+    gap: 0;
   }
 
   .ae-family-head {
     display: none;
   }
 
-  .ae-family-row:not(.ae-family-head) {
-    padding-bottom: 8px;
-    border-bottom: 1px solid var(--border);
+  .ae-family-row {
+    grid-template-columns: 100px repeat(4, minmax(0, 1fr));
+    grid-template-areas:
+      "rel name aad phone dob"
+      "rel doc age live cover";
+    align-items: start;
+    gap: 14px 18px;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--row-line);
+  }
+
+  .ae-family-row:first-of-type,
+  .ae-family-head + .ae-family-row {
+    padding-top: 4px;
+  }
+
+  .ae-fam-label {
+    display: block;
+  }
+
+  .ae-family-rel {
+    grid-area: rel;
+    align-self: start;
+    padding-top: 28px;
+    font-weight: 600;
+  }
+
+  .ae-fam-rm {
+    grid-area: rel;
+    align-self: end;
+  }
+
+  .ae-fam-name { grid-area: name; }
+  .ae-fam-aad { grid-area: aad; }
+  .ae-fam-phone { grid-area: phone; }
+  .ae-fam-dob { grid-area: dob; }
+  .ae-fam-doc { grid-area: doc; }
+  .ae-fam-age { grid-area: age; }
+  .ae-fam-live { grid-area: live; }
+  .ae-fam-cover { grid-area: cover; }
+
+  .ae-fam-age .ae-family-age,
+  .ae-fam-cover .ae-family-cover {
+    align-self: flex-start;
+    margin-top: 8px;
+  }
+
+  .ae-fam-doc .ae-slot-btn {
+    min-height: 38px;
   }
 }
 
 @media (max-width: 760px) {
   .ae-family-row {
     grid-template-columns: 1fr 1fr;
+    grid-template-areas: none;
+  }
+
+  .ae-family-row > * {
+    grid-area: auto;
+  }
+
+  .ae-family-rel {
+    grid-column: 1 / -1;
+    padding-top: 0;
+  }
+
+  .ae-family-address {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1100px) {
+  .ae-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .ae-grid-4 {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -8780,6 +8889,7 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .mark-btn-pl.active { background: var(--teal-soft); color: var(--teal); border-color: rgba(35, 83, 71, 0.3); }
 .mark-btn-ml.active { background: #efe9fb; color: #6b45b8; border-color: #d3c4f1; }
 .mark-btn-cl.active { background: #e6f0fa; color: #1f63a6; border-color: #bcd5ee; }
+.mark-btn-ot.active { background: #fdebf3; color: #b0246b; border-color: #f1bdd6; }
 .ar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 6px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-size: 13px; color: var(--text-muted); }
 .ar-legend-title { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-faint); }
 .ar-legend-item { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
@@ -8791,6 +8901,7 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-dot-pl { background: var(--teal); }
 .ar-dot-ml { background: #6b45b8; }
 .ar-dot-cl { background: #1f63a6; }
+.ar-dot-ot { background: #b0246b; }
 
 /* ============================ Income Tax (TDS) ============================ */
 .tax-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
@@ -8868,28 +8979,9 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 @media (max-width: 1100px) { .tax-summary, .tax-tds-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tax-rules-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .tax-summary, .tax-tds-strip, .tax-fields { grid-template-columns: 1fr; } .tax-rule { flex-wrap: wrap; } }
 
-/* Add Employee > Salary structure: TDS check under the salary split. */
-.ae-tds .ae-salary-title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ae-tds-lead { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; color: var(--text); }
-.ae-tds-yes .ae-tds-lead { color: var(--warn); }
-.ae-tds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin: 0; }
-.ae-tds-grid > div { padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
-.ae-tds-grid dt { font-size: 11px; color: var(--text-muted); }
-.ae-tds-grid dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
-.ae-tds-flags { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
-.ae-tds-flags li { padding: 6px 10px; border-radius: var(--radius-sm); background: var(--hover); color: var(--text-muted); }
-.ae-tds-flags .ae-tds-flag-error { background: var(--bad-soft); color: var(--bad); font-weight: 600; }
-.ae-tds-flags .ae-tds-flag-warn { background: var(--warn-soft); color: var(--warn); }
-.ae-tds-note { margin: 8px 0 0; font-size: 11.5px; color: var(--text-faint); }
 .tax-proof { display: block; margin-top: 3px; font-size: 11.5px; color: var(--text-faint); }
 .tax-proof a { color: var(--teal); font-weight: 600; }
 .tax-lock { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; font-size: 13px; color: var(--text); }
-.ae-tds-short .ae-tds-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-weight: 500; color: var(--text); }
-.ae-tds-prev { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 10px 0 0; padding: 10px 12px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
-.ae-tds-prev-title { flex: 1 1 100%; font-size: 12px; font-weight: 600; color: var(--text-muted); }
-.ae-tds-prev label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--text-muted); }
-.ae-tds-prev .detail-input { width: 170px; }
-.ae-tds-grid .ae-tds-inhand { border-color: var(--teal); background: var(--teal-soft); }
 /* Attendance Register: per-day amount (monthly CTC ÷ days in the month). */
 .ar-table .col-day-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
 .ar-table .col-day-amount .day-amount-sub { display: block; font-size: 11px; font-weight: 400; color: var(--text-faint); }
@@ -9044,6 +9136,9 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ar-month-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); font-size: 13px; color: var(--text-muted); }
 .ar-month-state b { color: var(--text); }
 .ar-month-state.is-closed { border-color: #f3c7aa; background: #fff8f2; }
+/* Upload month sheet: what was saved, and the sheet's cells that were not. */
+.ar-upload-note { align-items: flex-start; justify-content: space-between; }
+.ar-upload-note ul { margin: 6px 0 0; padding-left: 18px; font-size: 12.5px; }
 .ar-view-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; }
 .ar-export-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .ar-view-bar .segmented { display: inline-flex; gap: 2px; }
@@ -9095,3 +9190,31 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 /* App logins > Login status tab (components/AppLoginStatus.jsx) */
 .al-phone-name { font-weight: 600; }
 .als-phones-total { align-self: center; margin-left: 4px; }
+
+/* Add Employee: field names dark and bold so they read easily, with a little
+   room between a name and its box. */
+.ae-card .detail-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ae-card .ae-grid .detail-row,
+.ae-card .ae-fam-cell,
+.ae-card .ae-section-doc {
+  gap: 5px;
+}
+
+.ae-card .ae-id-row {
+  row-gap: 5px;
+}
+
+.ae-card .ae-card-title {
+  font-size: 16px;
+}
+
+.ae-card .ae-family-rel {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+}

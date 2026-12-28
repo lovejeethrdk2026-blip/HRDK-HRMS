@@ -497,7 +497,7 @@ function ApplyDialog({ types, employees, onClose, onSaved }) {
             <b>
               {left} → {Math.round((left - days) * 10) / 10}
             </b>
-            <small>{short ? "Not enough left: approve as LWP or adjust the balance" : "after this leave"}</small>
+            <small>{short ? "Not enough left: adjust the balance first" : "after this leave"}</small>
           </div>
         )}
       </div>
@@ -1073,9 +1073,7 @@ function LeaveTypes({ types, onSaved, can }) {
                     )}
                   </td>
                   <td>
-                    {unlimited ? (
-                      <span className="lv-types-muted">Always</span>
-                    ) : editable ? (
+                    {editable ? (
                       <Switch label={`${t.name} in use`} value={t.active} disabled={saving === t.code} onChange={(on) => save(t, { active: on })} />
                     ) : (
                       <span>{t.active ? "Yes" : "No"}</span>
@@ -1136,7 +1134,7 @@ function LeaveTypes({ types, onSaved, can }) {
           <b>Attendance Register</b> puts the leave on the register&apos;s mark buttons; its pay decides that day&apos;s salary there.
         </li>
         <li>
-          <b>In use</b> off hides the leave from applying and from the app. LWP (leave without pay) is always in use.
+          <b>In use</b> off hides the leave from applying and from the app.
         </li>
       </ul>
 
