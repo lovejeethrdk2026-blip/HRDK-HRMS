@@ -100,8 +100,9 @@ export function ExitForm({ employee, onDone, onCancel }) {
     <form className="st-form" onSubmit={submit}>
       <h3 className="ss-group-title">Employee leaving</h3>
       <p className="st-note">
-        From the day after the last working day they show as Inactive. Their record and history are kept; nothing is
-        deleted. Rejoin or Undo exit later if needed.
+        From the day after the last working day they show as Inactive, and as Left in Daily Register &gt; COSEC
+        Employees, so attendance and salary stop there too. Their record and history are kept; nothing is deleted.
+        Rejoin or Undo exit later if needed.
       </p>
       <div className="st-fields">
         <Row label="Exit type" required>

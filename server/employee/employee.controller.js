@@ -21,6 +21,8 @@ import { moveOtherId } from "./idProofs.js";
 import { duplicateAnswer, findDuplicates } from "./duplicates.js";
 import { renameInDrive } from "./employeeDocuments.js";
 import { fnfBlocksUndo } from "../fnf/fnf.controller.js";
+import { carryExitOver } from "../dailyRegister/exitStatus.js";
+import User from "../users/models/User.js";
 
 // Only the employee code and name are required (the record is keyed by the
 // code): path -> label for the "... is required" message. Every other field
@@ -1012,6 +1014,22 @@ function historiesOf(employee) {
   ].map(([field, history, label]) => [field, history.map((entry) => ({ ...entry })), label]);
 }
 
+// Answers with the saved record, and in cosecStatus whether the exit reached the
+// COSEC Employees list too (exitStatus.js): "left", "active", "missing" (not on
+// the COSEC master) or "failed". The exit itself is already saved by then, so a
+// failure here is reported, not thrown.
+async function sendWithCosec(req, res, employee, left) {
+  let cosecStatus;
+  try {
+    const by = (await User.findById(req.session?.userId, { username: 1 }).lean())?.username || "";
+    cosecStatus = await carryExitOver(employee, left, by);
+  } catch (error) {
+    console.error(`Exit of ${employee.employeeId} not carried to COSEC Employees:`, error.message);
+    cosecStatus = "failed";
+  }
+  res.json({ ...employee.toObject(), cosecStatus });
+}
+
 // POST /api/employees/:employeeId/exit  Body { exitType, resignationDate,
 // lastWorkingDay ("DD-MM-YYYY"), reason, noticeServed, rehireEligible ("Yes" /
 // "No"), remark }. Closes the state, department and pay histories on the last
@@ -1071,7 +1089,7 @@ async function exitEmployee(req, res) {
     }
   ];
   await employee.save();
-  res.json(employee.toObject());
+  await sendWithCosec(req, res, employee, { on: lastWorkingDay, exitType });
 }
 
 // POST /api/employees/:employeeId/rejoin  Body { rejoinDate ("DD-MM-YYYY"),
@@ -1100,7 +1118,7 @@ async function rejoinEmployee(req, res) {
   Object.assign(open, { rejoinDate, rejoinRemark: remark });
   employee.exits = exits;
   await employee.save();
-  res.json(employee.toObject());
+  await sendWithCosec(req, res, employee, null);
 }
 
 // POST /api/employees/:employeeId/undo-exit  An exit entered by mistake:
@@ -1120,7 +1138,7 @@ async function undoExit(req, res) {
   }
   employee.exits = employee.toObject().exits.slice(0, -1);
   await employee.save();
-  res.json(employee.toObject());
+  await sendWithCosec(req, res, employee, null);
 }
 
 // GET /api/employees  Every hand-entered employee, newest first. Records saved

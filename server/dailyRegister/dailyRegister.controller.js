@@ -6,7 +6,7 @@ import { registerScope } from "./registerScope.js";
 import { employeeMaster, monthRecords } from "./attendanceCache.js";
 import { headCounts } from "./headCountCache.js";
 import { memo } from "../utils/memo.js";
-import { cardCosecIds, employeeWeeklyOffs } from "./employeeCards.js";
+import { awaySpans, cardCosecIds, employeeWeeklyOffs } from "./employeeCards.js";
 import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
@@ -99,12 +99,13 @@ function todaySortKey() {
 // with an HRMS employee card) on every day counted -- the picked
 // day, or the month up to today -- so the page can list who was absent. An
 // employee who left (inactive) gets rows only up to their leaving date, or
-// only days with punches when no leaving date is known.
+// only days with punches when no leaving date is known. Days before the joining
+// date get no row either, unless there are punches.
 // Every row is then marked with the kind of day: holidayName (company
 // holiday, Holidays page) and weeklyOff (the master's Weekly off, Sunday when
 // blank), so a day off is not taken for an absence.
 async function withAbsentDays(records, { m, y, day, wanted }) {
-  const [master, names] = await Promise.all([employeeMaster(), employeeNames()]);
+  const [master, names, away] = await Promise.all([employeeMaster(), employeeNames(), awaySpans()]);
   const today = todaySortKey();
   const daysInMonth = new Date(Date.UTC(Number(y), Number(m), 0)).getUTCDate();
   const days = (
@@ -119,6 +120,9 @@ async function withAbsentDays(records, { m, y, day, wanted }) {
     const lastDay = left ? (Number.isFinite(leftOn) ? leftOn : 0) : Infinity;
     for (const d of days) {
       if (dateSortKey(d) > lastDay) continue;
+      // Before joining, or between an Exit and the Rejoin after it.
+      const iso = d.split("-").reverse().join("-");
+      if (away.get(id)?.some((span) => iso > span.after && iso < span.before)) continue;
       if (!have.has(`${id}|${d}`) && wanted(id, d)) rows.push({ ID: id, NAME: names.get(id) || "", Date: d });
     }
   }

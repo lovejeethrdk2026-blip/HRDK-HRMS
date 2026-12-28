@@ -317,6 +317,15 @@ function EmployeeList({ employees, onOpen }) {
   );
 }
 
+// After an Exit, Rejoin or Undo exit: whether it reached Daily Register > COSEC
+// Employees, which attendance and salary go by (server dailyRegister/exitStatus.js).
+const COSEC_NOTES = {
+  left: " Also marked Left in COSEC Employees: attendance and salary stop after that day.",
+  active: " Active again in COSEC Employees too.",
+  missing: " Not found in COSEC Employees (check the Initials No.), so nothing was changed there.",
+  failed: " COSEC Employees could not be updated: set the status there by hand (Daily Register > COSEC Employees)."
+};
+
 // One employee opened from the grid: who they are and their CTC, the Edit,
 // Salary revision and Transfer buttons, and four boxes: every detail from the
 // joining sheet, payroll (this month's split, month-wise history and salary
@@ -1312,6 +1321,7 @@ export default function Employees({ onNavigate }) {
                 {(moved.kind === "department" ? moved.record.departmentHistory : moved.record.stateHistory)?.at(-1)?.from}.
               </>
             )}
+            {["exit", "rejoin", "undo"].includes(moved.kind) && COSEC_NOTES[moved.record.cosecStatus]}
           </span>
         </div>
       )}
