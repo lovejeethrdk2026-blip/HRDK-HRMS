@@ -11,6 +11,8 @@ import { daysInMonthOf, displayFromIso, monthLabel, monthSummary } from "./atten
 //   Totals: HD half days, PR present+holiday, WO weekly off, one column per
 //   leave code in use, AB absent, OT extra days from off-day work and OT days, TTL paid
 //   days (matches the Month summary's Paid days).
+//   INCENTIVE (only for users who see salary): the saved amounts, to fill and
+//   send back with Upload incentives (utils/importIncentives.js).
 
 const MONTH_ABBR = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const pad = (n) => String(n).padStart(2, "0");
@@ -42,8 +44,9 @@ function cellCode(mark, kind, doc) {
 
 //   rows: the register's filtered day rows [{ doc, kind, employeeStatus }]
 //   markOf(key, kind): the day's mark (saved, else automatic)
+//   incentives: Map(COSEC ID -> amount), or null for no INCENTIVE column
 //   profiles: Map(COSEC ID or employee code -> profile) for manager and DOJ
-export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, profiles = new Map(), month, closed = null }) {
+export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, profiles = new Map(), incentives = null, month, closed = null }) {
   await loadXlsx();
   const { lines, codes } = monthSummary(rows, { markOf, markPay, payOfLeave, leaveCodes: [] });
   if (!lines.length) return;
@@ -72,6 +75,7 @@ export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, pro
     "REPORTING MANAGER",
     "DATE OF JOINING",
     ...days.map((d) => d.head),
+    ...(incentives ? ["INCENTIVE"] : []),
     "HD",
     "PR",
     "WO",
@@ -101,6 +105,7 @@ export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, pro
       profile.reportingManager || "",
       slashDate(profile.joiningDate),
       ...days.map((d) => dayMap[d.display] || ""),
+      ...(incentives ? [incentives.get(String(line.id)) || ""] : []),
       num(line.counts["H/D"]),
       num(present),
       num(line.counts.WO),

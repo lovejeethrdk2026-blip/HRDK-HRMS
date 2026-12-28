@@ -16,7 +16,7 @@ const pad = (n) => String(n).padStart(2, "0");
 // A day column's heading -> "DD-MM-YYYY", or "" when it is not a date:
 // "01-NOV-2026" (as downloaded), "01-11-2026", "01/11/2026", "2026-11-01", or
 // a real Excel date.
-function dayOfHeading(value) {
+export function dayOfHeading(value) {
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
     // Excel dates are read as UTC midnight, a few seconds off: round to the day.
     const d = new Date(value.getTime() + 12 * 60 * 60 * 1000);

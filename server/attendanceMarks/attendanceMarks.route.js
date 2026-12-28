@@ -14,6 +14,7 @@ import { AttendanceIncentive, AttendanceMark, AttendanceMonth, FIXED_MARKS } fro
 //   PUT  /api/attendance-marks/bulk               { items: [...] } saves many (month sheet upload)
 //   GET  /api/attendance-marks/incentives?month=YYYY-MM   each employee's incentive for the month
 //   PUT  /api/attendance-marks/incentives         { employeeId, month, amount } saves one (0 = none)
+//   PUT  /api/attendance-marks/incentives/bulk    { month, items: [{ employeeId, amount }] } saves many (Upload incentives)
 //   POST /api/attendance-marks/months/:month/close    locks the month's marks and incentives
 //   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again
 // A user with Daily Register departments (Users page) sees and marks only
@@ -232,6 +233,45 @@ router.put("/incentives", allowed("employees.salary"), allowed("attendance.mark"
       { upsert: true, new: true }
     ).lean();
     res.json(toIncentive(doc));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Upload incentives: at most 1000 a call, same rules as one. A row that cannot
+// be saved is reported, the rest are saved: -> { saved, failed: [{ employeeId, message }] }.
+router.put("/incentives/bulk", allowed("employees.salary"), allowed("attendance.mark"), async (req, res, next) => {
+  try {
+    const month = String(req.body?.month ?? "").trim();
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
+    if (!items.length) return res.status(400).json({ message: "Nothing to save" });
+    if (items.length > 1000) return res.status(400).json({ message: "At most 1000 incentives at once" });
+    const state = await AttendanceMonth.findOne({ month }, { closed: 1, closedBy: 1 }).lean();
+    if (state?.closed) {
+      return res.status(409).json({ message: `${month} is closed${state.closedBy ? ` by ${state.closedBy}` : ""}. An admin must reopen it to change incentives.` });
+    }
+    const rows = items.map((item) => ({ employeeId: String(item?.employeeId ?? "").trim(), amount: item?.amount }));
+    const [scope, by] = await Promise.all([registerScope(req), userName(req)]);
+    const known = new Set(
+      scope ? scope.ids : (await Employee.distinct("employeeId", { employeeId: { $in: rows.map((r) => r.employeeId) } })).map(String)
+    );
+    const failed = [];
+    const good = new Map();
+    for (const { employeeId, amount } of rows) {
+      const refuse = (message) => failed.push({ employeeId, message });
+      if (good.has(employeeId)) refuse("In the upload twice");
+      else if (!known.has(employeeId)) refuse(scope ? "This employee is not in your department" : "Employee not found");
+      else if (!Number.isInteger(amount) || amount < 0 || amount > MAX_INCENTIVE) refuse(`Incentive must be a whole number from 0 to ${MAX_INCENTIVE.toLocaleString("en-IN")}`);
+      else good.set(employeeId, amount);
+    }
+    if (good.size) {
+      await AttendanceIncentive.bulkWrite(
+        [...good].map(([employeeId, amount]) => ({ updateOne: { filter: { employeeId, month }, update: { $set: { amount, by } }, upsert: true } })),
+        { ordered: false }
+      );
+    }
+    res.json({ saved: good.size, failed });
   } catch (error) {
     next(error);
   }

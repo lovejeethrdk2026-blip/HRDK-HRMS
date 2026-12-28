@@ -27,6 +27,7 @@ import { loanCuts } from "../utils/loanCut";
 import { adjustmentsOf } from "../utils/payAdjust";
 import { exportMonthSummary } from "../utils/exportMonthSummary";
 import { exportMonthMatrix } from "../utils/exportMonthMatrix";
+import { planIncentives, readIncentiveSheet } from "../utils/importIncentives";
 import { changeSummary, planMonthUpload, readMonthSheet } from "../utils/importMonthMatrix";
 import {
   punchCount,
@@ -386,16 +387,78 @@ export default function AttendanceRegister() {
       } catch {
         // manager / DOJ columns are left blank if the list cannot be read
       }
+      // INCENTIVE column with the saved amounts, for users who see salary.
+      const incentives = seeSalary ? await savedIncentives() : null;
       await exportMonthMatrix(inView, {
         markOf: (key, kind) => markShown(marks[key], kind),
         markPay,
         payOfLeave,
         profiles,
+        incentives,
         month,
         closed: monthState
       });
+    } catch (err) {
+      setMarksError(`Month sheet not downloaded: ${err.response?.data?.message || err.message}`);
     } finally {
       setSheetBusy(false);
+    }
+  }
+  // The month's saved incentives: Map(COSEC ID -> amount).
+  async function savedIncentives() {
+    const { data } = await api.get("/attendance-marks/incentives", { params: { month } });
+    return new Map(data.incentives.map((i) => [String(i.employeeId), i.amount]));
+  }
+  // Upload incentives: only the Incentive column of an Excel (utils/importIncentives.js);
+  // attendance in it is not read. Saved after a confirm (PUT /attendance-marks/incentives/bulk).
+  const incentiveInput = useRef(null);
+  const [incentiveBusy, setIncentiveBusy] = useState("");
+  async function uploadIncentives(file) {
+    if (!file || !month) return;
+    setMarksError("");
+    setUploadNote(null);
+    setIncentiveBusy("Reading…");
+    try {
+      const sheet = await readIncentiveSheet(file);
+      const label = monthLabel(month);
+      const plan = planIncentives(sheet, { ids: new Set(rows.map((row) => String(row.doc.ID))), saved: await savedIncentives(), month });
+      if (!plan.changes.length) {
+        setUploadNote({
+          text: sheet.rows.length ? `No incentive to save for ${label} (${plan.same} already the same).` : "The Incentive column is empty: nothing saved.",
+          problems: plan.problems
+        });
+        return;
+      }
+      const n = plan.changes.length;
+      const replaced = plan.changes.filter((c) => c.from).length;
+      const ok = await confirm({
+        title: `Save incentive for ${n} employee${n > 1 ? "s" : ""} in ${label}?`,
+        message:
+          `Total of these ${rupees(plan.changes.reduce((sum, c) => sum + c.amount, 0))}.` +
+          (replaced ? ` ${replaced} already ${replaced > 1 ? "have" : "has"} an incentive: the sheet's amount replaces it.` : "") +
+          (plan.problems.length ? ` ${plan.problems.length} row${plan.problems.length > 1 ? "s" : ""} with a problem will be left out (listed after saving).` : "") +
+          " Attendance in the sheet is not changed.",
+        confirmLabel: "Save incentives"
+      });
+      if (!ok) return;
+      setIncentiveBusy("Saving…");
+      let saved = 0;
+      const failed = [];
+      for (let at = 0; at < n; at += 1000) {
+        const items = plan.changes.slice(at, at + 1000).map(({ employeeId, amount }) => ({ employeeId, amount }));
+        const { data } = await api.put("/attendance-marks/incentives/bulk", { month, items });
+        saved += data.saved;
+        failed.push(...data.failed);
+      }
+      setUploadNote({
+        text: `Incentive saved for ${saved} employee${saved === 1 ? "" : "s"} in ${label}${failed.length ? `, ${failed.length} not saved` : ""}. It is in Month summary and Monthly Salary.`,
+        problems: [...failed.map((f) => `${f.employeeId}: ${f.message}`), ...plan.problems]
+      });
+    } catch (err) {
+      setMarksError(`Incentives not uploaded: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setIncentiveBusy("");
+      setMarksReload((n) => n + 1);
     }
   }
   // Upload month sheet: the downloaded day-by-day sheet, corrected in Excel,
@@ -1024,6 +1087,31 @@ export default function AttendanceRegister() {
                 >
                   {uploadBusy || "Upload month sheet"}
                 </button>
+                {seeSalary && (
+                  <>
+                    <input
+                      ref={incentiveInput}
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      hidden
+                      aria-label="Incentive sheet"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        uploadIncentives(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={Boolean(incentiveBusy) || Boolean(uploadBusy) || loading || !rows.length}
+                      title="Fill the INCENTIVE column of the downloaded month sheet and upload it: only incentives are saved, attendance is not changed"
+                      onClick={() => incentiveInput.current?.click()}
+                    >
+                      {incentiveBusy || "Upload incentives"}
+                    </button>
+                  </>
+                )}
               </>
             )}
           </div>
