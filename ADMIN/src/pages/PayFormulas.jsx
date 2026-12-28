@@ -28,8 +28,8 @@ import {
 //   for a month's CTC. Add Employee, Salary revision, histories, the salary
 //   sheet and payslips use it.
 // - Month pay (built-in): per day, earned CTC, OT pay and the month's gross,
-//   PF, ESIC, PT, in hand from the paid days. Month Shift Pay uses it.
-// - Your formulas: extra earnings / deductions on top in Month Shift Pay.
+//   PF, ESIC, PT, in hand from the paid days. Month pay uses it.
+// - Your formulas: extra earnings / deductions on top in month pay.
 // The standard built-in lists give the pay the HR sheet's rules give; "Reset
 // to standard" puts them back. Before saving, the page shows how each
 // employee's monthly in hand would change.
@@ -245,7 +245,7 @@ export default function PayFormulas() {
     const c = draft[list][i];
     const sure = await confirm({
       title: `Remove ${c.name || c.code || "this formula"}?`,
-      message: list === "formulas" ? "It stops counting in Month Shift Pay once you save." : "Rows that use it will show an error until you change them.",
+      message: list === "formulas" ? "It stops counting in month pay once you save." : "Rows that use it will show an error until you change them.",
       confirmLabel: "Remove",
       danger: true
     });
@@ -283,8 +283,8 @@ export default function PayFormulas() {
       const sure = await confirm({
         title: "Change the built-in pay formulas?",
         message: impact
-          ? `${impact.rows.length} of ${impact.total} employees' monthly in hand changes (total ₹ ${money.format(impact.before)} → ₹ ${money.format(impact.after)}). Month Shift Pay uses the new formulas at once; saved employee splits update the next time each employee is saved.`
-          : "Month Shift Pay uses the new formulas at once; saved employee splits update the next time each employee is saved.",
+          ? `${impact.rows.length} of ${impact.total} employees' monthly in hand changes (total ₹ ${money.format(impact.before)} → ₹ ${money.format(impact.after)}). Month pay uses the new formulas at once; saved employee splits update the next time each employee is saved.`
+          : "Month pay uses the new formulas at once; saved employee splits update the next time each employee is saved.",
         confirmLabel: "Save formulas"
       });
       if (!sure) return;
@@ -301,7 +301,7 @@ export default function PayFormulas() {
       const next = fromValues(data.values);
       setDraft(next);
       setSaved(plain(next));
-      setNotice("Saved. Every salary split and Month Shift Pay use these formulas from now on.");
+      setNotice("Saved. Every salary split and month pay use these formulas from now on.");
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -564,7 +564,7 @@ export default function PayFormulas() {
           )}
           {tab === "month" && stageSection(
             "month",
-            "A month's pay from the paid days (Month Shift Register & Pay). BASIC, HRA, BONUS, SPECIAL and FULL_PF / FULL_ESIC come from the salary split above."
+            "A month's pay from the paid days. BASIC, HRA, BONUS, SPECIAL and FULL_PF / FULL_ESIC come from the salary split above."
           )}
 
           {tab === "formulas" && (
@@ -825,7 +825,7 @@ export default function PayFormulas() {
           <span>Total pay</span>
           <code>
             = Month in hand{plus.map((n) => ` + ${n}`).join("")}
-            {minus.map((n) => ` − ${n}`).join("")} (+ OT pay when ticked on Month Shift Pay)
+            {minus.map((n) => ` − ${n}`).join("")} (+ OT pay when ticked on month pay)
           </code>
         </div>
       </section>

@@ -1,7 +1,7 @@
 import { Fragment, memo, startTransition, useEffect, useState } from "react";
 import {
   FULL_DAY_HOURS,
-  GRACE_MINUTES,
+  LUNCH_HOURS,
   pairsOf,
   punchCount,
   lastPunch,
@@ -15,10 +15,7 @@ import {
   lunchRange,
   totalWorkingText,
   vsFullDayText,
-  shiftText,
   fullDayText,
-  lateText,
-  earlyOutText,
   lunchOutCount,
   lunchTimeText,
   lunchBreaksRange,
@@ -78,6 +75,7 @@ const RegisterRows = memo(
     return rows.map((doc) => {
       const punches = punchCount(doc);
       const total = totalWorkingText(doc);
+      const vsDay = vsFullDayText(doc);
       const outs = lunchOutCount(doc);
       const lunchTime = lunchTimeText(doc);
       const outside = outsideBreaks(doc);
@@ -86,9 +84,8 @@ const RegisterRows = memo(
         <tr key={doc._id || `${doc.ID}-${doc.Date}`} className={doc.Date === today ? "present-today" : ""}>
           <td className="col-emp">
             {doc.ID}
-            {doc.nightShift && <span className="pill pill-accent pill-night">Night</span>}
             {doc.leave && (
-              <span className="pill pill-good pill-night" title="Approved leave, from the Leave page">
+              <span className="pill pill-good pill-tag" title="Approved leave, from the Leave page">
                 {doc.leave.type}
                 {doc.leave.half ? " ½" : ""}
               </span>
@@ -105,6 +102,9 @@ const RegisterRows = memo(
           {showDate && <td>{doc.Date}</td>}
           <td className={`col-punches ${punches ? "" : "punch-empty"}`}>{punches}</td>
           <td className={`col-total ${total ? "" : "punch-empty"}`}>{total || "–"}</td>
+          <td className={`col-total ${vsDay.startsWith("-") ? "hours-short" : vsDay.startsWith("+") ? "hours-extra" : ""} ${vsDay ? "" : "punch-empty"}`}>
+            {vsDay || "–"}
+          </td>
           <td
             className={`col-lunch ${lunchTime ? "" : "punch-empty"}`}
             title={lunchTime ? `Out ${lunchBreaksRange(doc)}${outs > 1 ? ` (${outs} times)` : ""}` : undefined}
@@ -235,6 +235,12 @@ export default function AttendanceTable({
               {showDate && <th>Date</th>}
               <th className="col-punches" title="Every IN and OUT punch recorded that day">Total Punches</th>
               <th className="col-total" title="Every IN → OUT pair added up, plus Unaccounted missed-punch gaps (lunch and time outside not counted)">Total Working</th>
+              <th
+                className="col-total"
+                title={`A full day is ${FULL_DAY_HOURS} hours with ${LUNCH_HOURS} hour lunch, so ${fullDayText()} of work. + worked more, - worked less. Blank while the employee is still in.`}
+              >
+                vs {FULL_DAY_HOURS} Hours
+              </th>
               <th className="col-lunch" title="Time out on breaks that started between 13:00 and 15:00 (EXIT to the next ENTRY). ×2 = went out twice. Hover a cell for the times.">
                 Lunch Time Out (13:00–15:00)
               </th>
@@ -364,26 +370,9 @@ export default function AttendanceTable({
                 <th
                   rowSpan={2}
                   className="col-total"
-                  title={`Total Working against a full day: the employee's shift length (less 1 hour lunch for a day shift over 13:00-15:00), or ${FULL_DAY_HOURS} hours without a shift. + extra, - short`}
+                  title={`Total Working against a full day of ${FULL_DAY_HOURS} hours with ${LUNCH_HOURS} hour lunch (${fullDayText()} of work). + extra, - short`}
                 >
                   vs Full Day
-                </th>
-                <th rowSpan={2} className="col-total" title="Add Employee > Employee shift (In–Out)">
-                  Shift
-                </th>
-                <th
-                  rowSpan={2}
-                  className="col-total"
-                  title={`First IN after the shift In, beyond ${GRACE_MINUTES} minutes grace`}
-                >
-                  Late
-                </th>
-                <th
-                  rowSpan={2}
-                  className="col-total"
-                  title={`Last OUT before the shift Out, beyond ${GRACE_MINUTES} minutes grace`}
-                >
-                  Early Out
                 </th>
               </>
             )}
@@ -444,9 +433,6 @@ export default function AttendanceTable({
             const missed = register ? missedText(doc) : "";
             const unaccounted = register ? unaccountedText(doc) : "";
             const area = areaPunchText(doc);
-            const shift = register ? shiftText(doc) : "";
-            const late = register ? lateText(doc) : "";
-            const earlyOut = register ? earlyOutText(doc) : "";
             return (
               <tr
                 key={doc._id || `${doc.ID}-${doc.Date}`}
@@ -454,14 +440,9 @@ export default function AttendanceTable({
               >
                 <td className="col-emp">
                   {doc.ID}
-                  {doc.nightShift && (
-                    <span className="pill pill-accent pill-night" title="Night shift: punches counted 12:00 noon to 12:00 noon">
-                      Night
-                    </span>
-                  )}
                   {doc.leave && (
                     <span
-                      className="pill pill-good pill-night"
+                      className="pill pill-good pill-tag"
                       title={`Approved leave (${doc.leave.type}${doc.leave.half ? ", half day" : ""}), from the Leave page`}
                     >
                       {doc.leave.type}
@@ -527,13 +508,10 @@ export default function AttendanceTable({
                       className={`col-total ${
                         vsFullDay.startsWith("-") ? "hours-short" : vsFullDay.startsWith("+") ? "hours-extra" : ""
                       } ${vsFullDay ? "" : "punch-empty"}`}
-                      title={`Full day: ${fullDayText(doc)}`}
+                      title={`Full day: ${fullDayText()}`}
                     >
                       {vsFullDay || "–"}
                     </td>
-                    <td className={`col-total ${shift ? "" : "punch-empty"}`}>{shift || "–"}</td>
-                    <td className={`col-total ${late ? "hours-short" : "punch-empty"}`}>{late || "–"}</td>
-                    <td className={`col-total ${earlyOut ? "hours-short" : "punch-empty"}`}>{earlyOut || "–"}</td>
                   </>
                 )}
                 {pairCols.map((n) => {

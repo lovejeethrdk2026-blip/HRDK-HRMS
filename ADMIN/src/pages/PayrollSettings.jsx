@@ -8,7 +8,7 @@ import { payrollSettings, salaryStructure, setPayrollSettings } from "@salary";
 // Payroll Settings (top-right menu, admin / HR only): the rates and switches
 // the salary formulas use -- PF, ESIC, Professional Tax, basic and HRA share,
 // statutory bonus, minimum wages by state. Saved once for the whole company
-// (server/payrollSettings); Add Employee, Month Shift Pay, histories and
+// (server/payrollSettings); Add Employee, month pay, histories and
 // exports all use them. Server: GET / PUT /api/payroll-settings.
 
 const errorText = (err) => err.response?.data?.message || err.message;
@@ -284,7 +284,7 @@ export default function PayrollSettings({ embedded = false, onSaved } = {}) {
           <div>
             <h1 className="page-title">Payroll Settings</h1>
             <p className="page-subtitle">
-              Company-wide PF, ESIC and Professional Tax rules. Add Employee, Salary revision, Month Shift Register &amp; Pay and
+              Company-wide PF, ESIC and Professional Tax rules. Add Employee, Salary revision, month pay and
               the exports all use these. Only HR (admin) can change them.
             </p>
           </div>
@@ -548,8 +548,7 @@ export default function PayrollSettings({ embedded = false, onSaved } = {}) {
             )}
           </div>
           <p className="prs-footnote">
-            Saved salary splits are not rewritten: each employee picks up new settings the next time they are saved. Month Shift
-            Register &amp; Pay and the history exports use them straight away.
+            Saved salary splits are not rewritten: each employee picks up new settings the next time they are saved. Month pay and the history exports use them straight away.
           </p>
         </aside>
       </div>

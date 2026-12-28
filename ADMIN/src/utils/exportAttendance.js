@@ -13,10 +13,7 @@ import {
   outsideBreaksRange,
   totalWorkingText,
   vsFullDayText,
-  shiftText,
-  fullDayText,
-  lateText,
-  earlyOutText
+  fullDayText
 } from "./attendanceStats";
 
 const PAIR_KEY = /^pair(\d+)$/;
@@ -31,9 +28,8 @@ function pairNumbers(doc) {
 // Builds the same rows/columns AttendanceTable renders (Employee ID, Name,
 // Date, then IN/OUT per pair) and downloads them as an .xlsx file.
 // register: the Daily Register's slim layout -- Employee ID, Name, Department, Section,
-// Shift, Date, Total Punches, Lunch Break, Total Working, Full Day, vs Full Day,
-// Late, Early Out and the IN/OUT
-// pairs only.
+// Date, Total Punches, Lunch Break, Total Working, Full Day, vs Full Day
+// and the IN/OUT pairs only.
 export async function exportAttendanceToExcel(records, filename = "attendance", { register = false } = {}) {
   await loadXlsx();
   if (!records.length) return;
@@ -48,7 +44,6 @@ export async function exportAttendanceToExcel(records, filename = "attendance", 
       "Name",
       "Department",
       "Section",
-      "Shift",
       "Leave",
       ...(withStatus ? ["Status"] : []),
       "Date",
@@ -65,9 +60,7 @@ export async function exportAttendanceToExcel(records, filename = "attendance", 
       "IN/OUT From",
       "Other Machines",
       "Full Day",
-      "vs Full Day",
-      "Late",
-      "Early Out"
+      "vs Full Day"
     ];
     pairCols.forEach((n) => header.push(`Pair ${n} IN`, `Pair ${n} OUT`));
     const rows = records.map((doc) => {
@@ -76,7 +69,6 @@ export async function exportAttendanceToExcel(records, filename = "attendance", 
         doc.NAME,
         doc.department || "",
         doc.subDepartment || "",
-        [shiftText(doc), doc.nightShift ? "Night" : ""].filter(Boolean).join(" "),
         doc.leave ? `${doc.leave.type}${doc.leave.half ? " (half day)" : ""}` : "",
         ...(withStatus ? [doc.status || ""] : []),
         doc.Date,
@@ -92,10 +84,8 @@ export async function exportAttendanceToExcel(records, filename = "attendance", 
         unaccountedText(doc),
         doc.direction === "device" ? "ENTRY/EXIT machines" : doc.gateDown ? "Guessed (gate machine off)" : "Guessed",
         areaPunchText(doc),
-        fullDayText(doc),
-        vsFullDayText(doc),
-        lateText(doc),
-        earlyOutText(doc)
+        fullDayText(),
+        vsFullDayText(doc)
       ];
       pairCols.forEach((n) => {
         const pair = doc[`pair${n}`];

@@ -149,8 +149,6 @@ const employeeProfileSchema = new mongoose.Schema(
 
     bank: { bankName: text, accountNo: text, ifscCode: text },
 
-    shift: { in: text, out: text }, // "HH:mm"
-
     // Add Employee > Family. esicCovered is worked out on save
     // (familyEsicCovered in utils/salaryFormulas.js).
     family: [

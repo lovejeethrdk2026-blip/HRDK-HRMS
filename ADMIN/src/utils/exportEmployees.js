@@ -70,9 +70,7 @@ const COLUMNS = [
   ["Permanent country", (e) => e.permanentAddress?.country, 10],
   ["Bank name", (e) => e.bank?.bankName, 20],
   ["Bank account no.", (e) => e.bank?.accountNo, 18],
-  ["IFSC code", (e) => e.bank?.ifscCode, 13],
-  ["Shift in", (e) => e.shift?.in, 8],
-  ["Shift out", (e) => e.shift?.out, 8]
+  ["IFSC code", (e) => e.bank?.ifscCode, 13]
 ];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];

@@ -5,8 +5,6 @@ import {
   getAttendanceRange,
   getHeadCount,
   getRegisterDepartments,
-  getNightShiftStaff,
-  setNightShift,
   syncStatus,
   syncNow
 } from "./dailyRegister.controller.js";
@@ -28,9 +26,6 @@ router.get("/range", cacheGet("attendance", 5 * MIN), getAttendanceRange); // fi
 router.get("/headcount", getHeadCount); // employees who punched, per day of a financial year
 router.get("/departments", getRegisterDepartments); // COSEC departments, for the Users page
 
-// Night shift staff: their punches are grouped noon to noon (nightShift.js).
-router.get("/night-shift", getNightShiftStaff);
-router.put("/night-shift/:employeeId", setNightShift);
 
 // COSEC Employees: HR's own Active / Left over the COSEC flag (employeeStatus.controller.js).
 router.get("/employee-status", listEmployeeStatus);

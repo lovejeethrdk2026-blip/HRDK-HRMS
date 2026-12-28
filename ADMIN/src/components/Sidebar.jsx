@@ -90,8 +90,6 @@ export const MENU = [
           { key: "bulkIncrement", label: "Salary increment" },
           { key: "bulkDepartmentChange", label: "Department change" },
           { key: "bulkStateChange", label: "State change" },
-          // Shift list + Assign shift, two tabs on one page (pages/BulkShift.jsx).
-          { key: "bulkShift", label: "Shift" },
           { heading: "History" },
           // Saved bulk increments with Undo (pages/IncrementHistory.jsx).
           { key: "incrementHistory", label: "Increment history" }
@@ -128,8 +126,7 @@ export const MENU = [
           { key: "attendanceAll", label: "All Employees" },
           // Everyone on the COSEC master, with HR's own Active / Left (pages/CosecEmployees.jsx).
           { key: "cosecEmployees", label: "COSEC Employees" },
-          { key: "attendance", label: "Daily Register" },
-          { key: "nightShift", label: "Night Shift" }
+          { key: "attendance", label: "Daily Register" }
         ]
       },
       // Its own menu, apart from Daily Register (pages/AttendanceRegister.jsx).

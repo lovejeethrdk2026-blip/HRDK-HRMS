@@ -3,12 +3,10 @@ import { runCosecSync, getSyncStatus } from "./cosecSync.js";
 import Employee from "./models/Employee.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { registerScope } from "./registerScope.js";
-import { applyNightShift, nightShiftIds } from "./nightShift.js";
-import NightShiftStaff from "./models/NightShiftStaff.js";
 import { employeeMaster, monthRecords } from "./attendanceCache.js";
 import { headCounts } from "./headCountCache.js";
 import { memo } from "../utils/memo.js";
-import { cardCosecIds, employeeShifts, employeeWeeklyOffs } from "./employeeShifts.js";
+import { cardCosecIds, employeeWeeklyOffs } from "./employeeCards.js";
 import Holiday from "../holidays/models/Holiday.js";
 import { deviceName } from "./devices.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
@@ -38,7 +36,7 @@ const PAIR_KEY = /^pair\d+$/;
 // department, date and punch pairs -- no timestamps or whatever else COSEC
 // left on the document. Department comes from the employee master copy.
 async function toRegisterRows(records) {
-  const [master, shifts, leave] = await Promise.all([employeeMaster(), employeeShifts(), approvedLeaveDays()]);
+  const [master, leave] = await Promise.all([employeeMaster(), approvedLeaveDays()]);
 
   return records.map((record) => {
     const employee = master.get(String(record.ID)) || {};
@@ -55,8 +53,6 @@ async function toRegisterRows(records) {
       leavingDate: employee.leavingDate || "",
       Date: record.Date
     };
-    // Night shift rows run noon to noon (nightShift.js).
-    if (record.nightShift) row.nightShift = true;
     // "device": IN/OUT from the ENTRY / EXIT machines; "guess": alternated
     // (no machine recorded). Punches at other machines, with their names.
     row.direction = record.direction || "guess";
@@ -65,10 +61,6 @@ async function toRegisterRows(records) {
     if (record.areaPunches?.length) {
       row.areaPunches = record.areaPunches.map((punch) => ({ time: punch.time, device: deviceName(punch.device) }));
     }
-    // Add Employee > Employee shift { in, out } ("HH:mm"): the UI measures
-    // late / early / full day against it (server utils/attendanceStats.js).
-    const shift = shifts.get(String(record.ID));
-    if (shift) row.shift = shift;
     // Approved leave that day (Leave page): { type: "CL", half: false }.
     const onLeave = leave.get(`${record.ID}|${record.Date}`);
     if (onLeave) row.leave = onLeave;
@@ -202,16 +194,15 @@ async function getAttendance(req, res) {
       if (a.ID !== b.ID) return a.ID < b.ID ? -1 : 1;
       return dateSortKey(a.Date) - dateSortKey(b.Date);
     });
-    // Attendance Register: absent employees too, all in one response (night
-    // shift rows are moved to their start day first, so no day is doubled).
+    // Attendance Register: absent employees too, all in one response.
     if (req.query.absent === "1") {
-      const rows = await withAbsentDays(await applyNightShift(records), { m, y, day, wanted });
+      const rows = await withAbsentDays(records, { m, y, day, wanted });
       const registerRows = await markDayKinds(await toRegisterRows(rows), { m, y });
       return res.json({ records: registerRows, page: 1, limit: registerRows.length, total: registerRows.length, totalPages: 1 });
     }
     const pageRows = records.slice((page - 1) * limit, page * limit);
     return res.json({
-      records: await toRegisterRows(await applyNightShift(pageRows)),
+      records: await toRegisterRows(pageRows),
       page,
       limit,
       total: records.length,
@@ -261,7 +252,7 @@ async function getAttendance(req, res) {
   });
 
   res.json({
-    records: req.query.view === "register" ? await toRegisterRows(await applyNightShift(records)) : records,
+    records: req.query.view === "register" ? await toRegisterRows(records) : records,
     page,
     limit,
     total,
@@ -337,7 +328,7 @@ async function getLatestAttendance(req, res) {
     .sort((a, b) => (a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0));
 
   res.json(
-    req.query.view === "register" ? await toRegisterRows(await applyNightShift(records, { latest: true })) : records
+    req.query.view === "register" ? await toRegisterRows(records) : records
   );
 }
 
@@ -414,47 +405,6 @@ async function getRegisterDepartments(req, res) {
   res.json({ departments: Object.keys(sections).sort((a, b) => a.localeCompare(b)), sections });
 }
 
-// GET /api/attendance/night-shift -> { employees: [{ employeeId, name, department,
-// section, nightShift }] }, everyone in the user's register scope, for the
-// Night Shift Staff dialog.
-async function getNightShiftStaff(req, res) {
-  const scope = await registerScope(req);
-  const employees = await Employee.find(
-    scope ? { employeeId: { $in: scope.ids } } : {},
-    { _id: 0, employeeId: 1, name: 1, department: 1, section: 1 }
-  ).lean();
-  const night = await nightShiftIds();
-  res.json({
-    employees: employees
-      .map((e) => ({
-        employeeId: String(e.employeeId),
-        name: e.name || "",
-        department: e.department || "",
-        section: e.section || "",
-        nightShift: night.has(String(e.employeeId))
-      }))
-      .sort((a, b) => a.employeeId.localeCompare(b.employeeId, undefined, { numeric: true }))
-  });
-}
-
-// PUT /api/attendance/night-shift/:employeeId  { nightShift: true|false }
-async function setNightShift(req, res) {
-  const employeeId = String(req.params.employeeId);
-  const scope = await registerScope(req);
-  if (scope && !scope.ids.includes(employeeId)) {
-    return res.status(403).json({ message: "This employee is outside your department" });
-  }
-  if (!(await Employee.exists({ employeeId }))) {
-    return res.status(404).json({ message: `No employee ${employeeId}` });
-  }
-  if (req.body?.nightShift) {
-    await NightShiftStaff.updateOne({ employeeId }, { $set: { employeeId } }, { upsert: true });
-  } else {
-    await NightShiftStaff.deleteOne({ employeeId });
-  }
-  res.json({ employeeId, nightShift: Boolean(req.body?.nightShift) });
-}
-
 // GET /api/attendance/sync  (admin) -> last COSEC sync run + settings
 async function syncStatus(req, res) {
   res.json(await getSyncStatus());
@@ -475,8 +425,6 @@ const getLatestAttendanceHandler = asyncHandler(getLatestAttendance);
 const getAttendanceRangeHandler = asyncHandler(getAttendanceRange);
 const getHeadCountHandler = asyncHandler(getHeadCount);
 const getRegisterDepartmentsHandler = asyncHandler(getRegisterDepartments);
-const getNightShiftStaffHandler = asyncHandler(getNightShiftStaff);
-const setNightShiftHandler = asyncHandler(setNightShift);
 const syncStatusHandler = asyncHandler(syncStatus);
 const syncNowHandler = asyncHandler(syncNow);
 
@@ -486,8 +434,6 @@ export {
   getAttendanceRangeHandler as getAttendanceRange,
   getHeadCountHandler as getHeadCount,
   getRegisterDepartmentsHandler as getRegisterDepartments,
-  getNightShiftStaffHandler as getNightShiftStaff,
-  setNightShiftHandler as setNightShift,
   syncStatusHandler as syncStatus,
   syncNowHandler as syncNow
 };

@@ -93,7 +93,6 @@ const AREAS = [
   [/^\/api\/chat/, "chat"],
   [/^\/api\/departments/, "departments"],
   [/^\/api\/designations/, "departments"], // same area: the Designation list is cached with departments
-  [/^\/api\/shifts/, "employees"],
   [/^\/api\/users/, "users"],
   [/^\/api\/roles/, "users"],
   [/^\/api\/payroll-settings/, "payroll"],

@@ -14,8 +14,8 @@ import { inMyDepartments } from "../utils/userScope";
 // state Transfer on the employee: PT and the minimum wage follow the new state
 // from that date (shows in their State changes and Full history). The list
 // shows each one's PT and in-hand now and after the move.
-// Server: POST /api/employees/bulk-state-transfer. Same look as Assign shift
-// (sh-* styles in theme.css): step 1 where to, step 2 who, action bar below.
+// Server: POST /api/employees/bulk-state-transfer. Look: sh-*
+// styles in theme.css. Step 1 where to, step 2 who, action bar below.
 
 const toAppDate = (iso) => (iso ? iso.split("-").reverse().join("-") : "");
 const firstOfNextMonth = () => {

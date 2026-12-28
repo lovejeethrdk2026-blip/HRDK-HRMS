@@ -8,7 +8,7 @@ import { LoanRequest } from "../loan/models/LoanRequest.js";
 // also hears messages meant for every employee.
 //
 // Like the admin side, only the kind of change is sent ("changed", { area }):
-//   attendance  new punches, holidays, shifts, night shift
+//   attendance  new punches, holidays
 //   leave       an application decided / cancelled, leave types, balances
 //   chat        HR sent a message
 //   profile     HR changed the employee or their documents (lock, delete, ...)
@@ -99,7 +99,6 @@ export async function appSaves(req) {
   }
   if (/^\/api\/employees\/bulk-/.test(path)) {
     notifyAllEmployees("profile");
-    if (path.includes("shift")) notifyAllEmployees("attendance");
     return;
   }
   if ((m = path.match(/^\/api\/employees\/([^/]+)(\/[^/]+)?/))) {
@@ -110,8 +109,7 @@ export async function appSaves(req) {
     return;
   }
 
-  if ((m = path.match(/^\/api\/attendance\/night-shift\/([^/]+)$/))) return notifyEmployee(decodeURIComponent(m[1]), "attendance");
-  if (/^\/api\/(holidays|shifts)/.test(path)) return notifyAllEmployees("attendance");
+  if (path.startsWith("/api/holidays")) return notifyAllEmployees("attendance");
   if (path.startsWith("/api/app-settings")) return notifyAllEmployees("settings");
   if (path.startsWith("/api/payroll-settings")) return notifyAllEmployees("payslip");
 }

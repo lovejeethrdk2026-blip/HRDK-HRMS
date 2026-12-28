@@ -21,7 +21,6 @@ const BulkIncrement = pageCode(() => import("./pages/BulkIncrement"));
 const IncrementHistory = pageCode(() => import("./pages/IncrementHistory"));
 const BulkDepartmentChange = pageCode(() => import("./pages/BulkDepartmentChange"));
 const BulkStateChange = pageCode(() => import("./pages/BulkStateChange"));
-const BulkShift = pageCode(() => import("./pages/BulkShift"));
 const AppLogins = pageCode(() => import("./pages/AppLogins"));
 const Attendance = pageCode(() => import("./pages/Attendance"));
 const AttendanceRegister = pageCode(() => import("./pages/AttendanceRegister"));
@@ -67,7 +66,6 @@ const PAGES = {
   dashboard: Dashboard, // first, so it opens after login
   attendance: Attendance, // Daily Register: one day, or a month, in detail
   attendanceAll: (props) => <Attendance view="latest" {...props} />,
-  nightShift: (props) => <Attendance view="night" {...props} />,
   cosecEmployees: CosecEmployees, // Daily Register > COSEC Employees: HR's own Active / Left
   attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
   monthlySalary: MonthlySalary, // Payroll > Monthly Salary: each employee's salary of a month, worked out in HRMS
@@ -84,7 +82,6 @@ const PAGES = {
   incrementHistory: IncrementHistory, // Employees > Increment history: saved increments + Undo
   bulkDepartmentChange: BulkDepartmentChange,
   bulkStateChange: BulkStateChange,
-  bulkShift: BulkShift, // Employees > Shift: shift list + assign shift
   appLogins: AppLogins, // account menu (top right) > App logins: employee app usernames / passwords
   departments: Departments,
   designations: Designations, // Designation list for the Add / Edit Employee dropdown
@@ -107,7 +104,6 @@ const PAGES = {
 // Wrappers above share another page's code.
 const CODE_OF = {
   attendanceAll: Attendance,
-  nightShift: Attendance,
   leaveTypes: Leave,
   leaveSetup: Leave,
   leaveBalances: Leave,
@@ -128,7 +124,6 @@ const PAGE_PERMISSION = {
   dashboard: "employees.view",
   attendance: "attendance.view",
   attendanceAll: "attendance.view",
-  nightShift: "attendance.view",
   cosecEmployees: "attendance.view", // setting Active / Left needs attendance.status
   attendanceRegister: "attendance.view",
   monthlySalary: { all: ["attendance.view", "employees.salary"] }, // loan and net also need loans.view
@@ -146,7 +141,6 @@ const PAGE_PERMISSION = {
   bulkDepartmentChange: "employees.transfer",
   bulkStateChange: "employees.transfer",
   appLogins: "employees.add",
-  bulkShift: "employees.view", // changing shifts needs employees.add (checked on the page and server)
   departments: "departments.view",
   designations: "departments.view", // adding / deleting needs departments.edit
   reportingChart: "employees.view",

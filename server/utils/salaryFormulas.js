@@ -384,7 +384,7 @@ function splitFor(ctc, state, pf, esic, month) {
   };
 }
 
-// Month pay (Month Shift Pay) from settings.monthFormulas. vars: the month's
+// Month pay from settings.monthFormulas. vars: the month's
 // figures (PAY_VARIABLES names); the Payroll Settings numbers are added here.
 // Returns { values: { PER_DAY, EARNED, GROSS, PF, ..., IN_HAND }, errors }.
 // payVersion: the employee's pay version for that month (see above).

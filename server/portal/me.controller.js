@@ -4,8 +4,6 @@ import Employee from "../dailyRegister/models/Employee.js";
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { monthRecords } from "../dailyRegister/attendanceCache.js";
 import { ourStatuses, withOurStatus } from "../dailyRegister/employeeStatus.js";
-import { applyNightShift } from "../dailyRegister/nightShift.js";
-import { employeeShifts } from "../dailyRegister/employeeShifts.js";
 import { approvedLeaveDays } from "../leave/leaveDays.js";
 import { applyLeave, cancelLeave, listBalances, listTypes } from "../leave/leave.controller.js";
 import { LeaveApplication } from "../leave/models/Leave.js";
@@ -110,7 +108,7 @@ async function employeeFor(id) {
   const master = withOurStatus(found, await ourStatuses());
   const profile = await EmployeeProfile.findOne(
     { $or: [{ initialsNo: id }, { employeeId: id }] },
-    { _id: 0, employeeId: 1, designation: 1, joiningDate: 1, reportingManager: 1, mobile: 1, shift: 1, subDepartment: 1 }
+    { _id: 0, employeeId: 1, designation: 1, joiningDate: 1, reportingManager: 1, mobile: 1, subDepartment: 1 }
   ).lean();
   const mobile = String(profile?.mobile || "");
   const password = await passwordOf(id);
@@ -124,7 +122,6 @@ async function employeeFor(id) {
     joiningDate: profile?.joiningDate || "",
     reportingManager: profile?.reportingManager || "",
     mobile: mobile.length >= 4 ? `${mobile.slice(0, 2)}xxxxxx${mobile.slice(-2)}` : "",
-    shift: profile?.shift?.in && profile?.shift?.out ? profile.shift : null,
     active: master.isActive !== false && !master.leavingDate,
     // App login: hasPassword false = ID-only so far; mustChangePassword true =
     // still on the password HR gave, the app asks for a new one first.
@@ -250,11 +247,10 @@ export const attendance = handle(async (req, res) => {
   const [y, m] = month.split("-");
   const id = req.employeeId;
 
-  const own = (await monthRecords(m, y)).filter((r) => String(r.ID) === id);
-  const [records, shifts, leave, holidays] = await Promise.all([applyNightShift(own), employeeShifts(), approvedLeaveDays(), monthHolidays(y, m)]);
+  const records = (await monthRecords(m, y)).filter((r) => String(r.ID) === id);
+  const [leave, holidays] = await Promise.all([approvedLeaveDays(), monthHolidays(y, m)]);
   const holidayOn = new Map(holidays.map((h) => [h.date, h.name]));
-  const shift = shifts.get(id) || null;
-  const byDate = new Map(records.map((r) => [r.Date, { ...r, ...(shift && { shift }) }]));
+  const byDate = new Map(records.map((r) => [r.Date, r]));
 
   const now = new Date(Date.now() + 5.5 * 3600000); // India time
   const todayIso = now.toISOString().slice(0, 10);
@@ -285,15 +281,13 @@ export const attendance = handle(async (req, res) => {
     day.in = stats.hhmm(first);
     day.out = lastPunch?.type === "OUT" ? stats.hhmm(lastPunch.time) : "";
     day.worked = stats.totalWorkingText(doc);
-    day.late = stats.lateText(doc);
-    day.earlyOut = stats.earlyOutText(doc);
     day.outside = stats.outsideText(doc);
     day.missed = stats.missedText(doc);
     day.source = stats.directionKnown(doc) ? "machine" : "guess";
     // ENTRY -> EXIT pairs as "HH:mm" ("" where a punch is missing), for the
     // app's day timeline.
     day.pairs = pairs.map((p) => ({ in: stats.hhmm(p.IN) || "", out: stats.hhmm(p.OUT) || "" }));
-    const halfDay = total.seconds < stats.fullDaySeconds(doc) / 2 && !total.open;
+    const halfDay = total.seconds < stats.FULL_DAY_SECONDS / 2 && !total.open;
     day.status = onLeave?.half || (halfDay && iso !== todayIso) ? "H" : "P";
     days.push(day);
   }
@@ -301,10 +295,12 @@ export const attendance = handle(async (req, res) => {
   // hours only.
   if (!(await appFeatures()).punchTimes) {
     for (const day of days) {
-      for (const key of ["in", "out", "pairs", "late", "earlyOut", "outside", "missed", "source"]) delete day[key];
+      for (const key of ["in", "out", "pairs", "outside", "missed", "source"]) delete day[key];
     }
   }
-  res.json({ month, shift, days, holidays });
+  // shift null: the day is measured by hours; the app then
+  // counts a full day as 8 hours of work.
+  res.json({ month, shift: null, days, holidays });
 });
 
 // GET /api/me/holidays -> [{ date: "YYYY-MM-DD", name }], oldest first: this

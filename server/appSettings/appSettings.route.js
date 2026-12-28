@@ -10,7 +10,7 @@ import { isLoggedIn, authorize } from "../middleware/auth.js";
 
 export const APP_FEATURES = [
   { key: "attendance", label: "Attendance", note: "Attendance tab, today's worked time on Home" },
-  { key: "punchTimes", label: "Punch times", note: "IN / OUT times, day timeline, late, early out, missed punch. Off: only status and worked hours", needs: "attendance" },
+  { key: "punchTimes", label: "Punch times", note: "IN / OUT times, day timeline, missed punch. Off: only status and worked hours", needs: "attendance" },
   { key: "leave", label: "Leave balance and history", note: "Leave tab, leave left on Home" },
   { key: "leaveApply", label: "Apply and cancel leave", note: "Apply leave button, cancel a waiting request", needs: "leave" },
   { key: "salary", label: "Salary and payslips", note: "Salary tab, last salary on Home" },

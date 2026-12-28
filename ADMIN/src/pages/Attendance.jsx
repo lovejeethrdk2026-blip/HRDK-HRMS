@@ -3,7 +3,6 @@ import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import AttendanceTable from "../components/AttendanceTable";
 import Loader from "../components/Loader";
-import NightShiftDialog from "../components/NightShiftDialog";
 import { exportAttendanceToExcel } from "../utils/exportAttendance";
 import { useLive } from "../api/live";
 
@@ -29,12 +28,10 @@ function syncNote(info) {
 // The Daily Register menu's views (components/Sidebar.jsx).
 const VIEW_TITLES = {
   latest: ["All Employees", "Every employee's most recent day of punches."],
-  detail: ["Daily Register", "View employee attendance and punch history."],
-  night: ["Night Shift", "Night shift staff, with punches counted 12:00 noon to 12:00 noon."]
+  detail: ["Daily Register", "View employee attendance and punch history."]
 };
 
-// view: "detail" (Daily Register), "latest" (All Employees) or "night" (the
-// detail view, night shift staff only).
+// view: "detail" (Daily Register) or "latest" (All Employees).
 // After a reload, rows that did not change keep their old object, so the
 // table (AttendanceTable draws memoized chunks of rows) redraws only what
 // changed -- a live refresh of a whole month no longer redraws ~6000 rows.
@@ -55,17 +52,13 @@ export default function Attendance({ view = "detail", onNavigate }) {
   const myRegister = user.role !== "admin" ? user.registerDepartments || [] : [];
   const lockedDepartment = myRegister.length === 1 ? myRegister[0].name : "";
   const mode = view;
-  // Night Shift has the same date/month filters as the Daily Register.
-  const isDetail = mode === "detail" || mode === "night";
+  const isDetail = mode === "detail";
   const [records, setRecords] = useState([]);
   // Counts loads that are not background refreshes: the table starts drawing
   // from the top again for those (see its key below).
   const [loadCount, setLoadCount] = useState(0);
   const [employeeId, setEmployeeId] = useState("");
-  // Night Shift opens on yesterday: a shift is dated by the day it started, so
-  // today's morning punches belong to yesterday's row and tonight's shift has
-  // not started yet -- today shows nothing until the evening.
-  const [date, setDate] = useState(mode === "night" ? yesterdayIso() : todayIso());
+  const [date, setDate] = useState(todayIso());
   const [month, setMonth] = useState("");
   // Narrows the loaded rows on screen; "" = every department.
   const [department, setDepartment] = useState(lockedDepartment);
@@ -79,7 +72,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
   const [error, setError] = useState("");
   const [syncInfo, setSyncInfo] = useState(null); // last COSEC punch sync (GET /attendance/sync)
   const [syncing, setSyncing] = useState(false);
-  const [showNightShift, setShowNightShift] = useState(false);
   // First/last day the attendance collection actually holds (GET /attendance/range).
   // The COSEC punch feed usually lags well behind today, so opening the page on
   // today would show an empty table with no hint why.
@@ -144,13 +136,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
 
   useEffect(() => {
     if (mode !== "latest") {
-      if (mode === "night") {
-        setDate(yesterdayIso());
-        setMonth("");
-        fetchDetail(1, { month: "", date: yesterdayIso() });
-      } else {
-        fetchDetail(1);
-      }
+      fetchDetail(1);
       return;
     }
 
@@ -165,15 +151,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(
       now.getDate()
     ).padStart(2, "0")}`;
-  }
-
-  function yesterdayIso() {
-    const d = new Date();
-    d.setDate(d.getDate() - 1);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(
-      2,
-      "0"
-    )}`;
   }
 
   function handleTodayActivity() {
@@ -250,8 +227,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
         setRange(data);
         if (data.lastDate) {
           const lastIso = isoFromDisplayDate(data.lastDate);
-          // Night Shift already opens on yesterday; move only if data ends earlier.
-          if (lastIso < (mode === "night" ? yesterdayIso() : todayIso())) {
+          if (lastIso < todayIso()) {
             setDate(lastIso);
             setMonth("");
             fetchDetail(1, { employeeId: "", month: "", date: lastIso });
@@ -291,7 +267,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
       (!department || doc.department === department) &&
       (!section || doc.subDepartment === section) &&
       (!status || doc.status === status) &&
-      (mode !== "night" || doc.nightShift) &&
       (!searchText ||
         String(doc.ID ?? "").toLowerCase().includes(searchText) ||
         String(doc.NAME ?? "").toLowerCase().includes(searchText))
@@ -364,11 +339,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
             <button className="btn" onClick={handleSyncNow} disabled={syncing || loading}>
               {syncing && <span className="spinner" aria-hidden="true" />}
               {syncing ? "Syncing…" : "Sync from COSEC"}
-            </button>
-          )}
-          {mode === "night" && can("attendance.nightshift") && (
-            <button className="btn" onClick={() => setShowNightShift(true)}>
-              Night Shift Staff
             </button>
           )}
           <button className="btn" onClick={handleTodayActivity} disabled={loading}>
@@ -476,15 +446,6 @@ export default function Attendance({ view = "detail", onNavigate }) {
         </div>
       )}
 
-      {showNightShift && (
-        <NightShiftDialog
-          onClose={(changed) => {
-            setShowNightShift(false);
-            if (changed) handleRefresh();
-          }}
-        />
-      )}
-
       {error && (
         <div className="error-banner">
           <span>{error}</span>
@@ -511,9 +472,7 @@ export default function Attendance({ view = "detail", onNavigate }) {
       {!isFirstLoad && !error && hasRecords && shown.length === 0 && (
         <div className="card">
           <p className="state-panel">
-            {mode === "night" && !records.some((doc) => doc.nightShift)
-              ? "No night shift started in this period. A shift shows on the day it started (after 12:00 noon); punches before noon belong to the previous day's row, so pick yesterday or a whole month. Tick night shift employees with the Night Shift Staff button."
-              : `No attendance records for ${[department, section, status, searchText && `"${search.trim()}"`]
+            {`No attendance records for ${[department, section, status, searchText && `"${search.trim()}"`]
                   .filter(Boolean)
                   .join(", ")} in this view.`}
           </p>

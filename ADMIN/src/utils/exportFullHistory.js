@@ -52,7 +52,6 @@ const PERSON = [
   ["Confirmation date", (e) => e.confirmationDate, 12],
   ["Work location", (e) => e.workLocation, 14],
   ["Weekly off", (e) => e.weeklyOff, 10],
-  ["Shift", (e) => [e.shift?.in, e.shift?.out].filter(Boolean).join(" - "), 11],
   ["Mobile", (e) => e.mobile, 12],
   ["Aadhaar", (e) => e.aadhaarNo, 14],
   ["PAN", (e) => e.pan, 12],

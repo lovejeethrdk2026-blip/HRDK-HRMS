@@ -3,7 +3,7 @@
 //   ATTENDANCE_BONUS  earning    IF(ABSENT = 0, 500, 0)
 //   CANTEEN           deduction  PRESENT * 30
 //   OT_EXTRA          earning    ROUND(OT_HOURS * PER_HOUR * 0.5)
-// Month Shift Register & Pay works each active one out for every employee,
+// month pay works each active one out for every employee,
 // in list order, and adds earnings / takes off deductions from the net pay.
 //
 // No eval: formulas are read by the small parser below, so a formula can only
@@ -40,9 +40,9 @@ export const PAY_VARIABLES = [
   { name: "EARLY_OUT_DAYS", short: "Early-out days", group: "Attendance", label: "Days left early", sample: 1 },
   { name: "WORKED_HOURS", short: "Worked hours", group: "Attendance", label: "Hours worked", sample: 200 },
   { name: "OT_HOURS", short: "OT hours", group: "Attendance", label: "Overtime hours", sample: 6 },
-  { name: "SHORT_HOURS", short: "Short hours", group: "Attendance", label: "Hours short of shift", sample: 2 },
-  { name: "FULL_DAY_HOURS", short: "Full-day hours", group: "Attendance", label: "Hours in a full day (shift)", sample: 8 },
-  // Pay already worked out (Month Shift Pay)
+  { name: "SHORT_HOURS", short: "Short hours", group: "Attendance", label: "Hours short of a full day", sample: 2 },
+  { name: "FULL_DAY_HOURS", short: "Full-day hours", group: "Attendance", label: "Hours in a full day", sample: 8 },
+  // Pay already worked out (month pay)
   { name: "PER_DAY", short: "Per day pay", group: "Pay", label: "CTC ÷ days in month", sample: 833.33 },
   { name: "PER_HOUR", short: "Per hour pay", group: "Pay", label: "Per day ÷ full-day hours", sample: 104.17 },
   { name: "EARNED", short: "Earned CTC", group: "Pay", label: "Earned CTC (per day × paid days)", sample: 23333 },
@@ -462,7 +462,7 @@ const DEFAULT_NUMBERS = {
 
 // ---- Built-in formulas: salary split and month pay ----------------------------------
 // The salary split (Add Employee, Salary revision, histories, payslips) and
-// the month pay (Month Shift Pay) are formula lists too, editable on the Pay
+// the month pay are formula lists too, editable on the Pay
 // Formulas page. The standard lists below give exactly the pay the code gave
 // before (checked employee by employee). required: rows that must stay
 // (their results are used elsewhere); other rows are helpers HR may add,

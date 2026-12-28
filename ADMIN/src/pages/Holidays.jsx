@@ -6,7 +6,7 @@ import Loader from "../components/Loader";
 import { useLive } from "../api/live";
 
 // Holidays: company holidays (Diwali, Holi, 15 August ...), one paid day off
-// for every employee. Month Shift Register & Pay pays them like a weekly off
+// for every employee. Month pay pays them like a weekly off
 // (code PH, paid holiday); work done on a holiday is paid on top (PH+P).
 // Server: server/holidays (GET/POST/PUT/DELETE /api/holidays).
 
@@ -102,8 +102,8 @@ export default function Holidays() {
         <div>
           <h1 className="page-title">Holidays</h1>
           <p className="page-subtitle">
-            Company holidays like Diwali, Holi and 15 August. Paid for every employee; work on a holiday is paid extra in Month
-            Shift Register &amp; Pay.
+            Company holidays like Diwali, Holi and 15 August. Paid for every employee; work on a holiday is paid extra in the month's
+            pay.
           </p>
         </div>
       </div>

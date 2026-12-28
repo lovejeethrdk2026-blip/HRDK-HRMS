@@ -11,7 +11,7 @@ import { inMyDepartments } from "../utils/userScope";
 // effective date, tick employees, and move them all at once. Each move is an
 // ordinary Department transfer on the employee (shows in their Department
 // changes and Full history). Server: POST /api/employees/bulk-department-transfer.
-// Same look as Assign shift (sh-* styles in theme.css): step 1 where to,
+// Look: sh-* styles in theme.css. Step 1 where to,
 // step 2 who, action bar below.
 
 const toAppDate = (iso) => (iso ? iso.split("-").reverse().join("-") : "");

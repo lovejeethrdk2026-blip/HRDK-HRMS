@@ -20,7 +20,6 @@ import { registerScope, profileInScope } from "../dailyRegister/registerScope.js
 import { moveOtherId } from "./idProofs.js";
 import { duplicateAnswer, findDuplicates } from "./duplicates.js";
 import { renameInDrive } from "./employeeDocuments.js";
-import { clearShiftCache } from "../dailyRegister/employeeShifts.js";
 import { fnfBlocksUndo } from "../fnf/fnf.controller.js";
 
 // Only the employee code and name are required (the record is keyed by the
@@ -102,9 +101,7 @@ const TEXT_PATHS = [
   "permanentAddress.country",
   "bank.bankName",
   "bank.accountNo",
-  "bank.ifscCode",
-  "shift.in",
-  "shift.out"
+  "bank.ifscCode"
 ];
 
 // Shape checks, by path: [pattern, message].
@@ -143,9 +140,7 @@ const FORMATS = {
   "permanentAddress.pin": [/^\d{6}$/, "Permanent address PIN code must be 6 digits"],
   permanentSameAsCurrent: [/^(Yes|No)$/, "Same as current address must be Yes or No"],
   "bank.accountNo": [/^\d{6,18}$/, "Bank account number must be 6 to 18 digits"],
-  "bank.ifscCode": [/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC must look like SBIN0001234"],
-  "shift.in": [/^([01]\d|2[0-3]):[0-5]\d$/, "Shift in must be a time like 09:30"],
-  "shift.out": [/^([01]\d|2[0-3]):[0-5]\d$/, "Shift out must be a time like 18:30"]
+  "bank.ifscCode": [/^[A-Z]{4}0[A-Z0-9]{6}$/, "IFSC must look like SBIN0001234"]
 };
 
 // Stored upper-case, so "abcde1234f" and "ABCDE1234F" are the same PAN.
@@ -827,52 +822,6 @@ async function bulkTransferState(req, res) {
   res.json({ dryRun, results });
 }
 
-// POST /api/employees/bulk-shift  (Employees > Shift)
-// Body { employeeIds: [...], in: "HH:mm", out: "HH:mm" }: gives every ticked
-// employee that shift. in and out both "" clears it. Out earlier than In is a
-// night shift (Daily Register groups those punches across midnight).
-// -> { results: [{ employeeId, name, from, ok, message }] }
-async function bulkAssignShift(req, res) {
-  const body = bodyOf(req);
-  const ids = [...new Set((Array.isArray(body.employeeIds) ? body.employeeIds : []).map((id) => String(id).trim()))].filter(
-    Boolean
-  );
-  const start = String(body.in ?? "").trim();
-  const end = String(body.out ?? "").trim();
-  const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-  if (!ids.length) return res.status(400).json({ message: "Pick at least one employee" });
-  if (ids.length > 1000) return res.status(400).json({ message: "At most 1000 employees at once" });
-  const clearing = !start && !end;
-  if (!clearing) {
-    if (!TIME.test(start)) return res.status(400).json({ message: "Shift in must be a time like 09:30" });
-    if (!TIME.test(end)) return res.status(400).json({ message: "Shift out must be a time like 18:30" });
-    if (start === end) return res.status(400).json({ message: "Shift in and out cannot be the same time" });
-  }
-
-  let employees = await EmployeeProfile.find({ employeeId: { $in: ids } }, { employeeId: 1, name: 1, shift: 1, department: 1, subDepartment: 1, initialsNo: 1 }).lean();
-  // A user limited to some Daily Register departments may change only those.
-  const scope = await registerScope(req);
-  if (scope) {
-    const scopeIds = new Set(scope.ids);
-    employees = employees.filter((employee) => profileInScope(scope, scopeIds, employee));
-  }
-  const byId = new Map(employees.map((employee) => [employee.employeeId, employee]));
-
-  const results = ids.map((employeeId) => {
-    const employee = byId.get(employeeId);
-    if (!employee) return { employeeId, name: "", from: "", ok: false, message: "Not found" };
-    const was = employee.shift?.in && employee.shift?.out ? `${employee.shift.in}-${employee.shift.out}` : "";
-    return { employeeId, name: employee.name, from: was, ok: true, message: "" };
-  });
-  const okIds = results.filter((row) => row.ok).map((row) => row.employeeId);
-  if (okIds.length) {
-    await EmployeeProfile.updateMany({ employeeId: { $in: okIds } }, { $set: { shift: { in: start, out: end } } });
-    clearShiftCache(); // the Daily Register sees the new shifts at once
-  }
-  res.json({ results });
-}
-
 // POST /api/employees/:employeeId/department-transfer  Body { department,
 // subDepartment, designation, reportingManager, monthlyCtc, effectiveDate
 // ("DD-MM-YYYY"), remark }. Ends the current department spell the day before
@@ -1204,7 +1153,6 @@ const undoSalaryRevisionHandler = asyncHandler(undoSalaryRevision);
 const bulkUndoSalaryRevisionHandler = asyncHandler(bulkUndoSalaryRevision);
 const bulkTransferDepartmentHandler = asyncHandler(bulkTransferDepartment);
 const bulkTransferStateHandler = asyncHandler(bulkTransferState);
-const bulkAssignShiftHandler = asyncHandler(bulkAssignShift);
 const exitEmployeeHandler = asyncHandler(exitEmployee);
 const rejoinEmployeeHandler = asyncHandler(rejoinEmployee);
 const undoExitHandler = asyncHandler(undoExit);
@@ -1222,7 +1170,6 @@ export {
   bulkUndoSalaryRevisionHandler as bulkUndoSalaryRevision,
   bulkTransferDepartmentHandler as bulkTransferDepartment,
   bulkTransferStateHandler as bulkTransferState,
-  bulkAssignShiftHandler as bulkAssignShift,
   updateEmployeeHandler as updateEmployee,
   listEmployeesHandler as listEmployees
 };

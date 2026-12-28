@@ -58,9 +58,7 @@ const HEADINGS = {
   "permanentAddress.district": "Permanent district",
   "permanentAddress.state": "Permanent state",
   "permanentAddress.pin": "Permanent PIN code",
-  "permanentAddress.country": "Permanent country",
-  "shift.in": "Shift in (HH:MM)",
-  "shift.out": "Shift out (HH:MM)"
+  "permanentAddress.country": "Permanent country"
 };
 const headingOf = (field) => HEADINGS[field.path] || field.label;
 const normal = (text) => String(text ?? "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -90,14 +88,12 @@ const TEXT_COLUMNS = new Set([
   "otherId.number",
   "mobile",
   "emergencyContact.phone",
-  "bank.accountNo",
-  "shift.in",
-  "shift.out"
+  "bank.accountNo"
 ]);
 
 const pad = (n) => String(n).padStart(2, "0");
 
-// A cell's value as the form would hold it: dates as DD-MM-YYYY, times as HH:MM.
+// A cell's value as the form would hold it: dates as DD-MM-YYYY.
 function cellText(cell, path) {
   let value = cell.value;
   if (value && typeof value === "object" && !(value instanceof Date)) {
@@ -107,17 +103,11 @@ function cellText(cell, path) {
   }
   if (value == null) return "";
   if (value instanceof Date) {
-    if (path.startsWith("shift.")) return `${pad(value.getUTCHours())}:${pad(value.getUTCMinutes())}`;
     return `${pad(value.getUTCDate())}-${pad(value.getUTCMonth() + 1)}-${value.getUTCFullYear()}`;
   }
   // A date pasted into the text-formatted column arrives as Excel's day count.
   if (typeof value === "number" && DATE_COLUMNS.has(path) && value > 1) {
     return cellText({ value: new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000) }, path);
-  }
-  // A time typed as a number: a fraction of a day.
-  if (typeof value === "number" && path.startsWith("shift.") && value < 1) {
-    const minutes = Math.round(value * 24 * 60);
-    return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
   }
   return String(value).trim();
 }
@@ -126,15 +116,6 @@ function cellText(cell, path) {
 function toDmy(text) {
   const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
   return m ? `${pad(m[1])}-${pad(m[2])}-${m[3]}` : text;
-}
-
-// "9:30", "6:30 PM" -> "09:30", "18:30"; anything else as it is.
-function toTime(text) {
-  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?$/.exec(text);
-  if (!m) return text;
-  let hours = Number(m[1]);
-  if (m[3]) hours = (hours % 12) + (m[3].toUpperCase() === "PM" ? 12 : 0);
-  return `${pad(hours)}:${m[2]}`;
 }
 
 // The listed spelling of text, matched ignoring case; text itself when unlisted.
@@ -162,8 +143,6 @@ function recordFrom(values, departments) {
   v.confirmationDate = toDmy(v.confirmationDate);
   v.employmentType = listed(EMPLOYMENT_TYPES, v.employmentType);
   v.weeklyOff = listed(WEEK_DAYS, v.weeklyOff);
-  v["shift.in"] = toTime(v["shift.in"]);
-  v["shift.out"] = toTime(v["shift.out"]);
   v.state = listed(STATES, v.state);
   v["address.state"] = listed(STATES, v["address.state"]);
   v["address.country"] = listed(COUNTRIES, v["address.country"] || "India");
@@ -300,7 +279,6 @@ async function downloadTemplate(fields, departments) {
     ["PF / ESIC applicable", "Yes or No. Always Yes when monthly CTC is below ₹25,500."],
     ["Aadhaar / Mobile", "12 digits / 10 digits."],
     ["PAN / IFSC", "Like ABCDE1234F / SBIN0001234."],
-    ["Shift in / out", "24-hour time, e.g. 09:30 and 18:30."],
     ["Department lists", "Departments and sub departments come from the Department tab when this file was downloaded."],
     ["Upload", "Add Employee > Bulk upload > Upload filled sheet. Rows that fail are listed with the reason; fix and upload only those again."]
   ].forEach((row, i) => {

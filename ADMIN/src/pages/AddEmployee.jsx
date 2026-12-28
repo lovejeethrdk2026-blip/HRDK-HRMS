@@ -323,7 +323,6 @@ const SECTIONS = [
       }
     ]
   }
-  // Shift is not on this form: it is given on Employees > Shift (BulkShift.jsx).
 ];
 
 // The fields that are saved (age is only shown).
