@@ -36,6 +36,8 @@ export function bankRows(rows) {
     let reason = "";
     if (!r.known || r.net === null) reason = "No salary on the employee card";
     else if (pay <= 0) reason = "Net salary is 0";
+    // Paise left when a Less-on or loan EMI took the whole rupees.
+    else if (pay < 1) reason = "Net salary is less than ₹1";
     else if (!/^\d{6,18}$/.test(bank.accountNo)) reason = "Bank account number missing or wrong";
     else if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(bank.ifscCode)) reason = "IFSC missing or wrong";
     if (reason) skipped.push({ id: r.id, name: r.name, reason });
