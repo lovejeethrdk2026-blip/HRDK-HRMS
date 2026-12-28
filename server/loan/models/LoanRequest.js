@@ -79,6 +79,8 @@ const loanRequestSchema = new mongoose.Schema(
     paidRef: text, // cheque / UTR number
     payments: { type: [paymentSchema], default: [] },
     skips: { type: [{ _id: false, month: String, reason: String, by: String, at: Date }], default: [] },
+    // One month's EMI agreed at another amount (Change EMI); the difference moves to the end.
+    emiChanges: { type: [{ _id: false, month: String, amount: Number, reason: String, by: String, at: Date }], default: [] },
     closedAt: { type: Date, default: null }, // fully paid back
     history: { type: [{ _id: false, at: Date, by: String, text: String }], default: [] } // who did what (HR only)
   },

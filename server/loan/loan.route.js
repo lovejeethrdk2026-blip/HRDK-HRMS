@@ -15,6 +15,8 @@ import {
   saveCheques,
   saveForm,
   skipMonth,
+  changeEmi,
+  undoEmiChange,
   undoPayOut,
   undoSkip
 } from "./loan.controller.js";
@@ -52,6 +54,8 @@ router.post("/requests/:id/payments", allowed("loans.approve"), addExtraPayment)
 router.delete("/requests/:id/payments/:paymentId", allowed("loans.approve"), removePayment);
 router.post("/requests/:id/skips", allowed("loans.approve"), skipMonth);
 router.delete("/requests/:id/skips/:month", allowed("loans.approve"), undoSkip);
+router.post("/requests/:id/emi-changes", allowed("loans.approve"), changeEmi);
+router.delete("/requests/:id/emi-changes/:month", allowed("loans.approve"), undoEmiChange);
 router.get("/emis", allowed("loans.view"), monthEmis);
 router.post("/emis", allowed("loans.approve"), recordEmis);
 

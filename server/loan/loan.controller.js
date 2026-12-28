@@ -424,6 +424,7 @@ export const undoPayOut = handle(async (req, res) => {
   loan.paidMode = "";
   loan.paidRef = "";
   loan.skips = [];
+  loan.emiChanges = [];
   await loan.save();
   res.json(withState(loan));
 });
@@ -483,6 +484,43 @@ export const undoSkip = handle(async (req, res) => {
   res.json(withState(loan));
 });
 
+// POST /api/loans/requests/:id/emi-changes { month, amount, reason } -- another
+// amount for one month not recorded yet; the difference moves to the end.
+export const changeEmi = handle(async (req, res) => {
+  const loan = await findInScope(req);
+  const state = mustBeRunning(loan);
+  const month = String(req.body?.month || "");
+  const amount = Number(req.body?.amount);
+  const reason = shortText(req.body?.reason);
+  if (!reason) fail(400, "Write why the EMI is changed; the employee sees it in the app");
+  const row = state.schedule.find((r) => r.type === "EMI" && r.month === month);
+  if (!row) fail(400, "This loan has no EMI in that month");
+  if (row.balance !== undefined) fail(409, `The EMI of ${month} is already ${row.status.toLowerCase()}`);
+  if (!Number.isInteger(amount) || amount < 1) fail(400, "EMI must be a whole number above 0. For no EMI in this month, use Skip.");
+  // What is still to pay when this month comes.
+  const before = state.schedule.filter((r) => r.type === "EMI" && r.balance === undefined && r.month < month).reduce((sum, r) => sum + r.amount, 0);
+  if (amount > state.balance - before) fail(400, `Only ${rupees(state.balance - before)} is left to pay in that month`);
+  if (amount === row.amount) fail(400, `The EMI of ${month} is already ${rupees(amount)}`);
+  const by = await username(req);
+  loan.emiChanges = loan.emiChanges.filter((c) => c.month !== month);
+  if (amount !== state.emi) loan.emiChanges.push({ month, amount, reason, by, at: new Date() });
+  log(loan, by, `EMI of ${month} changed from ${rupees(row.amount)} to ${rupees(amount)}: ${reason}`);
+  await loan.save();
+  res.status(201).json(withState(loan));
+});
+
+// DELETE /api/loans/requests/:id/emi-changes/:month -- back to the usual EMI.
+export const undoEmiChange = handle(async (req, res) => {
+  const loan = await findInScope(req);
+  const { month } = req.params;
+  if (!loan.emiChanges.some((c) => c.month === month)) fail(404, "The EMI of that month is not changed");
+  if (loan.payments.some((p) => p.kind === "EMI" && p.month === month)) fail(409, `The EMI of ${month} is already recorded. Remove that payment first.`);
+  loan.emiChanges = loan.emiChanges.filter((c) => c.month !== month);
+  log(loan, await username(req), `EMI of ${month} back to the usual amount`);
+  await loan.save();
+  res.json(withState(loan));
+});
+
 // GET /api/loans/emis?month=YYYY-MM -> every loan with an EMI in that month:
 // { month, canRecord, rows: [{ loanId, employeeId, code, name, department, amount, status, balance, earlier }] }
 // earlier: EMIs of months before this one that nobody has recorded.
@@ -509,6 +547,7 @@ export const monthEmis = handle(async (req, res) => {
       amount: row.amount,
       status: row.status,
       note: row.note || "",
+      changed: Boolean(row.changed),
       balance: state.balance,
       earlier: { count: earlier.length, amount: earlier.reduce((sum, r) => sum + r.amount, 0) }
     });
@@ -563,7 +602,7 @@ export const myLoans = handle(async (req, res) => {
   res.json({
     limits: LOAN_LIMITS,
     // The schedule carries what the employee needs; who recorded it stays with HR.
-    requests: requests.map(({ payments, skips, ...loan }) => ({ ...loan, state: loanState({ ...loan, payments, skips }) }))
+    requests: requests.map(({ payments, skips, emiChanges, ...loan }) => ({ ...loan, state: loanState({ ...loan, payments, skips, emiChanges }) }))
   });
 });
 

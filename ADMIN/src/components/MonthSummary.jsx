@@ -209,7 +209,7 @@ function LoanCells({ line, cut, emiOf, typed, onType, canType }) {
                 : l.short
                   ? `only ${rupees(l.cut)} cut, ${rupees(l.short)} stays on the loan`
                   : l.open
-                    ? "not recorded yet"
+                    ? `${emiOf.get(l.loanId)?.changed ? "changed EMI, " : ""}not recorded yet`
                     : l.status}
             </small>
           </div>

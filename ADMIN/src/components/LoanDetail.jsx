@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../api/axios";
+import { loanState } from "@loanCalc";
 import { useConfirm } from "./ConfirmDialog";
 import LoanFormFields from "./LoanFormFields";
 import { printLoanNoc } from "../utils/loanNoc";
@@ -122,6 +123,50 @@ function SkipForm({ month, save, saving, onBack }) {
   );
 }
 
+// Another amount for one month's EMI. Shows where the loan then ends, worked
+// out by the server's own calculation.
+function ChangeEmiForm({ loan, month, today, save, saving, onBack }) {
+  const s = loan.state;
+  const now = s.schedule.find((r) => r.type === "EMI" && r.month === month)?.amount || 0;
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const value = Number(amount);
+  const before = s.schedule.filter((r) => r.type === "EMI" && r.balance === undefined && r.month < month).reduce((sum, r) => sum + r.amount, 0);
+  const max = s.balance - before;
+  const good = amount !== "" && Number.isInteger(value) && value >= 1 && value <= max && value !== now;
+  const after = good
+    ? loanState({ ...loan, emiChanges: [...(loan.emiChanges || []).filter((c) => c.month !== month), { month, amount: value, reason: "" }] }, today.slice(0, 7))
+    : null;
+  const last = after?.schedule.filter((r) => r.type === "EMI").pop();
+  return (
+    <form
+      className="loan-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save("post", "/emi-changes", { month, amount: value, reason });
+      }}
+    >
+      <h3>Change EMI of {monthText(month)}</h3>
+      <div className="loan-form-row">
+        <label>
+          New EMI (now {rupees(now)})
+          <input className="dept-modal-input" type="number" min="1" max={max} step="1" value={amount} onChange={(e) => setAmount(e.target.value)} required autoFocus />
+        </label>
+        <label className="loan-form-wide">
+          Why (the employee sees this)
+          <input className="dept-modal-input" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} required />
+        </label>
+      </div>
+      <p className="loan-form-note">
+        {after
+          ? `${rupees(value)} is cut in ${monthText(month)}, the other months stay as they are. The loan then ends in ${monthText(after.lastMonth)} with ${rupees(last.amount)}${after.lastMonth === s.lastMonth ? "" : ` (now ${monthText(s.lastMonth)})`}.`
+          : `Only this month changes; the difference moves to the end of the loan. From ₹ 1 to ${rupees(max)}. For no EMI at all, use Skip.`}
+      </p>
+      <FormButtons saving={saving} label="Save new EMI" onBack={onBack} />
+    </form>
+  );
+}
+
 // Both security cheques given back; the loan is closed.
 function ChequesForm({ loan, today, save, saving, onBack }) {
   const [date, setDate] = useState(today);
@@ -161,7 +206,7 @@ function FormButtons({ saving, label, onBack }) {
 
 export default function LoanDetail({ loan, today, limits, canEdit, startWithForm = false, onChanged, onCancelLoan, onClose }) {
   const confirm = useConfirm();
-  const [form, setForm] = useState(startWithForm ? { kind: "form" } : null); // { kind: "form" | "payout" | "extra" | "skip" | "cheques", month }
+  const [form, setForm] = useState(startWithForm ? { kind: "form" } : null); // { kind: "form" | "payout" | "extra" | "skip" | "change" | "cheques", month }
   const [details, setDetails] = useState(null); // { form, employee, previous } for the loan form and the prints
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -210,7 +255,7 @@ export default function LoanDetail({ loan, today, limits, canEdit, startWithForm
     if (await confirm({ title, message, confirmLabel: "Remove", danger: true })) save("delete", path);
   }
 
-  const FormBox = { form: LoanFormFields, payout: PayoutForm, extra: ExtraForm, skip: SkipForm, cheques: ChequesForm }[form?.kind];
+  const FormBox = { form: LoanFormFields, payout: PayoutForm, extra: ExtraForm, skip: SkipForm, change: ChangeEmiForm, cheques: ChequesForm }[form?.kind];
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
@@ -386,6 +431,16 @@ export default function LoanDetail({ loan, today, limits, canEdit, startWithForm
                         {r.status === "Skipped" && (
                           <button type="button" className="loan-link" disabled={saving} onClick={() => save("delete", `/skips/${r.month}`)}>
                             Undo skip
+                          </button>
+                        )}
+                        {s.stage === "Running" && r.balance === undefined && (
+                          <button type="button" className="loan-link" disabled={saving} onClick={() => setForm({ kind: "change", month: r.month })}>
+                            Change EMI
+                          </button>
+                        )}
+                        {r.changed && (
+                          <button type="button" className="loan-link" disabled={saving} onClick={() => save("delete", `/emi-changes/${r.month}`)}>
+                            Undo change
                           </button>
                         )}
                         {s.stage === "Running" && r.balance === undefined && (

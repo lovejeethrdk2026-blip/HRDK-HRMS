@@ -10,11 +10,14 @@ const payFormula = fileURLToPath(new URL("../server/utils/payFormula.js", import
 // The attendance figures (Daily Register, its Excel export) also live once in
 // the server's utils folder; the server's employee app API uses the same file.
 const attendanceStats = fileURLToPath(new URL("../server/utils/attendanceStats.js", import.meta.url));
+// How a loan is paid back month by month: the server's own calculation, used
+// by Change EMI to show the new last month before saving.
+const loanCalc = fileURLToPath(new URL("../server/loan/loanCalc.js", import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: { "@salary": salaryFormulas, "@attendanceStats": attendanceStats }
+    alias: { "@salary": salaryFormulas, "@attendanceStats": attendanceStats, "@loanCalc": loanCalc }
   },
   server: {
     port: 5173,
@@ -24,6 +27,6 @@ export default defineConfig({
       "/socket.io": { target: "http://localhost:3030", ws: true }
     },
     // Let the dev server serve those files from outside ADMIN.
-    fs: { allow: [".", salaryFormulas, payFormula, attendanceStats] }
+    fs: { allow: [".", salaryFormulas, payFormula, attendanceStats, loanCalc] }
   }
 });

@@ -10,9 +10,10 @@
 //             status: Paid, Part paid, Skipped, Not recorded (month over, HR has
 //             recorded nothing), Due (this month), Upcoming.
 //             balance: left after that row, on recorded rows only.
+//             changed: true when HR changed that month's EMI (Change EMI).
 //
-// Months with nothing recorded are planned from the balance left, so a skipped
-// or part-paid EMI moves to the end and an extra payment ends the loan sooner.
+// Months with nothing recorded are planned from the balance left, so a skipped,
+// changed or part-paid EMI moves to the end and an extra payment ends the loan sooner.
 
 export function addMonths(ym, n) {
   const [y, m] = ym.split("-").map(Number);
@@ -34,6 +35,7 @@ export function loanState(loan, thisMonth = todayIST().slice(0, 7)) {
 
   const emis = new Map(payments.filter((p) => p.kind === "EMI").map((p) => [p.month, p]));
   const skips = new Map((loan.skips || []).map((s) => [s.month, s]));
+  const changes = new Map((loan.emiChanges || []).map((c) => [c.month, c]));
   const recorded = [...emis.keys(), ...skips.keys()].sort();
   const lastRecorded = recorded[recorded.length - 1] || "";
 
@@ -42,6 +44,7 @@ export function loanState(loan, thisMonth = todayIST().slice(0, 7)) {
   for (let month = loan.startMonth; month && (left > 0 || month <= lastRecorded); month = addMonths(month, 1)) {
     const payment = emis.get(month);
     const skip = skips.get(month);
+    const change = changes.get(month);
     if (payment) {
       rows.push({
         type: "EMI",
@@ -51,14 +54,14 @@ export function loanState(loan, thisMonth = todayIST().slice(0, 7)) {
         paymentId: String(payment._id || ""),
         date: payment.date,
         mode: payment.mode,
-        note: payment.note || ""
+        note: payment.note || change?.reason || ""
       });
     } else if (skip) {
       rows.push({ type: "EMI", month, amount: 0, status: "Skipped", note: skip.reason || "" });
     } else if (left > 0) {
-      const due = Math.min(emi, left);
+      const due = Math.min(change?.amount ?? emi, left);
       left -= due;
-      rows.push({ type: "EMI", month, amount: due, status: month < thisMonth ? "Not recorded" : month === thisMonth ? "Due" : "Upcoming" });
+      rows.push({ type: "EMI", month, amount: due, status: month < thisMonth ? "Not recorded" : month === thisMonth ? "Due" : "Upcoming", ...(change && { note: change.reason, changed: true }) });
     }
   }
   for (const p of payments.filter((x) => x.kind === "Extra")) {
