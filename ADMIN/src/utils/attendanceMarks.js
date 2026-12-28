@@ -119,14 +119,16 @@ export function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
 //   payOf(id, "DD-MM-YYYY"): { inHand, extraBase } a month on that day (the pay
 //   in force then: a raise counts from its effective date), or undefined when
 //   not known or not shown
+//   otAdded: Map(id -> days) OT typed in the month sheet's OT column, on top
+//   of the day marks: extra days at the month's last day's pay, no PF / ESIC cut
 // -> { lines, codes } where each line is { id, name, department, section,
-// status, days, counts: { P, "H/D", OT, A, CL, ..., WO, HO }, offWorked, extra,
+// status, days, counts: { P, "H/D", OT, A, CL, ..., WO, HO }, offWorked, otAdded, extra,
 // paid, inHand, inHandBefore, amount, extraAmount, parts } and codes are the leave codes found,
 // after the given ones (MARKS order). inHand is the month's last day's in
 // hand; inHandBefore its first day's when the pay changed within the month
 // (else 0). amount adds each day at its own day's pay (dayAmount); extraAmount
 // is the extra days' part of it; parts is the rest split into basic, HRA, PF ...
-export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCodes = [] }) {
+export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCodes = [], otAdded = new Map() }) {
   const byId = new Map();
   const codes = new Set(leaveCodes);
   for (const { doc, kind, employeeStatus } of rows) {
@@ -142,6 +144,7 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCo
         days: 0,
         counts: {},
         offWorked: 0,
+        otAdded: 0,
         extra: 0,
         paid: 0,
         inHand: 0,
@@ -160,6 +163,7 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCo
     const sortable = isoFromDisplay(doc.Date);
     if (!line.lastDay || sortable > line.lastDay) {
       line.lastDay = sortable;
+      line.lastPay = pay;
       line.inHand = dayInHand;
     }
     if (!line.firstDay || sortable < line.firstDay) {
@@ -196,6 +200,18 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCo
     }
   }
   for (const line of byId.values()) {
+    const added = otAdded.get(line.id) || 0;
+    if (added) {
+      line.otAdded = added;
+      line.extra += added;
+      line.paid += added;
+      if (line.inHand) {
+        const { amount, extraPay } = dayAmount(line.lastPay, { paid: added, extra: added }, daysInMonthOf(displayFromIso(line.lastDay)));
+        line.amount += amount;
+        line.extraAmount += extraPay;
+      }
+    }
+    delete line.lastPay;
     if (line.inHandBefore === line.inHand) line.inHandBefore = 0;
     delete line.firstDay;
     delete line.lastDay;

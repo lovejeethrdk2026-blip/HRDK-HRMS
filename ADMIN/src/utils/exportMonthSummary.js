@@ -46,7 +46,7 @@ export async function exportMonthSummary(summary, month, { withSalary = false, c
     line.days,
     num(line.counts.P),
     num(line.counts["H/D"]),
-    num(line.counts.OT),
+    num((line.counts.OT || 0) + line.otAdded),
     num(line.counts.A),
     ...codes.map((code) => num(line.counts[code])),
     num(line.counts.WO),

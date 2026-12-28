@@ -1,5 +1,6 @@
 import { XLSX, loadXlsx } from "./xlsx";
-import { isoFromDisplay } from "./attendanceMarks";
+import { displayFromIso, isoFromDisplay, monthSummary } from "./attendanceMarks";
+import { markShown } from "./payLookup";
 
 // Attendance Register > Month, "Upload month sheet": the day-by-day sheet from
 // "Download month sheet" (utils/exportMonthMatrix.js), filled in or corrected
@@ -7,6 +8,8 @@ import { isoFromDisplay } from "./attendanceMarks";
 // column per day with a code:
 //   PR / P present, P/2 / HD half day, OT overtime, AB / A absent, or a leave
 //   code in use (PL, SL ...). WO, PH and an empty cell change nothing.
+// The OT total column is read too: a number HR changed there adds OT days not
+// tied to a date (planOt). The other totals are not read.
 // Only cells that differ from what the register already shows become marks,
 // so a sheet uploaded unchanged saves nothing.
 
@@ -32,7 +35,8 @@ export function dayOfHeading(value) {
   return "";
 }
 
-// The sheet's cells: { cells: [{ id, name, display: "DD-MM-YYYY", code }], days }.
+// The sheet's cells: { cells: [{ id, name, display: "DD-MM-YYYY", code }], days,
+// ot: [{ id, name, value }] (the OT column's filled cells) }.
 // Throws an Error with a plain message when the file is not a month sheet.
 export async function readMonthSheet(file) {
   await loadXlsx();
@@ -49,16 +53,21 @@ export async function readMonthSheet(file) {
   const nameAt = head.findIndex((cell) => ["employee name", "name"].includes(label(cell)));
   const dayColumns = head.map((cell, at) => ({ at, display: dayOfHeading(cell) })).filter((c) => c.display);
 
+  const otAt = head.findIndex((cell) => label(cell) === "ot");
+
   const cells = [];
+  const ot = [];
   for (const row of grid.slice(headAt + 1)) {
     const id = String(row[idAt] ?? "").trim();
     if (!id) continue;
+    const name = nameAt >= 0 ? String(row[nameAt] ?? "").trim() : "";
+    if (otAt >= 0 && String(row[otAt] ?? "").trim() !== "") ot.push({ id, name, value: row[otAt] });
     for (const { at, display } of dayColumns) {
       const code = String(row[at] ?? "").trim().toUpperCase();
-      if (code) cells.push({ id, name: nameAt >= 0 ? String(row[nameAt] ?? "").trim() : "", display, code });
+      if (code) cells.push({ id, name, display, code });
     }
   }
-  return { cells, days: dayColumns.map((c) => c.display) };
+  return { cells, ot, days: dayColumns.map((c) => c.display) };
 }
 
 // A sheet code -> the register's mark; null = leave the day as it is;
@@ -127,6 +136,40 @@ export function planMonthUpload(cells, { rows, marks, leaveCodes, month }) {
   }
   if (notInRegister) problems.push(`${notInRegister} cell${notInRegister > 1 ? "s" : ""} left out: a day still to come, or after the employee left`);
   return { changes, same, problems, otherMonth };
+}
+
+// The OT column: the month's OT days in all, weekly off / holiday work
+// included, as the downloaded sheet shows it. Only a number HR changed counts:
+// what the days themselves give (after this upload's changes) is taken off, so
+// nothing is paid twice; the rest is saved as added OT days.
+//   sheet: readMonthSheet()'s; changes: the mark changes that are saved
+//   otAdded: Map(id -> days) saved before; rows, marks, month as above
+// -> { items: [{ employeeId, name, days, total }], problems: [text] }
+export function planOt(sheet, { rows, marks, changes, otAdded, markPay, payOfLeave, month }) {
+  if (sheet.days.some((day) => isoFromDisplay(day).slice(0, 7) !== month)) return { items: [], problems: [] };
+  const extras = (saved, added) =>
+    new Map(monthSummary(rows, { markOf: (key, kind) => markShown(saved[key], kind), markPay, payOfLeave, otAdded: added }).lines.map((l) => [l.id, l.extra]));
+  const shown = extras(marks, otAdded);
+  const changed = { ...marks };
+  for (const c of changes) changed[`${c.employeeId}|${displayFromIso(c.date)}`] = { mark: c.mark };
+  const fromDays = extras(changed, new Map());
+  const times = new Map();
+  for (const { id } of sheet.ot) times.set(id, (times.get(id) || 0) + 1);
+  const items = [];
+  const problems = [];
+  for (const { id, name, value } of sheet.ot) {
+    if (!shown.has(id)) continue; // planMonthUpload lists employees not in the register
+    const total = Number(value);
+    if (total === shown.get(id)) continue; // as downloaded: not touched by HR
+    const who = `${id}${name ? ` ${name}` : ""}`;
+    const own = fromDays.get(id);
+    const saved = otAdded.get(id) || 0;
+    if (times.get(id) > 1) problems.push(`${who}: in the sheet ${times.get(id)} times, so its OT column is not read`);
+    else if (!Number.isInteger(total * 2) || total < 0 || total > 31) problems.push(`${who}: OT "${value}" is not a number of days from 0 to 31`);
+    else if (total < own) problems.push(`${who}: OT ${total} in the sheet, but its days already give ${own} (OT, or weekly off / holiday worked). Change those days instead`);
+    else if (total - own !== saved) items.push({ employeeId: id, name, days: total - own, total });
+  }
+  return { items, problems };
 }
 
 // "A → P 12 · P → OT 5": how many of each change, most first.

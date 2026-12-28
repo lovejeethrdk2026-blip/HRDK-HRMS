@@ -16,12 +16,14 @@ export default function MonthSummary({ summary, titles = {}, seeSalary, cuts = n
   const columns = [
     { key: "P", label: "P", title: "Present: marked P, or punched with no mark (working days)" },
     { key: "H/D", label: "H/D", title: "Half day" },
-    { key: "OT", label: "OT", title: "Overtime days: paid double (1 + 1 extra day)" },
+    { key: "OT", label: "OT", title: "Overtime days: paid double (1 + 1 extra day). Includes days typed in the month sheet's OT column." },
     { key: "A", label: "A", title: "Absent: marked A, or no punch and no mark" },
     ...codes.map((code) => ({ key: code, label: code, title: titles[code] || code })),
     { key: "WO", label: "Weekly off", title: "Weekly off not worked (paid)" },
     { key: "HO", label: "Holiday", title: "Company holiday not worked (paid)" }
   ];
+  // OT typed in the month sheet's OT column counts as OT days too.
+  const countOf = (line, key) => (line.counts[key] || 0) + (key === "OT" ? line.otAdded : 0);
   const sum = (pick) => lines.reduce((total, line) => total + (pick(line) || 0), 0);
   const emiOf = new Map(emis.map((r) => [r.loanId, r]));
   // What is really taken when the salary is less than the Less-ons (cuts), else the full amount.
@@ -90,8 +92,8 @@ export default function MonthSummary({ summary, titles = {}, seeSalary, cuts = n
                 </td>
                 <td className="col-count">{line.days}</td>
                 {columns.map((c) => (
-                  <td key={c.key} className={`col-count${line.counts[c.key] ? ` sum-${c.key === "A" ? "a" : "n"}` : " punch-empty"}`}>
-                    {show(line.counts[c.key])}
+                  <td key={c.key} className={`col-count${countOf(line, c.key) ? ` sum-${c.key === "A" ? "a" : "n"}` : " punch-empty"}`} title={c.key === "OT" && line.otAdded ? `${shareText(line.otAdded)} from the month sheet's OT column` : undefined}>
+                    {show(countOf(line, c.key))}
                   </td>
                 ))}
                 <td className={`col-count${line.offWorked ? " sum-extra" : " punch-empty"}`}>{line.offWorked || "–"}</td>
@@ -126,7 +128,7 @@ export default function MonthSummary({ summary, titles = {}, seeSalary, cuts = n
               <td className="col-count">{sum((l) => l.days)}</td>
               {columns.map((c) => (
                 <td key={c.key} className="col-count">
-                  {show(sum((l) => l.counts[c.key]))}
+                  {show(sum((l) => countOf(l, c.key)))}
                 </td>
               ))}
               <td className="col-count">{sum((l) => l.offWorked) || "–"}</td>

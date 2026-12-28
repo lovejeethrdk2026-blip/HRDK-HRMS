@@ -8,6 +8,7 @@ import { daysInMonthOf, displayFromIso, monthLabel, monthSummary } from "./atten
 //   the leave code for a leave day (PL, CL, ML, ...). A day worked on a weekly
 //   off or holiday shows PR (the extra shows under OT). A day marked OT
 //   (overtime, double pay) shows OT: counted in PR, its extra day under OT.
+//   OT days typed in the OT column and uploaded are in OT and TTL too.
 //   Totals: HD half days, PR present+holiday, WO weekly off, one column per
 //   leave code in use, AB absent, OT extra days from off-day work and OT days, TTL paid
 //   days (matches the Month summary's Paid days).
@@ -46,9 +47,9 @@ function cellCode(mark, kind, doc) {
 //   markOf(key, kind): the day's mark (saved, else automatic)
 //   incentives: Map(COSEC ID -> amount), or null for no INCENTIVE column
 //   profiles: Map(COSEC ID or employee code -> profile) for manager and DOJ
-export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, profiles = new Map(), incentives = null, month, closed = null }) {
+export async function exportMonthMatrix(rows, { markOf, markPay, payOfLeave, profiles = new Map(), incentives = null, otAdded, month, closed = null }) {
   await loadXlsx();
-  const { lines, codes } = monthSummary(rows, { markOf, markPay, payOfLeave, leaveCodes: [] });
+  const { lines, codes } = monthSummary(rows, { markOf, markPay, payOfLeave, leaveCodes: [], otAdded });
   if (!lines.length) return;
   const leaveCodes = orderLeaves(codes);
 

@@ -28,7 +28,7 @@ import { adjustmentsOf } from "../utils/payAdjust";
 import { exportMonthSummary } from "../utils/exportMonthSummary";
 import { exportMonthMatrix } from "../utils/exportMonthMatrix";
 import { planIncentives, readIncentiveSheet } from "../utils/importIncentives";
-import { changeSummary, planMonthUpload, readMonthSheet } from "../utils/importMonthMatrix";
+import { changeSummary, planMonthUpload, planOt, readMonthSheet } from "../utils/importMonthMatrix";
 import {
   punchCount,
   totalWorkingText,
@@ -298,6 +298,8 @@ export default function AttendanceRegister() {
   // "ID|DD-MM-YYYY" -> { mark, by, at } saved by hand (mark "" = cleared).
   // Loaded for periodMonth; a pick is saved at once (PUT /attendance-marks).
   const [marks, setMarks] = useState({});
+  const [otData, setOtData] = useState(null); // { month, map: Map(COSEC ID -> OT days from the month sheet's OT column) }
+  const otAdded = useMemo(() => (otData?.month === periodMonth ? otData.map : new Map()), [otData, periodMonth]);
   // { month, closed, closedBy, closedAt, ... } for periodMonth; null while loading.
   const [monthState, setMonthState] = useState(null);
   const [marksError, setMarksError] = useState("");
@@ -314,6 +316,7 @@ export default function AttendanceRegister() {
         const map = {};
         for (const m of data.marks || []) map[`${m.employeeId}|${displayFromIso(m.date)}`] = m;
         setMarks(map);
+        setOtData({ month: data.month.month, map: new Map((data.ot || []).map((o) => [o.employeeId, o.days])) });
         setMonthState(data.month);
       })
       .catch((err) => !cancelled && setMarksError(err.response?.data?.message || err.message));
@@ -395,6 +398,7 @@ export default function AttendanceRegister() {
         payOfLeave,
         profiles,
         incentives,
+        otAdded,
         month,
         closed: monthState
       });
@@ -473,15 +477,18 @@ export default function AttendanceRegister() {
     setUploadNote(null);
     setUploadBusy("Reading…");
     try {
-      const { cells } = await readMonthSheet(file);
+      const sheet = await readMonthSheet(file);
       const label = monthLabel(month);
-      const plan = planMonthUpload(cells, {
+      const plan = planMonthUpload(sheet.cells, {
         rows,
         marks,
         leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value),
         month
       });
-      if (!plan.changes.length) {
+      const otPlan = (changes) => planOt(sheet, { rows, marks, changes, otAdded, markPay, payOfLeave, month });
+      const ot = otPlan(plan.changes);
+      plan.problems.push(...ot.problems);
+      if (!plan.changes.length && !ot.items.length) {
         setUploadNote({
           text: plan.otherMonth && !plan.same
             ? `This sheet is for another month, not ${label}: nothing saved. Pick the sheet's month first.`
@@ -490,14 +497,18 @@ export default function AttendanceRegister() {
         });
         return;
       }
-      const people = new Set(plan.changes.map((c) => c.employeeId)).size;
+      const people = new Set([...plan.changes, ...ot.items].map((c) => c.employeeId)).size;
+      const marksText = plan.changes.length ? `${plan.changes.length} mark${plan.changes.length > 1 ? "s" : ""}` : "";
+      const otText = ot.items.length ? "OT days" : "";
       const ok = await confirm({
-        title: `Save ${plan.changes.length} mark${plan.changes.length > 1 ? "s" : ""} for ${people} employee${people > 1 ? "s" : ""} in ${label}?`,
+        title: `Save ${[marksText, otText].filter(Boolean).join(" and ")} for ${people} employee${people > 1 ? "s" : ""} in ${label}?`,
         message:
-          `${changeSummary(plan.changes)}. ${plan.same} cells already match and stay as they are.` +
+          (plan.changes.length ? `${changeSummary(plan.changes)}. ` : "") +
+          (ot.items.length ? `OT column: ${ot.items.slice(0, 8).map((o) => `${o.name || o.employeeId} ${shareText(o.total)}`).join(", ")}${ot.items.length > 8 ? ` and ${ot.items.length - 8} more` : ""}. ` : "") +
+          `${plan.same} cells already match and stay as they are.` +
           (plan.problems.length ? ` ${plan.problems.length} problem${plan.problems.length > 1 ? "s" : ""} in the sheet will be left out (listed after saving).` : "") +
-          " A leave mark takes 1 day from that leave's balance.",
-        confirmLabel: "Save marks"
+          (plan.changes.length ? " A leave mark takes 1 day from that leave's balance." : ""),
+        confirmLabel: plan.changes.length ? "Save marks" : "Save OT"
       });
       if (!ok) return;
       let saved = 0;
@@ -509,8 +520,20 @@ export default function AttendanceRegister() {
         saved += data.saved || 0;
         failed.push(...(data.failed || []));
       }
+      // Worked out again without the marks that were refused.
+      const refused = new Set(failed.map((f) => `${f.employeeId}|${f.date}`));
+      const { items: otItems } = otPlan(plan.changes.filter((c) => !refused.has(`${c.employeeId}|${c.date}`)));
+      let otSaved = 0;
+      const otFailed = [];
+      for (let at = 0; at < otItems.length; at += 1000) {
+        const items = otItems.slice(at, at + 1000).map(({ employeeId, days }) => ({ employeeId, days }));
+        const { data } = await api.put("/attendance-marks/ot/bulk", { month, items });
+        otSaved += data.saved;
+        otFailed.push(...data.failed);
+      }
+      plan.problems.unshift(...otFailed.map((f) => `${f.employeeId}, OT: ${f.message}`));
       setUploadNote({
-        text: `${saved} mark${saved === 1 ? "" : "s"} saved for ${label}${failed.length ? `, ${failed.length} not saved` : ""}. Open Month summary for the month's calculation.`,
+        text: `${saved} mark${saved === 1 ? "" : "s"}${otItems.length ? ` and OT days of ${otSaved} employee${otSaved === 1 ? "" : "s"}` : ""} saved for ${label}${failed.length ? `, ${failed.length} not saved` : ""}. Open Month summary for the month's calculation.`,
         problems: [...failed.map((f) => `${f.employeeId}, ${displayFromIso(f.date)}, ${f.mark}: ${f.message}`), ...plan.problems]
       });
     } catch (err) {
@@ -751,10 +774,11 @@ export default function AttendanceRegister() {
             markPay,
             payOfLeave,
             payOf: seeSalary ? payOf : null,
-            leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
+            leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value),
+            otAdded
           })
         : null,
-    [showSummary, inView, marks, markPay, payOfLeave, seeSalary, payOf, MARKS]
+    [showSummary, inView, marks, otAdded, markPay, payOfLeave, seeSalary, payOf, MARKS]
   );
   // Month summary's Incentive: HR types it per employee; saved at once
   // (PUT /attendance-marks/incentives), locked with the month. Loaded with the
@@ -1081,8 +1105,8 @@ export default function AttendanceRegister() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={Boolean(uploadBusy) || loading || !rows.length}
-                  title="Fill the downloaded month sheet in Excel (PR, P/2, OT, AB, PL, SL per day) and upload it: every changed day is saved as a mark"
+                  disabled={Boolean(uploadBusy) || loading || !rows.length || monthState?.month !== month}
+                  title="Fill the downloaded month sheet in Excel (PR, P/2, OT, AB, PL, SL per day, or the number of OT days in the OT column) and upload it: every changed day is saved as a mark"
                   onClick={() => uploadInput.current?.click()}
                 >
                   {uploadBusy || "Upload month sheet"}

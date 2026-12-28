@@ -42,6 +42,22 @@ const attendanceMonthSchema = new mongoose.Schema(
 
 export const AttendanceMonth = mongoose.model("AttendanceMonth", attendanceMonthSchema);
 
+// OT days HR typed in the month sheet's OT column (Upload month sheet) on top
+// of the ones the day marks give: extra paid days not tied to a date.
+// employeeId is the COSEC ID, month "YYYY-MM", in half days; 0 = none.
+const attendanceOtSchema = new mongoose.Schema(
+  {
+    employeeId: { type: String, required: true },
+    month: { type: String, required: true },
+    days: { type: Number, required: true, min: 0 },
+    by: { type: String, default: "" } // user name of the last change
+  },
+  { timestamps: true, collection: "attendance_ot" }
+);
+attendanceOtSchema.index({ month: 1, employeeId: 1 }, { unique: true });
+
+export const AttendanceOt = mongoose.model("AttendanceOt", attendanceOtSchema);
+
 // Incentive of one employee for one month (Attendance Register > Month
 // summary), typed by HR and added to the net salary. No PF or ESIC is cut on it
 // (HR, 2026-12-28). employeeId is the COSEC ID, month "YYYY-MM", whole rupees.

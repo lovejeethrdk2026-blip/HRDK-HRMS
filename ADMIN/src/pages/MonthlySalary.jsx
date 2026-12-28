@@ -74,7 +74,8 @@ export default function MonthlySalary({ onNavigate }) {
         markOf: (key, kind) => markShown(saved[key], kind),
         markPay: Object.fromEntries(marksFrom(types).map((m) => [m.value, m.pay])),
         payOfLeave: (code) => types.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1),
-        payOf: payLookup(profiles)
+        payOf: payLookup(profiles),
+        otAdded: new Map((ready.marks.ot || []).map((o) => [o.employeeId, o.days]))
       }
     );
     const incentives = new Map(ready.incentives.incentives.map((i) => [i.employeeId, i]));
@@ -354,6 +355,7 @@ function SalaryDetail({ row, month, withLoans, onClose, onNavigate }) {
   const NAMES = { P: "Present", "H/D": "Half days", OT: "OT days", A: "Absent", WO: "Weekly off", HO: "Holiday" };
   const counts = [
     ...Object.entries(line.counts).filter(([, n]) => n).map(([code, n]) => [NAMES[code] || code, n]),
+    ...(line.otAdded ? [["OT days (month sheet)", line.otAdded]] : []),
     ...(line.offWorked ? [["Off day worked", line.offWorked]] : []),
     ["Paid days", line.paid]
   ];

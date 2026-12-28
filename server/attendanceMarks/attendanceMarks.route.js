@@ -6,12 +6,13 @@ import Employee from "../dailyRegister/models/Employee.js";
 import { LeaveType } from "../leave/models/Leave.js";
 import { checkRegisterLeave } from "../leave/leave.controller.js";
 import User from "../users/models/User.js";
-import { AttendanceIncentive, AttendanceMark, AttendanceMonth, FIXED_MARKS } from "./models/AttendanceMark.js";
+import { AttendanceIncentive, AttendanceMark, AttendanceMonth, AttendanceOt, FIXED_MARKS } from "./models/AttendanceMark.js";
 
 // Attendance Register marks, saved (models/AttendanceMark.js):
-//   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks + whether it is closed
+//   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks, OT days from the sheet + whether it is closed
 //   PUT  /api/attendance-marks                    { employeeId, date, mark } saves one mark
 //   PUT  /api/attendance-marks/bulk               { items: [...] } saves many (month sheet upload)
+//   PUT  /api/attendance-marks/ot/bulk            { month, items: [{ employeeId, days }] } OT days typed in the sheet's OT column
 //   GET  /api/attendance-marks/incentives?month=YYYY-MM   each employee's incentive for the month
 //   PUT  /api/attendance-marks/incentives         { employeeId, month, amount } saves one (0 = none)
 //   PUT  /api/attendance-marks/incentives/bulk    { month, items: [{ employeeId, amount }] } saves many (Upload incentives)
@@ -70,11 +71,12 @@ router.get("/", allowed("attendance.view"), async (req, res, next) => {
     if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
     const scope = await registerScope(req);
     const filter = { date: { $regex: `^${month}-` }, ...(scope && { employeeId: { $in: scope.ids } }) };
-    const [marks, state] = await Promise.all([
+    const [marks, state, ot] = await Promise.all([
       AttendanceMark.find(filter, { _id: 0, employeeId: 1, date: 1, mark: 1, by: 1, updatedAt: 1 }).lean(),
-      AttendanceMonth.findOne({ month }).lean()
+      AttendanceMonth.findOne({ month }).lean(),
+      AttendanceOt.find({ month, days: { $gt: 0 }, ...(scope && { employeeId: { $in: scope.ids } }) }, { _id: 0, employeeId: 1, days: 1, by: 1 }).lean()
     ]);
-    res.json({ month: monthState(month, state), marks: marks.map(toMark) });
+    res.json({ month: monthState(month, state), marks: marks.map(toMark), ot });
   } catch (error) {
     next(error);
   }
@@ -187,6 +189,46 @@ router.put("/bulk", allowed("attendance.mark"), async (req, res, next) => {
       }
     }
     res.json({ saved, failed });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// OT days on top of the day marks' (Upload month sheet, OT column), at most
+// 1000 a call. days replaces what was saved; 0 removes it.
+// -> { saved, failed: [{ employeeId, message }] }.
+router.put("/ot/bulk", allowed("attendance.mark"), async (req, res, next) => {
+  try {
+    const month = String(req.body?.month ?? "").trim();
+    const items = Array.isArray(req.body?.items) ? req.body.items : [];
+    if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
+    if (!items.length) return res.status(400).json({ message: "Nothing to save" });
+    if (items.length > 1000) return res.status(400).json({ message: "At most 1000 employees at once" });
+    const state = await AttendanceMonth.findOne({ month }, { closed: 1, closedBy: 1 }).lean();
+    if (state?.closed) {
+      return res.status(409).json({ message: `${month} is closed${state.closedBy ? ` by ${state.closedBy}` : ""}. An admin must reopen it to change OT.` });
+    }
+    const rows = items.map((item) => ({ employeeId: String(item?.employeeId ?? "").trim(), days: item?.days }));
+    const [scope, by] = await Promise.all([registerScope(req), userName(req)]);
+    const known = new Set(
+      scope ? scope.ids : (await Employee.distinct("employeeId", { employeeId: { $in: rows.map((r) => r.employeeId) } })).map(String)
+    );
+    const failed = [];
+    const good = new Map();
+    for (const { employeeId, days } of rows) {
+      const refuse = (message) => failed.push({ employeeId, message });
+      if (good.has(employeeId)) refuse("In the upload twice");
+      else if (!known.has(employeeId)) refuse(scope ? "This employee is not in your department" : "Employee not found");
+      else if (!Number.isInteger(days * 2) || days < 0 || days > 31) refuse("OT must be 0 to 31 days");
+      else good.set(employeeId, days);
+    }
+    if (good.size) {
+      await AttendanceOt.bulkWrite(
+        [...good].map(([employeeId, days]) => ({ updateOne: { filter: { employeeId, month }, update: { $set: { days, by } }, upsert: true } })),
+        { ordered: false }
+      );
+    }
+    res.json({ saved: good.size, failed });
   } catch (error) {
     next(error);
   }
