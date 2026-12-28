@@ -5,7 +5,10 @@ import { monthLabel } from "./attendanceMarks";
 // with the day counts per mark, paid days and (when shown) the Day Salary
 // total. Numbers stay numbers (½ = 0.5) so the sheet can be added up.
 //   summary: monthSummary()'s { lines, codes }
-export async function exportMonthSummary(summary, month, { withSalary = false, closed = null } = {}) {
+//   incentives: Map(id -> { amount }) (Incentive column), or null
+//   adjust: adjustmentsOf() (Add-on and Less-on columns), or null
+//   cuts: loanCuts() (Loan EMI and Net salary columns), or null
+export async function exportMonthSummary(summary, month, { withSalary = false, closed = null, cuts = null, incentives = null, adjust = null } = {}) {
   await loadXlsx();
   const { lines, codes } = summary;
   if (!lines.length) return;
@@ -27,9 +30,13 @@ export async function exportMonthSummary(summary, month, { withSalary = false, c
     "Off day worked",
     "Extra days",
     "Paid days",
-    ...(withSalary ? ["In Hand / Month", "Day Salary total"] : [])
+    ...(withSalary ? ["In Hand / Month", "Day Salary total", ...(incentives ? ["Incentive"] : []), ...(adjust ? ["Add-on", "Less-on"] : []), ...(cuts ? ["Loan EMI", "Net salary"] : [])] : [])
   ];
   const num = (n) => Math.round((n || 0) * 100) / 100;
+  const loanCells = (id) => {
+    const cut = cuts.get(id);
+    return [num(cut?.cut), !cut || cut.net === null ? "" : num(cut.net)];
+  };
   const body = lines.map((line) => [
     line.id,
     line.name,
@@ -47,7 +54,7 @@ export async function exportMonthSummary(summary, month, { withSalary = false, c
     line.offWorked,
     num(line.extra),
     num(line.paid),
-    ...(withSalary ? [num(line.inHand), num(line.amount)] : [])
+    ...(withSalary ? [num(line.inHand), num(line.amount), ...(incentives ? [num(incentives.get(line.id)?.amount)] : []), ...(adjust ? [num(adjust.get(line.id)?.addTotal), num(cuts?.get(line.id)?.lessonCut ?? adjust.get(line.id)?.lessonTotal)] : []), ...(cuts ? loanCells(line.id) : [])] : [])
   ]);
   const title = `Attendance summary · ${monthLabel(month)}${closed?.closed ? ` · closed by ${closed.closedBy || "HR"}` : " · month open (marks can still change)"}`;
   const sheet = XLSX.utils.aoa_to_sheet([[title], [], header, ...body]);

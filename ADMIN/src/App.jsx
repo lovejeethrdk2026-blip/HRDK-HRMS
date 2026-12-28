@@ -54,6 +54,8 @@ function FnfOnHold() {
     </div>
   );
 }
+const MonthlySalary = pageCode(() => import("./pages/MonthlySalary"));
+const PayComponents = pageCode(() => import("./pages/PayComponents"));
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
 const PaySheets = pageCode(() => import("./pages/PaySheets"));
 const BoilerReturn = pageCode(() => import("./pages/BoilerReturn"));
@@ -68,6 +70,8 @@ const PAGES = {
   nightShift: (props) => <Attendance view="night" {...props} />,
   cosecEmployees: CosecEmployees, // Daily Register > COSEC Employees: HR's own Active / Left
   attendanceRegister: AttendanceRegister, // its own menu, apart from Daily Register
+  monthlySalary: MonthlySalary, // Payroll > Monthly Salary: each employee's salary of a month, worked out in HRMS
+  payComponents: PayComponents, // Payroll > Add-on / Less-on: extra pay and deductions per employee
   leave: Leave, // Leave > Leave: requests (apply, approve)
   leaveTypes: (props) => <Leave view="types" {...props} />,
   leaveSetup: (props) => <Leave view="setup" {...props} />, // each employee's own days a year
@@ -127,6 +131,8 @@ const PAGE_PERMISSION = {
   nightShift: "attendance.view",
   cosecEmployees: "attendance.view", // setting Active / Left needs attendance.status
   attendanceRegister: "attendance.view",
+  monthlySalary: { all: ["attendance.view", "employees.salary"] }, // loan and net also need loans.view
+  payComponents: "employees.salary", // changing also needs attendance.mark
   leave: "leave.view",
   leaveTypes: "leave.view", // editing needs leave.manage
   leaveSetup: "leave.view", // editing needs leave.manage
@@ -199,6 +205,7 @@ export default function App() {
   const canOpen = (key) => {
     const needs = PAGE_PERMISSION[key];
     if (!needs) return false; // not a page (e.g. "" before anything is picked)
+    if (needs.all) return needs.all.every(can);
     if (Array.isArray(needs)) return needs.some(can);
     return needs === "admin" ? user.role === "admin" : can(needs);
   };

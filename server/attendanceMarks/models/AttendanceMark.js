@@ -41,3 +41,19 @@ const attendanceMonthSchema = new mongoose.Schema(
 );
 
 export const AttendanceMonth = mongoose.model("AttendanceMonth", attendanceMonthSchema);
+
+// Incentive of one employee for one month (Attendance Register > Month
+// summary), typed by HR and added to the net salary. No PF or ESIC is cut on it
+// (HR, 2026-12-28). employeeId is the COSEC ID, month "YYYY-MM", whole rupees.
+const attendanceIncentiveSchema = new mongoose.Schema(
+  {
+    employeeId: { type: String, required: true },
+    month: { type: String, required: true },
+    amount: { type: Number, required: true, min: 0 },
+    by: { type: String, default: "" } // user name of the last change
+  },
+  { timestamps: true, collection: "attendance_incentives" }
+);
+attendanceIncentiveSchema.index({ month: 1, employeeId: 1 }, { unique: true });
+
+export const AttendanceIncentive = mongoose.model("AttendanceIncentive", attendanceIncentiveSchema);

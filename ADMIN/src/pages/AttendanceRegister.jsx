@@ -16,12 +16,15 @@ import {
   rupees,
   shareText,
   paidShareOf,
+  dayAmount,
   monthSummary,
   monthLabel,
   isoOf,
   isoFromDisplay,
   displayFromIso
 } from "../utils/attendanceMarks";
+import { loanCuts } from "../utils/loanCut";
+import { adjustmentsOf } from "../utils/payAdjust";
 import { exportMonthSummary } from "../utils/exportMonthSummary";
 import { exportMonthMatrix } from "../utils/exportMonthMatrix";
 import { changeSummary, planMonthUpload, readMonthSheet } from "../utils/importMonthMatrix";
@@ -35,7 +38,7 @@ import {
   outsideTimeText,
   outsideBreaksRange
 } from "../utils/attendanceStats";
-import { employeeOn, salaryOn } from "@salary";
+import { markShown, payLookup } from "../utils/payLookup";
 
 // Attendance Register: its own top menu, apart from Daily Register. Every
 // employee for a day (or a month up to today) -- present, absent, on leave or
@@ -56,10 +59,6 @@ import { employeeOn, salaryOn } from "@salary";
 // drawn again only when its own record or mark changes.
 const STEP = 300;
 
-// The mark a row shows: the saved one, else A for a day with no punch
-// (Absent: not on leave, weekly off or holiday). Punches arriving later drop
-// the automatic A.
-const markShown = (saved, kind) => saved?.mark ?? (kind === "Absent" ? "A" : "");
 // A leave type code (PL, SL ...), not P, H/D, OT, A or no mark.
 const isLeaveMark = (mark) => Boolean(mark) && !["P", "H/D", "OT", "A"].includes(mark);
 // Financial year of a "YYYY-MM" month: 2026 = April 2026 .. March 2027.
@@ -68,35 +67,13 @@ const fyOfMonth = (month) => {
   return m >= 4 ? y : y - 1;
 };
 
-// payOf(id, "DD-MM-YYYY") -> { ctc, inHand } a month, or undefined: the pay
-// the employee was on THAT day, from their pay history (Salary revisions,
-// Bulk increment), so days before a raise's effective date use the old pay
-// and days from it the new one. profiles: COSEC ID (Initials No.) -> employee
-// master record. Worked out once per employee, month and pay in force.
-function payLookup(profiles) {
-  const cache = new Map();
-  return (id, display) => {
-    const employee = profiles.get(String(id).trim());
-    if (!employee) return undefined;
-    const iso = isoFromDisplay(display);
-    const on = employeeOn(employee, iso);
-    const key = [employee.employeeId, iso.slice(0, 7), on.monthlyCtc, on.pfApplicable, on.esicApplicable, on.payVersion, on.state].join("|");
-    if (!cache.has(key)) {
-      const split = salaryOn(employee, iso);
-      const ctc = Number(split.monthlyCtc);
-      cache.set(key, ctc > 0 ? { ctc, inHand: Number(split.inHand) || 0 } : undefined);
-    }
-    return cache.get(key);
-  };
-}
-
 // Day salary of a row (null when the employee master has no in hand).
 function daySalaryOf(doc, kind, saved, { payOf, markPay, payOfLeave }) {
-  const inHand = payOf?.(doc.ID, doc.Date)?.inHand;
-  if (!inHand) return null;
-  const perDay = inHand / daysInMonthOf(doc.Date);
+  const pay = payOf?.(doc.ID, doc.Date);
+  if (!pay?.inHand) return null;
+  const days = daysInMonthOf(doc.Date);
   const share = paidShareOf(markShown(saved, kind), kind, doc, markPay, payOfLeave);
-  return { ...share, perDay, amount: perDay * share.paid };
+  return { ...share, perDay: pay.inHand / days, extraPerDay: pay.extraBase / days, amount: dayAmount(pay, share, days).amount };
 }
 
 const when = (at) => (at ? new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
@@ -255,7 +232,13 @@ const RegisterRow = memo(function RegisterRow({ doc, kind, employeeStatus, saved
               {cell(pay?.ctc, "CTC")}
               <td
                 className={`col-day-amount ${day ? (day.extra ? "day-amount-extra" : day.paid ? "" : "day-amount-zero") : "punch-empty"}`}
-                title={day ? `${day.text || day.label}: ${rupees(day.perDay)} × ${shareText(day.paid)}` : undefined}
+                title={
+                  day
+                    ? `${day.text || day.label}: ${rupees(day.perDay)} × ${shareText(day.paid - (day.extra || 0))}${
+                        day.extra ? ` + ${rupees(day.extraPerDay)} × ${shareText(day.extra)} extra (no PF / ESIC cut)` : ""
+                      }`
+                    : undefined
+                }
               >
                 {day ? rupees(day.amount) : payOf ? "–" : "…"}
                 {day && <small className="day-amount-sub">{day.text || `${day.label} × ${shareText(day.paid)}`}</small>}
@@ -482,7 +465,7 @@ export default function AttendanceRegister() {
       close
         ? {
             title: `Close ${label}?`,
-            message: `Attendance marks for ${label} will be locked: nobody can change them until an admin reopens the month.${
+            message: `Attendance marks, incentives, Add-ons and Less-ons for ${label} will be locked: nobody can change them until an admin reopens the month.${
               notOver ? ` ${label} is not over yet: days still to come will be locked too.` : ""
             }`,
             confirmLabel: "Close month"
@@ -704,12 +687,111 @@ export default function AttendanceRegister() {
             markOf: (key, kind) => markShown(marks[key], kind),
             markPay,
             payOfLeave,
-            inHandOf: seeSalary ? (id, date) => payOf?.(id, date)?.inHand : null,
+            payOf: seeSalary ? payOf : null,
             leaveCodes: MARKS.filter((m) => m.leave).map((m) => m.value)
           })
         : null,
     [showSummary, inView, marks, markPay, payOfLeave, seeSalary, payOf, MARKS]
   );
+  // Month summary's Incentive: HR types it per employee; saved at once
+  // (PUT /attendance-marks/incentives), locked with the month. Loaded with the
+  // month's Add-ons and Less-ons, which are set on their own page.
+  const showIncentives = showSummary && seeSalary && Boolean(payOf);
+  const [incentiveData, setIncentiveData] = useState(null); // { month, map: Map(id -> { amount, by }), adjust }
+  const [incentiveSaving, setIncentiveSaving] = useState(0); // saves on the way
+  useEffect(() => {
+    if (!showIncentives) return undefined;
+    let cancelled = false;
+    Promise.all([api.get("/attendance-marks/incentives", { params: { month } }), api.get("/pay-components/amounts", { params: { month } })])
+      .then(([{ data }, { data: amounts }]) => {
+        if (!cancelled) setIncentiveData({ month: data.month, map: new Map(data.incentives.map((i) => [i.employeeId, i])), adjust: adjustmentsOf(amounts) });
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setIncentiveData(null);
+        setMarksError(`Incentives, Add-ons and Less-ons not loaded, so Net salary is not shown: ${err.response?.data?.message || err.message}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showIncentives, month, marksReload]);
+  const incentives = showIncentives && incentiveData?.month === month ? incentiveData.map : null;
+  const adjust = incentives ? incentiveData.adjust : null;
+  // -> true when saved
+  async function saveIncentive(employeeId, amount) {
+    setIncentiveSaving((n) => n + 1);
+    setMarksError("");
+    try {
+      const { data } = await api.put("/attendance-marks/incentives", { employeeId, month, amount });
+      setIncentiveData((d) => (d?.month === month ? { ...d, map: new Map(d.map).set(employeeId, data) } : d));
+      return true;
+    } catch (err) {
+      setMarksError(`Incentive not saved for ${employeeId}: ${err.response?.data?.message || err.message}`);
+      if (err.response?.status === 409) setMarksReload((n) => n + 1); // month was closed meanwhile
+      return false;
+    } finally {
+      setIncentiveSaving((n) => n - 1);
+    }
+  }
+  // Month summary's Loan EMI and Net salary: this month's EMIs from Employee
+  // Loan (utils/loanCut.js). HR may change an amount, then records them all.
+  const showLoans = showSummary && seeSalary && Boolean(payOf) && can("loans.view");
+  const [emiData, setEmiData] = useState(null); // { month, canRecord, rows }
+  const [emiTyped, setEmiTyped] = useState({}); // loanId -> typed amount
+  const [emiReload, setEmiReload] = useState(0);
+  const [emiSaving, setEmiSaving] = useState(false);
+  const [emiNote, setEmiNote] = useState("");
+  useEffect(() => {
+    setEmiTyped({});
+    setEmiNote("");
+  }, [month]);
+  useEffect(() => {
+    if (!showLoans) return undefined;
+    let cancelled = false;
+    api
+      .get("/loans/emis", { params: { month } })
+      .then(({ data }) => !cancelled && setEmiData(data))
+      .catch((err) => {
+        if (cancelled) return;
+        setEmiData(null);
+        setMarksError(`Loan EMIs not loaded, so Net salary is not shown: ${err.response?.data?.message || err.message}`);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showLoans, month, emiReload]);
+  useLive(["loans"], () => setEmiReload((n) => n + 1));
+  const emis = showLoans && emiData?.month === month ? emiData.rows : null;
+  const cuts = useMemo(() => (summary && emis && incentives ? loanCuts(summary.lines, emis, emiTyped, incentives, adjust) : null), [summary, emis, emiTyped, incentives, adjust]);
+  const openCuts = cuts ? [...cuts.values()].flatMap((c) => c.loans).filter((l) => l.open) : [];
+  const toRecord = openCuts.filter((l) => l.cut > 0);
+  const canRecordEmis = Boolean(emis) && emiData.canRecord && can("loans.approve") && monthState?.month === month;
+  async function recordMonthEmis() {
+    const total = toRecord.reduce((sum, l) => sum + l.cut, 0);
+    const label = monthLabel(month);
+    const ok = await confirm({
+      title: `Record ${toRecord.length} loan EMI${toRecord.length === 1 ? "" : "s"} for ${label}?`,
+      message:
+        `${rupees(total)} comes off the loan balances of the employees shown.` +
+        (closed ? "" : ` ${label} is still open: if its marks or incentives change later, the salary changes but the recorded EMI does not. Close the month first to be safe.`),
+      confirmLabel: "Record EMIs"
+    });
+    if (!ok) return;
+    setEmiSaving(true);
+    setMarksError("");
+    setEmiNote("");
+    try {
+      const { data } = await api.post("/loans/emis", { month, rows: toRecord.map((l) => ({ loanId: l.loanId, amount: l.cut })) });
+      setEmiTyped({});
+      setEmiNote(`${data.saved} EMI${data.saved === 1 ? "" : "s"} recorded for ${label}: ${rupees(data.total)}.`);
+      if (data.failed.length) setMarksError(`EMI not recorded: ${data.failed.map((f) => `${f.name || "unknown loan"} (${f.message})`).join("; ")}`);
+    } catch (err) {
+      setMarksError(`EMIs not recorded: ${err.response?.data?.message || err.message}`);
+    } finally {
+      setEmiSaving(false);
+      setEmiReload((n) => n + 1);
+    }
+  }
   const markTitles = Object.fromEntries(MARKS.map((m) => [m.value, m.title]));
 
   // Rows drawn so far: STEP for each new filter, STEP more each time the
@@ -773,6 +855,7 @@ export default function AttendanceRegister() {
             onClick={() => {
               setReload((n) => n + 1);
               setMarksReload((n) => n + 1);
+              setEmiReload((n) => n + 1);
             }}
             disabled={loading}
           >
@@ -893,12 +976,17 @@ export default function AttendanceRegister() {
             </button>
           </div>
           <div className="ar-export-buttons">
+            {canRecordEmis && toRecord.length > 0 && (
+              <button type="button" className="btn btn-primary" disabled={emiSaving || incentiveSaving > 0 || openCuts.some((l) => l.bad)} onClick={recordMonthEmis}>
+                {emiSaving ? "Saving…" : `Record ${toRecord.length} loan EMI${toRecord.length === 1 ? "" : "s"}`}
+              </button>
+            )}
             {showSummary && can("attendance.export") && (
               <button
                 type="button"
                 className="btn btn-ghost"
-                disabled={!summary?.lines.length}
-                onClick={() => exportMonthSummary(summary, month, { withSalary: seeSalary && Boolean(payOf), closed: monthState })}
+                disabled={!summary?.lines.length || (showIncentives && !incentives) || incentiveSaving > 0 || (showLoans && !cuts) || openCuts.some((l) => l.bad)}
+                onClick={() => exportMonthSummary(summary, month, { withSalary: seeSalary && Boolean(payOf), closed: monthState, cuts, incentives, adjust })}
               >
                 Export to Excel
               </button>
@@ -998,7 +1086,25 @@ export default function AttendanceRegister() {
             a day nobody marked counts by its automatic mark (punch = P, no punch = A, Leave page leave, weekly off, holiday).
             Department, Section, Status and Search narrow it.
           </p>
-          <MonthSummary summary={summary} titles={markTitles} seeSalary={seeSalary && Boolean(payOf)} />
+          <MonthSummary
+            summary={summary}
+            titles={markTitles}
+            seeSalary={seeSalary && Boolean(payOf)}
+            incentives={incentives}
+            adjust={adjust}
+            onIncentive={saveIncentive}
+            canIncentive={canMark && !closed && monthState?.month === month}
+            cuts={cuts}
+            emis={emis || []}
+            typed={emiTyped}
+            onType={(loanId, value) => setEmiTyped((old) => ({ ...old, [loanId]: value }))}
+            canType={canRecordEmis && !emiSaving}
+          />
+          {emiNote && (
+            <p className="ar-note" role="status">
+              {emiNote}
+            </p>
+          )}
         </>
       )}
 
@@ -1057,7 +1163,7 @@ export default function AttendanceRegister() {
                       </th>
                       <th
                         className="col-day-amount"
-                        title={`In Hand / Day × what the mark pays: ${MARKS.map((m) => `${m.value} ${shareText(m.pay)}`).join(" · ")} (leave pay from Leave > Leave Types). No mark: punch day = P, weekly off and holiday paid, Leave page leave as its type pays. Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½).`}
+                        title={`In Hand / Day × what the mark pays: ${MARKS.map((m) => `${m.value} ${shareText(m.pay)}`).join(" · ")} (leave pay from Leave > Leave Types). No mark: punch day = P, weekly off and holiday paid, Leave page leave as its type pays. Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½). Extra days are paid without PF and ESIC cut.`}
                       >
                         Day Salary
                       </th>

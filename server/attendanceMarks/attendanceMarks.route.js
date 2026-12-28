@@ -6,13 +6,15 @@ import Employee from "../dailyRegister/models/Employee.js";
 import { LeaveType } from "../leave/models/Leave.js";
 import { checkRegisterLeave } from "../leave/leave.controller.js";
 import User from "../users/models/User.js";
-import { AttendanceMark, AttendanceMonth, FIXED_MARKS } from "./models/AttendanceMark.js";
+import { AttendanceIncentive, AttendanceMark, AttendanceMonth, FIXED_MARKS } from "./models/AttendanceMark.js";
 
 // Attendance Register marks, saved (models/AttendanceMark.js):
 //   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks + whether it is closed
 //   PUT  /api/attendance-marks                    { employeeId, date, mark } saves one mark
 //   PUT  /api/attendance-marks/bulk               { items: [...] } saves many (month sheet upload)
-//   POST /api/attendance-marks/months/:month/close    locks the month's marks
+//   GET  /api/attendance-marks/incentives?month=YYYY-MM   each employee's incentive for the month
+//   PUT  /api/attendance-marks/incentives         { employeeId, month, amount } saves one (0 = none)
+//   POST /api/attendance-marks/months/:month/close    locks the month's marks and incentives
 //   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again
 // A user with Daily Register departments (Users page) sees and marks only
 // those employees (registerScope.js).
@@ -184,6 +186,52 @@ router.put("/bulk", allowed("attendance.mark"), async (req, res, next) => {
       }
     }
     res.json({ saved, failed });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Incentives are pay: only for users who may see salary, and only those who may
+// also mark attendance can change them. A closed month's are locked.
+const toIncentive = (doc) => ({ employeeId: doc.employeeId, amount: doc.amount, by: doc.by, at: doc.updatedAt });
+const MAX_INCENTIVE = 1000000;
+
+router.get("/incentives", allowed("employees.salary"), async (req, res, next) => {
+  try {
+    const month = String(req.query.month ?? "");
+    if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
+    const scope = await registerScope(req);
+    const docs = await AttendanceIncentive.find({ month, ...(scope && { employeeId: { $in: scope.ids } }) }).lean();
+    res.json({ month, incentives: docs.map(toIncentive) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.put("/incentives", allowed("employees.salary"), allowed("attendance.mark"), async (req, res, next) => {
+  try {
+    const employeeId = String(req.body?.employeeId ?? "").trim();
+    const month = String(req.body?.month ?? "").trim();
+    const amount = req.body?.amount;
+    if (!employeeId) return res.status(400).json({ message: "Which employee?" });
+    if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
+    if (!Number.isInteger(amount) || amount < 0 || amount > MAX_INCENTIVE) {
+      return res.status(400).json({ message: `Incentive must be a whole number from 0 to ${MAX_INCENTIVE.toLocaleString("en-IN")}` });
+    }
+    const scope = await registerScope(req);
+    if (scope ? !scope.ids.includes(employeeId) : !(await Employee.exists({ employeeId }))) {
+      return res.status(scope ? 403 : 404).json({ message: scope ? "This employee is not in your department" : "Employee not found" });
+    }
+    const state = await AttendanceMonth.findOne({ month }, { closed: 1, closedBy: 1 }).lean();
+    if (state?.closed) {
+      return res.status(409).json({ message: `${month} is closed${state.closedBy ? ` by ${state.closedBy}` : ""}. An admin must reopen it to change incentives.` });
+    }
+    const doc = await AttendanceIncentive.findOneAndUpdate(
+      { employeeId, month },
+      { $set: { amount, by: await userName(req) } },
+      { upsert: true, new: true }
+    ).lean();
+    res.json(toIncentive(doc));
   } catch (error) {
     next(error);
   }

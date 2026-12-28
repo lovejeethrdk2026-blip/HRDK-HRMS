@@ -8863,6 +8863,9 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .loan-form h4 { margin: 16px 0 8px; font-size: 13px; font-weight: 700; color: var(--text); }
 .loan-form .loan-form-note + .loan-form-row { margin-top: 10px; }
 .loan-print-label { align-self: center; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+/* Monthly Salary: one employee's working */
+.salary-parts { width: 100%; }
+.salary-parts th, .salary-parts td:first-child { text-align: left; }
 /* Employee Loan: Dashboard and Register */
 .loan-dash { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 0 0 22px; }
 .loan-dash > div { padding: 14px 16px; }
@@ -9218,3 +9221,10 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
   font-weight: 700;
   color: var(--text);
 }
+
+/* Add-on / Less-on (pages/PayComponents.jsx): employee picker */
+.pc-people { max-height: 260px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.pc-person { display: flex; align-items: center; gap: 10px; padding: 8px 12px; font-size: 13px; color: var(--text); cursor: pointer; }
+.pc-person + .pc-person { border-top: 1px solid var(--border); }
+.pc-person input { width: 16px; height: 16px; accent-color: var(--accent); }
+.pc-person span { margin-left: auto; font-size: 12px; color: var(--text-muted); text-align: right; }

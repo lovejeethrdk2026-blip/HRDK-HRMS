@@ -71,6 +71,16 @@ export const weekdayOf = (display) => {
 };
 export const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// Pay of one day. pay: { inHand, extraBase } a month; share: paidShareOf().
+// Normal days are paid from the in hand (PF and ESIC already cut). Extra days
+// (OT, weekly off / holiday worked) are paid from extraBase, the in hand with
+// the employee's PF and ESIC added back: neither is cut on them (HR, 2026-12-28).
+export function dayAmount(pay, share, days) {
+  const extra = share.extra || 0;
+  const extraPay = ((pay.extraBase || pay.inHand) / days) * extra;
+  return { amount: (pay.inHand / days) * (share.paid - extra) + extraPay, extraPay };
+}
+
 // 0.5 -> "½", 1.5 -> "1½", 2 -> "2".
 export const shareText = (n) => (Number.isInteger(n) ? String(n) : `${Math.floor(n) || ""}½`);
 
@@ -106,16 +116,17 @@ export function paidShareOf(mark, kind, doc, markPay, payOfLeave) {
 // Month summary: one line per employee from the month's day rows.
 //   rows: [{ doc, kind, employeeStatus }] (the register's, already filtered)
 //   markOf(key, kind): the day's mark (saved, else automatic)
-//   inHandOf(id, "DD-MM-YYYY"): monthly in hand on that day (the pay in force
-//   then: a raise counts from its effective date), or 0 / undefined when not
-//   known or not shown
+//   payOf(id, "DD-MM-YYYY"): { inHand, extraBase } a month on that day (the pay
+//   in force then: a raise counts from its effective date), or undefined when
+//   not known or not shown
 // -> { lines, codes } where each line is { id, name, department, section,
 // status, days, counts: { P, "H/D", OT, A, CL, ..., WO, HO }, offWorked, extra,
-// paid, inHand, inHandBefore, amount } and codes are the leave codes found,
+// paid, inHand, inHandBefore, amount, extraAmount, parts } and codes are the leave codes found,
 // after the given ones (MARKS order). inHand is the month's last day's in
 // hand; inHandBefore its first day's when the pay changed within the month
-// (else 0). amount adds each day at its own day's pay.
-export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leaveCodes = [] }) {
+// (else 0). amount adds each day at its own day's pay (dayAmount); extraAmount
+// is the extra days' part of it; parts is the rest split into basic, HRA, PF ...
+export function monthSummary(rows, { markOf, markPay, payOfLeave, payOf, leaveCodes = [] }) {
   const byId = new Map();
   const codes = new Set(leaveCodes);
   for (const { doc, kind, employeeStatus } of rows) {
@@ -136,13 +147,16 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
         inHand: 0,
         inHandBefore: 0,
         amount: 0,
+        extraAmount: 0,
+        parts: {},
         firstDay: "",
         lastDay: ""
       };
       byId.set(id, line);
     }
     // This day's pay; the line keeps the month's first and last day's.
-    const dayInHand = Number(inHandOf?.(id, doc.Date)) || 0;
+    const pay = payOf?.(id, doc.Date);
+    const dayInHand = Number(pay?.inHand) || 0;
     const sortable = isoFromDisplay(doc.Date);
     if (!line.lastDay || sortable > line.lastDay) {
       line.lastDay = sortable;
@@ -172,7 +186,14 @@ export function monthSummary(rows, { markOf, markPay, payOfLeave, inHandOf, leav
     line.days += 1;
     line.extra += share.extra || 0;
     line.paid += share.paid;
-    if (dayInHand) line.amount += (dayInHand / daysInMonthOf(doc.Date)) * share.paid;
+    if (dayInHand) {
+      const { amount, extraPay } = dayAmount(pay, share, daysInMonthOf(doc.Date));
+      line.amount += amount;
+      line.extraAmount += extraPay;
+      // The normal days' share of basic, HRA, PF, ... (Monthly Salary page).
+      const normal = (share.paid - (share.extra || 0)) / daysInMonthOf(doc.Date);
+      for (const [key, value] of Object.entries(pay.parts || {})) line.parts[key] = (line.parts[key] || 0) + value * normal;
+    }
   }
   for (const line of byId.values()) {
     if (line.inHandBefore === line.inHand) line.inHandBefore = 0;

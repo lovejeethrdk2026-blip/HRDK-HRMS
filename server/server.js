@@ -18,6 +18,7 @@ import { startCosecSync } from "./dailyRegister/cosecSync.js";
 import { startPaySheetApp } from "./paySheet/paySheetApp.js";
 import dailyRegisterRoutes from "./dailyRegister/dailyRegister.route.js";
 import attendanceMarkRoutes from "./attendanceMarks/attendanceMarks.route.js";
+import payComponentRoutes from "./payComponents/payComponents.route.js";
 import departmentRoutes from "./department/department.route.js";
 import designationRoutes from "./designation/designation.route.js";
 import employeeRoutes from "./employee/employee.route.js";
@@ -87,6 +88,7 @@ app.use("/api/roles", roleRoutes);
 app.use("/api/attendance", dailyRegisterRoutes);
 // Attendance Register: saved marks (P, H/D, A, leave) and closed months.
 app.use("/api/attendance-marks", attendanceMarkRoutes);
+app.use("/api/pay-components", payComponentRoutes); // Add-on / Less-on page + Monthly Salary
 app.use("/api/employees", employeeRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/designations", designationRoutes); // Designation page + Add Employee dropdown

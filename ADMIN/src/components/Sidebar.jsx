@@ -154,6 +154,10 @@ export const MENU = [
   {
     section: "Payroll",
     entries: [
+      // Every employee's salary of a month, worked out in HRMS (pages/MonthlySalary.jsx).
+      { key: "monthlySalary", label: "Monthly Salary", icon: "sheet" },
+      // Extra pay and deductions HR gives employees (pages/PayComponents.jsx).
+      { key: "payComponents", label: "Add-on / Less-on", icon: "sheet" },
       {
         key: "paySheets",
         label: "Pay Sheet",
