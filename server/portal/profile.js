@@ -1,6 +1,7 @@
 import EmployeeProfile from "../employee/models/EmployeeProfile.js";
 import { replaceOlder, storeDocument } from "../employee/employeeDocuments.js";
 import { idNumber, isIdPath, ID_PATHS } from "../employee/idProofs.js";
+import { findDuplicates } from "../employee/duplicates.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 // Employee app > My profile: the employee's own record as on the Add Employee
@@ -231,6 +232,7 @@ export const correctDetails = handle(async (req, res) => {
 
   const values = req.body?.values && typeof req.body.values === "object" ? req.body.values : {};
   const changes = [];
+  const saved = p.toObject();
   for (const [path, raw] of Object.entries(values)) {
     const field = EDITABLE.get(path);
     if (!field) fail(400, `${path} can't be changed from the app`);
@@ -251,6 +253,10 @@ export const correctDetails = handle(async (req, res) => {
   if (p.previousJob?.uanAvailable === "No" && p.previousJob.uanNo) {
     fail(400, "Previous UAN no. must be blank when previous UAN available is No");
   }
+
+  // Not told whose number it is: only HR sees that.
+  const duplicates = await findDuplicates(p.toObject(), saved);
+  if (duplicates.length) fail(409, `${duplicates.map((d) => d.message).join(" ")} Check the number, or ask HR.`);
 
   p.selfCorrection = { at: new Date(), changes };
   await p.save();

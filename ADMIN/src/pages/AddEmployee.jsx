@@ -906,6 +906,7 @@ function Field({ field, value, onChange, locked, hint, lists }) {
     control = (
       <input
         className="detail-input"
+        data-path={path}
         type={type || "text"}
         value={value}
         disabled={type === "date" && locked}
@@ -965,6 +966,7 @@ function IdProofs({ fields, draft, onChange, below, uploads = [], ...upload }) {
       </label>
       <input
         id={`ae-id-${path}`}
+        data-path={path}
         className="detail-input"
         type="text"
         value={draft[path]}
@@ -1057,6 +1059,21 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
     el.reportValidity();
   }
 
+  // Aadhaar, PAN or bank account another employee already has (the server's
+  // `duplicates`): each field carries its message until it is typed in again
+  // or the form is saved again; the first one is shown.
+  function markDuplicates(duplicates) {
+    const marked = duplicates.flatMap(({ field, message }) => {
+      const input = formRef.current?.querySelector(`[data-path="${field}"]`);
+      if (!input) return [];
+      input.setCustomValidity(message);
+      input.addEventListener("input", () => input.setCustomValidity(""), { once: true });
+      return [input];
+    });
+    if (marked.length) showInvalid(marked[0]);
+    return marked.length > 0;
+  }
+
   // Enter in a field of a new employee must not save a half-filled form.
   function stopEnter(e) {
     if (!editing && e.key === "Enter" && e.target.tagName === "INPUT" && e.target.type !== "file") e.preventDefault();
@@ -1138,6 +1155,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
 
   async function submit(e) {
     e.preventDefault();
+    formRef.current?.querySelectorAll("[data-path]").forEach((input) => input.setCustomValidity(""));
     // All fields are checked here (the form has noValidate).
     const bad = firstInvalid(formRef.current);
     if (bad) return showInvalid(bad);
@@ -1184,7 +1202,7 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
       window.scrollTo(0, 0);
     } catch (err) {
       setError(err.response?.data?.message || err.message);
-      window.scrollTo(0, 0);
+      if (!markDuplicates(err.response?.data?.duplicates || [])) window.scrollTo(0, 0);
     } finally {
       setSaving(false);
     }

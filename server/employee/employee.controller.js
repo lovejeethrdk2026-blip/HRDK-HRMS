@@ -18,6 +18,7 @@ import {
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { registerScope, profileInScope } from "../dailyRegister/registerScope.js";
 import { moveOtherId } from "./idProofs.js";
+import { duplicateAnswer, findDuplicates } from "./duplicates.js";
 import { renameInDrive } from "./employeeDocuments.js";
 import { clearShiftCache } from "../dailyRegister/employeeShifts.js";
 import { fnfBlocksUndo } from "../fnf/fnf.controller.js";
@@ -364,6 +365,9 @@ async function createEmployee(req, res) {
     return res.status(409).json({ message: `Employee ${employeeId} already exists` });
   }
 
+  const duplicates = await findDuplicates(record);
+  if (duplicates.length) return res.status(409).json(duplicateAnswer(duplicates));
+
   record.stateHistory = [{ state: record.state, from: record.joiningDate }];
   record.departmentHistory = departmentHistoryOf({ ...record, departmentHistory: [] });
   record.payHistory = payHistoryOf({ ...record, payHistory: [] });
@@ -388,6 +392,8 @@ async function updateEmployee(req, res) {
   if (!employee) return res.status(404).json({ message: `Employee ${employeeId} not found` });
   const { record, error } = buildRecord({ ...bodyOf(req), employeeId }, employee.payVersion || "", employee.toObject());
   if (error) return res.status(400).json({ message: error });
+  const duplicates = await findDuplicates(record, employee.toObject());
+  if (duplicates.length) return res.status(409).json(duplicateAnswer(duplicates));
 
   // The form's State corrects the current stay (a move is a Transfer), and
   // its joining date starts the first.
