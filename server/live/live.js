@@ -87,6 +87,7 @@ const AREAS = [
   // Before /api/attendance, which would match it too.
   [/^\/api\/attendance-marks/, "marks"],
   [/^\/api\/pay-components/, "marks"], // the same pages show them
+  [/^\/api\/salary/, "salary"],
   [/^\/api\/attendance/, "attendance"],
   [/^\/api\/leave/, "leave"],
   [/^\/api\/holidays/, "holidays"],

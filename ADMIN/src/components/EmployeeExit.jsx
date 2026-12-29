@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../api/axios";
+import { useAuth } from "../auth/AuthContext";
+import { rupees } from "../utils/attendanceMarks";
 import { useConfirm } from "./ConfirmDialog";
 
 // An Employees card's Exit form, and for an employee who has left, the exit
@@ -59,6 +61,29 @@ function useAction(employee, action, onDone) {
   return [saving, error, setError, send];
 }
 
+// What the employee still owes on loans (0 = nothing, or this role cannot see loans).
+function useLoanBalance(employee) {
+  const { can } = useAuth();
+  const canSee = can("loans.view");
+  const id = String(employee.initialsNo || employee.employeeId || "").trim();
+  const [balance, setBalance] = useState(0);
+  useEffect(() => {
+    if (!canSee) return undefined;
+    let cancelled = false;
+    api
+      .get("/loans/requests", { params: { status: "Approved" } })
+      .then(({ data }) => {
+        const running = data.requests.filter((loan) => loan.employeeId === id && loan.state?.stage === "Running");
+        if (!cancelled) setBalance(running.reduce((sum, loan) => sum + loan.state.balance, 0));
+      })
+      .catch(() => {}); // only a reminder: the exit can be saved without it
+    return () => {
+      cancelled = true;
+    };
+  }, [id, canSee]);
+  return balance;
+}
+
 // Exit form: POSTs /api/employees/:employeeId/exit.
 export function ExitForm({ employee, onDone, onCancel }) {
   const [form, setForm] = useState({
@@ -71,6 +96,7 @@ export function ExitForm({ employee, onDone, onCancel }) {
     remark: ""
   });
   const [saving, error, setError, send] = useAction(employee, "exit", onDone);
+  const owes = useLoanBalance(employee);
   const set = (key) => (value) => {
     setForm((f) => ({ ...f, [key]: value }));
     setError("");
@@ -104,6 +130,13 @@ export function ExitForm({ employee, onDone, onCancel }) {
         Employees, so attendance and salary stop there too. Their record and history are kept; nothing is deleted.
         Rejoin or Undo exit later if needed.
       </p>
+      {owes > 0 && (
+        <div className="error-banner" role="alert">
+          <span>
+            {employee.name} still owes {rupees(owes)} on a loan. Take it from the last salary or in cash (Employee Loan) before they go.
+          </span>
+        </div>
+      )}
       <div className="st-fields">
         <Row label="Exit type" required>
           <Choice value={form.exitType} onChange={set("exitType")} options={EXIT_TYPES} />

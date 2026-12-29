@@ -84,16 +84,77 @@ export const columnsFor = (rows, withLoans, components = []) => {
   return all.filter((c) => (!c.loans || withLoans) && (!c.rare || rows.some((r) => r[c.key])));
 };
 
-export async function exportMonthlySalary(rows, columns, month, closed) {
+// saved: the rows are the saved salary, so each one's payment goes in too.
+export async function exportMonthlySalary(rows, columns, month, closed, saved = false) {
   await loadXlsx();
   const num = (n) => Math.round((n || 0) * 100) / 100;
-  const header = ["Emp ID", "COSEC ID", "Name", "Department", "Section", "Status", "Paid days", ...columns.map((c) => c.label)];
-  const body = rows.map((r) => [r.code, r.id, r.name, r.department, r.section, r.status, num(r.paid), ...columns.map((c) => (r.known || r[c.key] ? num(r[c.key]) : ""))]);
+  const header = ["Emp ID", "COSEC ID", "Name", "Department", "Section", "Status", "Paid days", ...columns.map((c) => c.label), ...(saved ? ["Payment", "Paid on", "Bank reference", "Failed reason"] : [])];
+  const body = rows.map((r) => [r.code, r.id, r.name, r.department, r.section, r.status, num(r.paid), ...columns.map((c) => (r.known || r[c.key] ? num(r[c.key]) : "")), ...(saved ? [payStateOf(r), r.payment.date.split("-").reverse().join("-"), r.payment.ref, r.payment.reason] : [])]);
   const total = ["Total", "", "", "", "", "", "", ...columns.map((c) => num(rows.reduce((sum, r) => sum + (r[c.key] || 0), 0)))];
-  const title = `Monthly salary · ${monthLabel(month)}${closed ? "" : " · month open (can still change)"}`;
+  const title = `Monthly salary · ${monthLabel(month)}${saved ? " · saved" : closed ? " · not saved yet" : " · month open (can still change)"}`;
   const sheet = XLSX.utils.aoa_to_sheet([[title], [], header, ...body, total]);
   sheet["!cols"] = header.map((_, i) => ({ wch: i === 2 ? 26 : i === 3 || i === 4 ? 20 : 12 }));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "Salary");
   XLSX.writeFile(workbook, `Monthly_Salary_${month}.xlsx`);
 }
+
+// ---------- saved salary (server/salary) ----------
+
+const paisa = (n) => Math.round((n || 0) * 100) / 100;
+
+// The page's rows as POST /api/salary/:month takes them.
+export const rowsToSave = (rows) =>
+  rows.map((r) => ({
+    employeeId: r.id,
+    name: r.name,
+    department: r.department,
+    section: r.section,
+    status: r.status,
+    known: r.known,
+    counts: Object.entries(r.line.counts).map(([code, n]) => ({ code, days: n })),
+    paidDays: r.line.paid,
+    extraDays: r.line.extra,
+    otAdded: r.line.otAdded,
+    offWorked: r.line.offWorked,
+    ...Object.fromEntries(["inHand", "inHandBefore"].map((key) => [key, paisa(r.line[key])])),
+    ...Object.fromEntries(
+      ["basic", "hra", "special", "bonus", "other", "ot", "incentive", "gross", "pf", "esic", "pt", "lessonShort", "loan", "deductions"].map((key) => [key, paisa(r[key])])
+    ),
+    addons: r.addons,
+    lessons: r.lessons,
+    net: r.net === null ? null : paisa(r.net)
+  }));
+
+// Saved rows in the same shape as salaryRows(), with their payment.
+export const savedRows = (rows) =>
+  rows.map((r) => ({
+    ...r,
+    id: r.employeeId,
+    paid: r.paidDays,
+    line: {
+      counts: Object.fromEntries(r.counts.map((c) => [c.code, c.days])),
+      paid: r.paidDays,
+      extra: r.extraDays,
+      otAdded: r.otAdded,
+      offWorked: r.offWorked,
+      inHand: r.inHand,
+      inHandBefore: r.inHandBefore
+    },
+    ...Object.fromEntries([...r.addons.map((a) => [`pc_${a.code}`, a.amount]), ...r.lessons.map((l) => [`pc_${l.code}`, l.cut])]),
+    loans: []
+  }));
+
+// The Add-ons and Less-ons in saved rows, as columnsFor() takes them: names as
+// they were when saved.
+export function savedComponents(rows) {
+  const list = new Map();
+  for (const r of rows) {
+    for (const a of r.addons) list.set(a.code, { code: a.code, name: a.name, type: "addon" });
+    for (const l of r.lessons) list.set(l.code, { code: l.code, name: l.name, type: "lesson" });
+  }
+  return [...list.values()];
+}
+
+// "To pay", "Paid", "Failed", or "Nothing to pay".
+export const payStateOf = (r) => (!(r.net >= 1) ? "Nothing to pay" : r.payment?.status || "To pay");

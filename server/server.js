@@ -19,6 +19,7 @@ import { startPaySheetApp } from "./paySheet/paySheetApp.js";
 import dailyRegisterRoutes from "./dailyRegister/dailyRegister.route.js";
 import attendanceMarkRoutes from "./attendanceMarks/attendanceMarks.route.js";
 import payComponentRoutes from "./payComponents/payComponents.route.js";
+import salaryRoutes from "./salary/salary.route.js";
 import departmentRoutes from "./department/department.route.js";
 import designationRoutes from "./designation/designation.route.js";
 import employeeRoutes from "./employee/employee.route.js";
@@ -67,6 +68,8 @@ app.use((req, res, next) => (req.path.startsWith("/api/me/") ? appCors : adminCo
 // gzip: a month of the Daily Register or a year of Pay Sheet is 1-2 MB of
 // JSON, about a tenth of that compressed -- matters once deployed.
 app.use(compression());
+// Save salary sends every employee's salary of a month in one go.
+app.use("/api/salary", express.json({ limit: "2mb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cleanInput); // no MongoDB operators ("$...") from outside
 app.use(checkOrigin(adminOrigins)); // admin saves only from the admin site (CSRF)
@@ -88,6 +91,7 @@ app.use("/api/attendance", dailyRegisterRoutes);
 // Attendance Register: saved marks (P, H/D, A, leave) and closed months.
 app.use("/api/attendance-marks", attendanceMarkRoutes);
 app.use("/api/pay-components", payComponentRoutes); // Add-on / Less-on page + Monthly Salary
+app.use("/api/salary", salaryRoutes); // Monthly Salary: Save salary, Paid / Failed
 app.use("/api/employees", employeeRoutes);
 app.use("/api/departments", departmentRoutes);
 app.use("/api/designations", designationRoutes); // Designation page + Add Employee dropdown

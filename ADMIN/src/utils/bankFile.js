@@ -2,7 +2,8 @@ import { XLSX, loadXlsx } from "./xlsx";
 import { monthLabel } from "./attendanceMarks";
 
 // Monthly Salary > HDFC bank file: one row per employee to pay, for the bank's
-// bulk upload. Bank details come from the employee card.
+// bulk upload, from the saved salary only. Bank details are the ones saved with
+// it (taken from the employee card).
 
 // The file's columns, in order. HDFC sets the layout for each company, so to
 // match the company's own HDFC sample change only this list.
@@ -50,11 +51,12 @@ export function bankRows(rows) {
 // long one and drop its leading zeros.
 export const bankSheetRows = (ready, options) => [BANK_COLUMNS.map((c) => c.label), ...ready.map((r) => BANK_COLUMNS.map((c) => c.value(r, options)))];
 
-export async function exportBankFile(ready, { month, date }) {
+// part: added to the file name, e.g. "Failed" for the ones paid again.
+export async function exportBankFile(ready, { month, date, part = "" }) {
   await loadXlsx();
   const sheet = XLSX.utils.aoa_to_sheet(bankSheetRows(ready, { month, date }));
   sheet["!cols"] = BANK_COLUMNS.map((c) => ({ wch: c.width }));
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheet, "Salary");
-  XLSX.writeFile(workbook, `HDFC_Salary_${month}.xlsx`);
+  XLSX.writeFile(workbook, `HDFC_Salary_${month}${part && `_${part}`}.xlsx`);
 }

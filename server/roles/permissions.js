@@ -35,6 +35,13 @@ export const PERMISSIONS = [
     ]
   },
   {
+    group: "Monthly Salary",
+    items: [
+      // Also needs employees.salary and loans.view, and every department.
+      { key: "payroll.pay", label: "Save a month's salary, make the bank file, mark Paid / Failed" }
+    ]
+  },
+  {
     group: "Leave",
     items: [
       { key: "leave.view", label: "See leave applications and balances" },

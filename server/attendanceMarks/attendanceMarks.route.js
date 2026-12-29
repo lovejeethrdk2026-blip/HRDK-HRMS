@@ -7,6 +7,7 @@ import { LeaveType } from "../leave/models/Leave.js";
 import { checkRegisterLeave } from "../leave/leave.controller.js";
 import User from "../users/models/User.js";
 import { AttendanceIncentive, AttendanceMark, AttendanceMonth, AttendanceOt, FIXED_MARKS } from "./models/AttendanceMark.js";
+import { savedSalaryBlocks } from "../salary/models/SavedSalary.js";
 
 // Attendance Register marks, saved (models/AttendanceMark.js):
 //   GET  /api/attendance-marks?month=YYYY-MM      the month's hand-picked marks, OT days from the sheet + whether it is closed
@@ -17,7 +18,7 @@ import { AttendanceIncentive, AttendanceMark, AttendanceMonth, AttendanceOt, FIX
 //   PUT  /api/attendance-marks/incentives         { employeeId, month, amount } saves one (0 = none)
 //   PUT  /api/attendance-marks/incentives/bulk    { month, items: [{ employeeId, amount }] } saves many (Upload incentives)
 //   POST /api/attendance-marks/months/:month/close    locks the month's marks and incentives
-//   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again
+//   POST /api/attendance-marks/months/:month/reopen   admin only: unlocks it again (not once its salary is saved)
 // A user with Daily Register departments (Users page) sees and marks only
 // those employees (registerScope.js).
 // A leave mark (PL, CL ...) is taken from the employee's leave balance for
@@ -339,6 +340,8 @@ router.post("/months/:month/reopen", async (req, res, next) => {
     if (req.session.role !== "admin") return res.status(403).json({ message: "Only an admin can reopen a closed month" });
     const { month } = req.params;
     if (!MONTH.test(month)) return res.status(400).json({ message: "Pick a month (YYYY-MM)" });
+    const blocked = await savedSalaryBlocks(month);
+    if (blocked) return res.status(409).json({ message: blocked });
     const doc = await AttendanceMonth.findOneAndUpdate(
       { month },
       { $set: { closed: false, reopenedBy: await userName(req), reopenedAt: new Date() } },

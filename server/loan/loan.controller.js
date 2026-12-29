@@ -5,6 +5,7 @@ import User from "../users/models/User.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { notifyEmployee } from "../live/appLive.js";
 import { loanState, todayIST } from "./loanCalc.js";
+import { savedSalaryBlocks } from "../salary/models/SavedSalary.js";
 import { accessFor } from "../roles/roles.controller.js";
 import { LoanCounter, LoanRequest } from "./models/LoanRequest.js";
 
@@ -40,6 +41,12 @@ const handle = (fn) =>
       throw error;
     }
   });
+
+// A month's EMI cannot change once that month's salary is saved with it.
+async function mustNotBeSaved(month) {
+  const blocked = await savedSalaryBlocks(month);
+  if (blocked) fail(409, blocked);
+}
 
 const emiOf = (amount, months) => Math.ceil(amount / months);
 const rupees = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
@@ -405,6 +412,7 @@ export const payOut = handle(async (req, res) => {
   const start = String(req.body?.startMonth || loan.startMonth);
   if (!MONTH.test(start)) fail(400, "Pick the first EMI month");
   if (start < date.slice(0, 7)) fail(400, "The first EMI month cannot be before the month the loan was paid");
+  await mustNotBeSaved(start);
   loan.paidOn = date;
   loan.paidMode = mode;
   loan.paidRef = shortText(req.body?.reference, 60);
@@ -450,6 +458,7 @@ export const removePayment = handle(async (req, res) => {
   const payment = loan.payments.find((p) => String(p._id) === req.params.paymentId);
   if (!payment) fail(404, "No such payment on this loan");
   if (loan.chequesReturnedOn) fail(409, "The security cheques were already returned. Undo that first.");
+  if (payment.kind === "EMI") await mustNotBeSaved(payment.month);
   log(loan, await username(req), `Removed ${payment.kind === "EMI" ? `EMI of ${payment.month}` : `extra payment of ${payment.date}`}: ${rupees(payment.amount)}`);
   loan.payments.pull(payment._id);
   loan.closedAt = null;
@@ -467,6 +476,7 @@ export const skipMonth = handle(async (req, res) => {
   const row = state.schedule.find((r) => r.type === "EMI" && r.month === month);
   if (!row) fail(400, "This loan has no EMI in that month");
   if (row.balance !== undefined) fail(409, `The EMI of ${month} is already ${row.status.toLowerCase()}`);
+  await mustNotBeSaved(month);
   const by = await username(req);
   loan.skips.push({ month, reason, by, at: new Date() });
   log(loan, by, `Skipped the EMI of ${month}: ${reason}`);
@@ -478,6 +488,7 @@ export const skipMonth = handle(async (req, res) => {
 export const undoSkip = handle(async (req, res) => {
   const loan = await findInScope(req);
   if (!loan.skips.some((s) => s.month === req.params.month)) fail(404, "That month is not skipped");
+  await mustNotBeSaved(req.params.month);
   loan.skips = loan.skips.filter((s) => s.month !== req.params.month);
   log(loan, await username(req), `EMI of ${req.params.month} no longer skipped`);
   await loan.save();
@@ -501,6 +512,7 @@ export const changeEmi = handle(async (req, res) => {
   const before = state.schedule.filter((r) => r.type === "EMI" && r.balance === undefined && r.month < month).reduce((sum, r) => sum + r.amount, 0);
   if (amount > state.balance - before) fail(400, `Only ${rupees(state.balance - before)} is left to pay in that month`);
   if (amount === row.amount) fail(400, `The EMI of ${month} is already ${rupees(amount)}`);
+  await mustNotBeSaved(month);
   const by = await username(req);
   loan.emiChanges = loan.emiChanges.filter((c) => c.month !== month);
   if (amount !== state.emi) loan.emiChanges.push({ month, amount, reason, by, at: new Date() });
@@ -564,6 +576,7 @@ export const recordEmis = handle(async (req, res) => {
   if (month > todayIST().slice(0, 7)) fail(400, "This month has not started yet. For money paid early, add an extra payment on the loan.");
   if (!Array.isArray(rows) || !rows.length) fail(400, "Tick at least one EMI");
   if (rows.length > 2000) fail(400, "Too many EMIs at once");
+  await mustNotBeSaved(month);
   const date = checkDate(req.body.date || todayIST(), "salary");
   const [by, ids] = await Promise.all([username(req), scopeIds(req)]);
   const failed = [];

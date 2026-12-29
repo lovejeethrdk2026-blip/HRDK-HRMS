@@ -1,26 +1,73 @@
 import { useEffect, useMemo, useState } from "react";
-import api from "../api/axios";
+import api, { clearApiCache } from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import { useLive } from "../api/live";
+import { useConfirm } from "../components/ConfirmDialog";
 import Loader from "../components/Loader";
+import { BankFile, Payments, SaveSalary } from "../components/SalaryPayment";
 import { dayKindOf, displayFromIso, employeeStatusOf, isoOf, marksFrom, monthLabel, monthSummary, rupees, shareText } from "../utils/attendanceMarks";
 import { loanCuts } from "../utils/loanCut";
 import { adjustmentsOf } from "../utils/payAdjust";
-import { bankRows, exportBankFile } from "../utils/bankFile";
-import { columnsFor, exportMonthlySalary, salaryRows } from "../utils/monthlySalary";
+import { columnsFor, exportMonthlySalary, payStateOf, salaryRows, savedComponents, savedRows } from "../utils/monthlySalary";
 import { markShown, payLookup } from "../utils/payLookup";
 
 // Payroll > Monthly Salary: pick a month and see every employee's salary, from
 // basic to net, worked out in HRMS from the Attendance Register (no BC365).
-// "HDFC bank file" makes the Excel for the bank upload (utils/bankFile.js).
-// Nothing is changed here: marks and incentives are set in Attendance Register,
+// Once the month is closed, "Save salary" keeps these figures (server/salary):
+// from then on the page shows what was saved, whatever changes later, and the
+// HDFC bank file and Paid / Failed work on it (components/SalaryPayment.jsx).
+// Nothing else is changed here: marks and incentives are set in Attendance Register,
 // Add-ons and Less-ons on their own page, loans in Employee Loan. Click an employee for the full working.
 const thisMonth = () => isoOf(new Date()).slice(0, 7);
 const wholeMonth = (value) => /^\d{4}-\d{2}$/.test(value) && Number(value.slice(0, 4)) >= 2000;
 const days = (n) => (n ? shareText(Math.round(n * 2) / 2) : "0");
 
+const PAY_STATES = ["To pay", "Paid", "Failed", "Nothing to pay"];
+const PAY_PILL = { Paid: "pill-good", Failed: "pill-left", "To pay": "pill-accent", "Nothing to pay": "pill-muted" };
+
+// What a month's salary is worked out from.
+// A failed part stops the page: a salary missing its loan or incentive would look right but be wrong.
+async function loadParts(month, withLoans) {
+  const get = (url, params) => api.get(url, { params }).then((res) => res.data);
+  const [attendance, marks, leave, employees, incentives, adjust, emis] = await Promise.all([
+    get("/attendance", { view: "register", absent: "1", limit: 10000, month }),
+    get("/attendance-marks", { month }),
+    get("/leave/types"),
+    get("/employees"),
+    get("/attendance-marks/incentives", { month }),
+    get("/pay-components/amounts", { month }),
+    withLoans ? get("/loans/emis", { month }) : null
+  ]);
+  return { attendance, marks, leave, employees, incentives, adjust, emis };
+}
+
+// loadParts() -> one row per employee (utils/monthlySalary.js salaryRows).
+function workOut(data) {
+  const profiles = new Map();
+  for (const p of data.employees || []) {
+    const id = String(p.initialsNo || p.employeeId || "").trim();
+    if (id) profiles.set(id, p);
+  }
+  const saved = {};
+  for (const m of data.marks.marks || []) saved[`${m.employeeId}|${displayFromIso(m.date)}`] = m;
+  const types = data.leave.types || [];
+  const { lines } = monthSummary(
+    (data.attendance.records || []).map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) })),
+    {
+      markOf: (key, kind) => markShown(saved[key], kind),
+      markPay: Object.fromEntries(marksFrom(types).map((m) => [m.value, m.pay])),
+      payOfLeave: (code) => types.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1),
+      payOf: payLookup(profiles),
+      otAdded: new Map((data.marks.ot || []).map((o) => [o.employeeId, o.days]))
+    }
+  );
+  const incentives = new Map(data.incentives.incentives.map((i) => [i.employeeId, i]));
+  const adjust = adjustmentsOf(data.adjust);
+  return salaryRows(lines, { incentives, profiles, adjust, cuts: data.emis ? loanCuts(lines, data.emis.rows, {}, incentives, adjust) : null });
+}
+
 export default function MonthlySalary({ onNavigate }) {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
   const withLoans = can("loans.view");
   const [month, setMonth] = useState(thisMonth);
   const [typed, setTyped] = useState(month);
@@ -31,71 +78,83 @@ export default function MonthlySalary({ onNavigate }) {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
   const [openId, setOpenId] = useState("");
-  const [bankOpen, setBankOpen] = useState(false);
+  const [payState, setPayState] = useState("");
+  const [dialog, setDialog] = useState(""); // "", "save", "bank" or "payments"
+  const [notice, setNotice] = useState("");
+  const confirm = useConfirm();
+  const isAdmin = user?.role === "admin";
+  const canPay = can("payroll.pay") && withLoans;
 
-  // A failed part stops the page: a salary missing its loan or incentive would look right but be wrong.
+  // The saved salary when there is one, else worked out now.
   useEffect(() => {
     let cancelled = false;
-    const get = (url, params) => api.get(url, { params }).then((res) => res.data);
     setError("");
-    Promise.all([
-      get("/attendance", { view: "register", absent: "1", limit: 10000, month }),
-      get("/attendance-marks", { month }),
-      get("/leave/types"),
-      get("/employees"),
-      get("/attendance-marks/incentives", { month }),
-      get("/pay-components/amounts", { month }),
-      withLoans ? get("/loans/emis", { month }) : null
-    ])
-      .then(([attendance, marks, leave, employees, incentives, adjust, emis]) => {
-        if (!cancelled) setData({ month, attendance, marks, leave, employees, incentives, adjust, emis });
-      })
+    api
+      .get(`/salary/${month}`)
+      .then(async ({ data: { saved } }) => ({ month, saved, ...(saved ? {} : await loadParts(month, withLoans)) }))
+      .then((loaded) => !cancelled && setData(loaded))
       .catch((err) => !cancelled && setError(err.response?.data?.message || err.message));
     return () => {
       cancelled = true;
     };
   }, [month, reload, withLoans]);
-  useLive(["attendance", "marks", "leave", "holidays", "employees", "loans"], () => setReload((n) => n + 1));
+  useLive(["attendance", "marks", "leave", "holidays", "employees", "loans", "salary"], () => setReload((n) => n + 1));
 
   const ready = data?.month === month ? data : null;
-  const all = useMemo(() => {
-    if (!ready) return [];
-    const profiles = new Map();
-    for (const p of ready.employees || []) {
-      const id = String(p.initialsNo || p.employeeId || "").trim();
-      if (id) profiles.set(id, p);
-    }
-    const saved = {};
-    for (const m of ready.marks.marks || []) saved[`${m.employeeId}|${displayFromIso(m.date)}`] = m;
-    const types = ready.leave.types || [];
-    const { lines } = monthSummary(
-      (ready.attendance.records || []).map((doc) => ({ doc, kind: dayKindOf(doc), employeeStatus: employeeStatusOf(doc) })),
-      {
-        markOf: (key, kind) => markShown(saved[key], kind),
-        markPay: Object.fromEntries(marksFrom(types).map((m) => [m.value, m.pay])),
-        payOfLeave: (code) => types.find((t) => t.code === code)?.payShare ?? (code === "LWP" ? 0 : 1),
-        payOf: payLookup(profiles),
-        otAdded: new Map((ready.marks.ot || []).map((o) => [o.employeeId, o.days]))
-      }
-    );
-    const incentives = new Map(ready.incentives.incentives.map((i) => [i.employeeId, i]));
-    const adjust = adjustmentsOf(ready.adjust);
-    return salaryRows(lines, { incentives, profiles, adjust, cuts: ready.emis ? loanCuts(lines, ready.emis.rows, {}, incentives, adjust) : null });
-  }, [ready]);
+  const saved = ready?.saved || null;
+  const all = useMemo(() => (!ready ? [] : ready.saved ? savedRows(ready.saved.rows) : workOut(ready)), [ready]);
 
   const q = search.trim().toLowerCase();
   const rows = all.filter(
     (r) =>
       (!department || r.department === department) &&
       (!status || r.status === status) &&
+      (!saved || !payState || payStateOf(r) === payState) &&
       (!q || [r.id, r.code, r.name].some((v) => String(v).toLowerCase().includes(q)))
   );
   const departments = [...new Set(all.map((r) => r.department).filter(Boolean))].sort();
-  const columns = columnsFor(all, withLoans, ready?.adjust.components);
+  const columns = columnsFor(all, withLoans, saved ? savedComponents(all) : ready?.adjust.components);
   const short = rows.filter((r) => r.lessonShort);
   const unknown = rows.filter((r) => !r.known).length;
-  const closed = Boolean(ready?.marks.month?.closed);
+  const closed = Boolean(saved || ready?.marks.month?.closed);
   const open = openId ? all.find((r) => r.id === openId) : null;
+  const countOf = (state) => all.filter((r) => payStateOf(r) === state).length;
+  const lastDay = month === thisMonth() && isoOf(new Date(Date.now() + 86400000)).slice(0, 7) !== month;
+  const saveBlocked = !closed
+    ? "Close the month in Attendance Register first"
+    : month === thisMonth() && !lastDay
+      ? "The month is not over yet"
+      : "";
+
+  // Another month, or a dialog's save: what the server answered is shown at once.
+  const showSaved = (answer, message) => {
+    setData({ month: answer.month, saved: answer.saved });
+    setNotice(message);
+  };
+  // The figures as they are this moment, not when the page was opened.
+  const freshRows = async () => {
+    clearApiCache();
+    return workOut(await loadParts(month, withLoans));
+  };
+
+  async function removeSaved() {
+    const made = saved.files.length;
+    const ok = await confirm({
+      title: `Delete the saved salary of ${monthLabel(month)}?`,
+      message: `${made ? `A bank file was already made ${made === 1 ? "once" : `${made} times`}: if it was uploaded to HDFC, do not delete, mark the payments instead. ` : ""}The salary will be worked out again from attendance, and can then be saved again.`,
+      confirmLabel: "Delete saved salary",
+      danger: true
+    });
+    if (!ok) return;
+    try {
+      await api.delete(`/salary/${month}`);
+      setNotice(`Saved salary of ${monthLabel(month)} deleted.`);
+    } catch (err) {
+      setNotice(`Not deleted: ${err.response?.data?.message || err.message}`);
+    }
+    setData(null);
+    setReload((n) => n + 1);
+  }
 
   return (
     <div>
@@ -106,14 +165,24 @@ export default function MonthlySalary({ onNavigate }) {
         </div>
         <div className="page-header-actions">
           {can("attendance.export") && (
-            <button type="button" className="btn btn-primary" disabled={!rows.length || Boolean(error)} onClick={() => exportMonthlySalary(rows, columns, month, closed)}>
+            <button type="button" className="btn btn-primary" disabled={!rows.length || Boolean(error)} onClick={() => exportMonthlySalary(rows, columns, month, closed, Boolean(saved))}>
               Export to Excel
             </button>
           )}
-          {can("attendance.export") && withLoans && (
-            <button type="button" className="btn btn-primary" disabled={!rows.length || Boolean(error)} onClick={() => setBankOpen(true)}>
-              HDFC bank file
+          {canPay && ready && !error && !saved && (
+            <button type="button" className="btn btn-primary" disabled={!all.length || Boolean(saveBlocked)} title={saveBlocked || undefined} onClick={() => setDialog("save")}>
+              Save salary
             </button>
+          )}
+          {canPay && saved && !error && (
+            <>
+              <button type="button" className="btn btn-primary" onClick={() => setDialog("bank")}>
+                HDFC bank file
+              </button>
+              <button type="button" className="btn btn-primary" onClick={() => setDialog("payments")}>
+                Mark Paid / Failed
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -129,7 +198,10 @@ export default function MonthlySalary({ onNavigate }) {
             value={typed}
             onChange={(e) => {
               setTyped(e.target.value);
-              if (wholeMonth(e.target.value) && e.target.value <= thisMonth()) setMonth(e.target.value);
+              if (wholeMonth(e.target.value) && e.target.value <= thisMonth()) {
+                setMonth(e.target.value);
+                setNotice("");
+              }
             }}
             onBlur={() => setTyped(month)}
           />
@@ -151,6 +223,19 @@ export default function MonthlySalary({ onNavigate }) {
             <option value="Inactive">Inactive</option>
           </select>
         </div>
+        {saved && withLoans && (
+          <div className="field-group">
+            <label htmlFor="ms-payment">Payment</label>
+            <select id="ms-payment" value={payState} onChange={(e) => setPayState(e.target.value)}>
+              <option value="">All payments</option>
+              {PAY_STATES.map((state) => (
+                <option key={state} value={state}>
+                  {state} ({countOf(state)})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="field-group">
           <label htmlFor="ms-search">Search Employee</label>
           <input id="ms-search" type="search" placeholder="ID or name" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -165,14 +250,30 @@ export default function MonthlySalary({ onNavigate }) {
           </button>
         </div>
       )}
+      {notice && (
+        <div className="detail-banner" role="status">
+          <span>{notice}</span>
+        </div>
+      )}
       {!ready && !error && <Loader text={`Working out ${monthLabel(month)}…`} />}
 
       {ready && !error && (
         <>
           <p className="ar-note">
-            {closed ? `${monthLabel(month)} is closed: attendance, incentives, Add-ons and Less-ons are final.` : `${monthLabel(month)} is open${month === thisMonth() ? " and counted up to today" : ""}: these figures can still change.`}
+            {saved
+              ? `Saved${saved.savedBy ? ` by ${saved.savedBy}` : ""} on ${new Date(saved.savedAt).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}. These figures stay as they are, whatever changes later.${withLoans ? ` Paid ${countOf("Paid")}, to pay ${countOf("To pay")}, failed ${countOf("Failed")}.` : ""}`
+              : closed ? `${monthLabel(month)} is closed: attendance, incentives, Add-ons and Less-ons are final. The salary is not saved yet.` : `${monthLabel(month)} is open${month === thisMonth() ? " and counted up to today" : ""}: these figures can still change.`}
             {unknown ? ` ${unknown} without a salary on the employee master ${unknown === 1 ? "shows" : "show"} –.` : ""}
             {withLoans ? "" : " Your role cannot see loans, so Loan EMI and Net salary are not shown."}
+            {!saved && canPay && saveBlocked ? ` Save salary: ${saveBlocked.charAt(0).toLowerCase()}${saveBlocked.slice(1)}.` : ""}
+            {saved && isAdmin && countOf("Paid") === 0 && (
+              <>
+                {" "}
+                <button type="button" className="loan-link" onClick={removeSaved}>
+                  Delete saved salary
+                </button>
+              </>
+            )}
           </p>
           {short.length > 0 && (
             <div className="error-banner" role="alert">
@@ -194,6 +295,7 @@ export default function MonthlySalary({ onNavigate }) {
                       <th>Name</th>
                       <th>Department</th>
                       <th className="loan-num">Paid days</th>
+                      {saved && withLoans && <th>Payment</th>}
                       {columns.map((c) => (
                         <th key={c.key} className="loan-num" title={c.title}>
                           {c.label}
@@ -214,10 +316,16 @@ export default function MonthlySalary({ onNavigate }) {
                           <button type="button" className="loan-link" onClick={() => setOpenId(r.id)}>
                             {r.name || r.id}
                           </button>
-                          {r.status === "Inactive" && <small className="loan-asked">Inactive</small>}
+                          {r.status === "Inactive" && <small className="loan-asked">Left</small>}
                         </td>
                         <td>{r.department || "–"}</td>
                         <td className="loan-num">{days(r.paid)}</td>
+                        {saved && withLoans && (
+                          <td title={r.payment.reason || r.payment.ref || undefined}>
+                            <span className={`pill ${PAY_PILL[payStateOf(r)]}`}>{payStateOf(r)}</span>
+                            {r.payment.date && <small className="loan-asked">{displayFromIso(r.payment.date)}</small>}
+                          </td>
+                        )}
                         {columns.map((c) => (
                           <td key={c.key} className="loan-num">
                             {c.strong ? <b>{amountText(r, c.key)}</b> : amountText(r, c.key)}
@@ -228,7 +336,7 @@ export default function MonthlySalary({ onNavigate }) {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <td colSpan={4}>
+                      <td colSpan={saved && withLoans ? 5 : 4}>
                         <b>
                           Total, {rows.length} {rows.length === 1 ? "employee" : "employees"}
                         </b>
@@ -246,103 +354,15 @@ export default function MonthlySalary({ onNavigate }) {
           </div>
         </>
       )}
-      {bankOpen && ready && !error && <BankFile rows={rows} all={all.length} month={month} closed={closed} onClose={() => setBankOpen(false)} />}
+      {dialog === "save" && ready && !saved && <SaveSalary month={month} shown={all} freshRows={freshRows} onSaved={showSaved} onClose={() => setDialog("")} />}
+      {dialog === "bank" && saved && <BankFile rows={rows} all={all.length} month={month} files={saved.files} onSaved={showSaved} onClose={() => setDialog("")} />}
+      {dialog === "payments" && saved && <Payments rows={all} month={month} isAdmin={isAdmin} onSaved={showSaved} onClose={() => setDialog("")} />}
       {open && <SalaryDetail row={open} month={month} withLoans={withLoans} onClose={() => setOpenId("")} onNavigate={onNavigate} />}
     </div>
   );
 }
 
 const amountText = (r, key) => (r[key] ? rupees(r[key]) : "–");
-
-// The bank file: who will be paid, how much in all, who is left out and why.
-function BankFile({ rows, all, month, closed, onClose }) {
-  const [date, setDate] = useState(() => isoOf(new Date()));
-  const [failed, setFailed] = useState("");
-  const { ready, skipped, total } = useMemo(() => bankRows(rows), [rows]);
-  const waiting = ready.filter((r) => r.loans.some((l) => l.open && l.cut)).length;
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  const download = () =>
-    exportBankFile(ready, { month, date })
-      .then(onClose)
-      .catch((err) => setFailed(`File not made: ${err.message}`));
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal-card dept-modal loan-detail" role="dialog" aria-modal="true" aria-labelledby="bf-title">
-        <div className="loan-detail-head">
-          <div>
-            <h2 id="bf-title">HDFC bank file</h2>
-            <p>Net salary of {monthLabel(month)}, with bank details from the employee cards</p>
-          </div>
-        </div>
-        <div className="loan-detail-body">
-          {!closed && (
-            <div className="error-banner" role="alert">
-              <span>
-                {monthLabel(month)} is not closed{month === thisMonth() ? " and is counted only up to today" : ""}. These amounts can still change: close the month in Attendance Register before paying.
-              </span>
-            </div>
-          )}
-          <dl className="loan-facts">
-            <div className="is-main">
-              <dt>Total to pay</dt>
-              <dd>{rupees(total)}</dd>
-            </div>
-            <div>
-              <dt>Employees</dt>
-              <dd>{ready.length}</dd>
-            </div>
-            <div>
-              <dt>Left out</dt>
-              <dd>{skipped.length}</dd>
-            </div>
-          </dl>
-          <p className="loan-detail-note">
-            TDS is not deducted in these amounts.
-            {rows.length < all ? ` Only the ${rows.length} employees your filters show are included, of ${all}.` : ""}
-            {waiting ? ` ${waiting} loan ${waiting === 1 ? "EMI is" : "EMIs are"} deducted here but not recorded yet: record in Attendance Register > Month summary.` : ""}
-          </p>
-          <div className="field-group">
-            <label htmlFor="bf-date">Payment date</label>
-            <input id="bf-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
-          {skipped.length > 0 && (
-            <table className="people-table loan-table">
-              <thead>
-                <tr>
-                  <th>Left out</th>
-                  <th>Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {skipped.map((s) => (
-                  <tr key={s.id}>
-                    <td>
-                      {s.name || s.id} ({s.id})
-                    </td>
-                    <td>{s.reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          {failed && <p className="dept-modal-error">{failed}</p>}
-        </div>
-        <div className="dept-modal-actions">
-          <button type="button" className="btn" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="button" className="btn btn-primary" disabled={!ready.length || !date} onClick={download}>
-            Download Excel
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // One employee: the days, what was earned, what was cut, and the net.
 function SalaryDetail({ row, month, withLoans, onClose, onNavigate }) {
@@ -426,6 +446,13 @@ function SalaryDetail({ row, month, withLoans, onClose, onNavigate }) {
                   )}
                 </tbody>
               </table>
+              {row.payment && row.net !== null && (
+                <p className="loan-detail-note">
+                  Payment: {payStateOf(row)}
+                  {row.payment.status === "Paid" ? ` on ${displayFromIso(row.payment.date)}${row.payment.ref ? `, reference ${row.payment.ref}` : ""}` : ""}
+                  {row.payment.reason ? `, ${row.payment.reason}` : ""}. Account {row.bank.accountNo || "–"}, IFSC {row.bank.ifscCode || "–"}.
+                </p>
+              )}
               {waiting && <p className="loan-detail-note">The loan EMI is not recorded yet: record it in Attendance Register &gt; Month summary.</p>}
             </>
           ) : (
