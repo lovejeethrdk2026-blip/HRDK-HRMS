@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthContext";
 import { idNumber, isIdPath } from "../utils/idProofs";
 import { isActive } from "../utils/employeeStatus";
 import { printJoiningForm } from "../utils/joiningForm";
+import { printForm11 } from "../utils/form11";
 import { STATES } from "../data/places";
 import DISTRICTS_BY_STATE from "../data/districts";
 import { Country, State } from "country-state-city";
@@ -1270,6 +1271,15 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
             }}
           >
             Print joining form
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (!printForm11(saved)) setError("Allow pop-ups for this site to print Form 11.");
+            }}
+          >
+            Print Form 11
           </button>
           <button type="button" className="btn" onClick={() => onNavigate("employees")}>
             View in Employees

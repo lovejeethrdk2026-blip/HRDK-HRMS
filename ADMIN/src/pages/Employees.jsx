@@ -23,6 +23,7 @@ function lastMonth() {
 import { exportEmployeeStatesToExcel, exportEmployeeToExcel, exportEmployeesToExcel } from "../utils/exportEmployees";
 import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
 import { printJoiningForm } from "../utils/joiningForm";
+import { printForm11 } from "../utils/form11";
 import { idNumber, passportNumber } from "../utils/idProofs";
 import { statusOf } from "../utils/employeeStatus";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
@@ -497,6 +498,16 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
               }
             >
               Print joining form
+            </button>
+          )}
+          {can("employees.report") && (
+            <button
+              type="button"
+              className="btn"
+              title="EPF Form No. 11 (Declaration Form) with this employee's details filled in, to print or save as PDF"
+              onClick={() => setHistoryNote(printForm11(employee) ? "" : "Allow pop-ups for this site to print Form 11.")}
+            >
+              Print Form 11
             </button>
           )}
           {can("employees.add") && (
