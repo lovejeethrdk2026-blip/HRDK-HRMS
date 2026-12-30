@@ -25,6 +25,7 @@ import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
 import { printJoiningForm } from "../utils/joiningForm";
 import { printForm11 } from "../utils/form11";
 import { printGratuityForm } from "../utils/gratuityForm";
+import { printJoiningChecklist } from "../utils/joiningChecklist";
 import { idNumber, passportNumber } from "../utils/idProofs";
 import { statusOf } from "../utils/employeeStatus";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
@@ -519,6 +520,16 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
               onClick={() => setHistoryNote(printGratuityForm(employee) ? "" : "Allow pop-ups for this site to print Form F.")}
             >
               Print Form F
+            </button>
+          )}
+          {can("employees.report") && (
+            <button
+              type="button"
+              className="btn"
+              title="The joining checklist, with the papers already uploaded under Documents marked with the date they came in"
+              onClick={() => setHistoryNote(printJoiningChecklist(employee) ? "" : "Allow pop-ups for this site to print the checklist.")}
+            >
+              Print checklist
             </button>
           )}
           {can("employees.add") && (

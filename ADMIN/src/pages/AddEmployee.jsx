@@ -6,6 +6,7 @@ import { isActive } from "../utils/employeeStatus";
 import { printJoiningForm } from "../utils/joiningForm";
 import { printForm11 } from "../utils/form11";
 import { printGratuityForm } from "../utils/gratuityForm";
+import { printJoiningChecklist } from "../utils/joiningChecklist";
 import { STATES } from "../data/places";
 import DISTRICTS_BY_STATE from "../data/districts";
 import { Country, State } from "country-state-city";
@@ -1290,6 +1291,15 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
             }}
           >
             Print Form F
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              if (!printJoiningChecklist(saved)) setError("Allow pop-ups for this site to print the checklist.");
+            }}
+          >
+            Print checklist
           </button>
           <button type="button" className="btn" onClick={() => onNavigate("employees")}>
             View in Employees
