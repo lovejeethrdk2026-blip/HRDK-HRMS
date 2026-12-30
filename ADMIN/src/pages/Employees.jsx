@@ -24,6 +24,7 @@ import { exportEmployeeStatesToExcel, exportEmployeeToExcel, exportEmployeesToEx
 import { exportEmployeeFullHistory } from "../utils/exportFullHistory";
 import { printJoiningForm } from "../utils/joiningForm";
 import { printForm11 } from "../utils/form11";
+import { printGratuityForm } from "../utils/gratuityForm";
 import { idNumber, passportNumber } from "../utils/idProofs";
 import { statusOf } from "../utils/employeeStatus";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
@@ -508,6 +509,16 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
               onClick={() => setHistoryNote(printForm11(employee) ? "" : "Allow pop-ups for this site to print Form 11.")}
             >
               Print Form 11
+            </button>
+          )}
+          {can("employees.report") && (
+            <button
+              type="button"
+              className="btn"
+              title="Gratuity Nomination Form (Form F), bilingual, with this employee's details filled in, to print or save as PDF"
+              onClick={() => setHistoryNote(printGratuityForm(employee) ? "" : "Allow pop-ups for this site to print Form F.")}
+            >
+              Print Form F
             </button>
           )}
           {can("employees.add") && (
