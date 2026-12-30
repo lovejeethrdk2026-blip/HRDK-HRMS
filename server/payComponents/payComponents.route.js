@@ -17,6 +17,8 @@ import { PayComponent, PayComponentAmount, STANDARD_COMPONENTS } from "./models/
 //   DELETE /api/pay-components/:code            one HR added and nobody has
 //   GET    /api/pay-components/amounts?month=   the amounts of a month (no month: all)
 //   POST   /api/pay-components/amounts          { employeeIds, code, amount, from, to, note }
+//   POST   /api/pay-components/amounts/bulk     { items } one row per employee and
+//                                               component, from the Excel upload
 //   POST   /api/pay-components/amounts/:id/stop { to } its last month
 //   DELETE /api/pay-components/amounts/:id      takes a wrong one out
 // A closed month (Attendance Register) never changes: any save that would
@@ -181,6 +183,64 @@ router.post("/amounts", canChange, handle(async (req, res) => {
   const by = await userName(req);
   const note = text(body.note).slice(0, 200);
   if (good.length) await PayComponentAmount.insertMany(good.map((employeeId) => ({ employeeId, code, amount, from, to, note, by })));
+  res.json({ saved: good.length, failed });
+}));
+
+// Upload amounts (the Excel template): many employees, components and months
+// at once. Every row is checked on its own; a row with a problem is left out
+// and named back, the rest are saved.
+router.post("/amounts/bulk", canChange, handle(async (req, res) => {
+  const items = Array.isArray(req.body?.items) ? req.body.items : [];
+  if (!items.length) fail(400, "There is nothing to save");
+  if (items.length > 1000) fail(400, "At most 1000 rows at once");
+  await seed();
+  const byCode = new Map((await PayComponent.find().lean()).map((c) => [c.code, c]));
+  const ids = [...new Set(items.map((item) => text(item.employeeId)).filter(Boolean))];
+  const scope = await registerScope(req);
+  const [known, closed, saved, by] = await Promise.all([
+    scope ? scope.ids : Employee.distinct("employeeId", { employeeId: { $in: ids } }),
+    AttendanceMonth.find({ closed: true }, { month: 1 }).lean(),
+    PayComponentAmount.find({ employeeId: { $in: ids } }).lean(),
+    userName(req)
+  ]);
+  const people = new Set(known.map(String));
+  const closedMonths = closed.map((month) => month.month);
+  // The months already given, this upload's own rows added as they are taken.
+  const taken = saved.map((doc) => ({ employeeId: doc.employeeId, code: doc.code, amount: doc.amount, from: doc.from, to: doc.to }));
+
+  const failed = [];
+  const good = [];
+  items.forEach((item, at) => {
+    const row = Number.isInteger(item.row) ? item.row : at + 1;
+    const employeeId = text(item.employeeId);
+    const code = text(item.code).toUpperCase();
+    const from = text(item.from);
+    const to = text(item.to);
+    const { amount } = item;
+    const component = byCode.get(code);
+    const no = (message) => failed.push({ row, employeeId, message });
+
+    if (!employeeId) return no("No employee");
+    if (!component) return no(`${code || "No component code"} is not a component`);
+    if (!component.active) return no(`${component.name} is switched off`);
+    if (!Number.isInteger(amount) || amount < 1 || amount > MAX_AMOUNT) {
+      return no(`Amount must be a whole number from 1 to ${MAX_AMOUNT.toLocaleString("en-IN")}`);
+    }
+    if (!MONTH.test(from)) return no("Pick the month it starts");
+    if (to && !MONTH.test(to)) return no("Pick the last month");
+    if (to && to < from) return no("The last month is before the first");
+    if (!people.has(employeeId)) return no(scope ? "This employee is not in your department" : "Employee not found in COSEC");
+    const shut = closedMonths.find((month) => month >= from && month <= (to || FOREVER));
+    if (shut) return no(`${shut} is closed. An admin must reopen it, or pick months that are not closed.`);
+    const old = taken.find((a) => a.employeeId === employeeId && a.code === code && a.from <= (to || FOREVER) && (!a.to || a.to >= from));
+    if (old) {
+      const when = old.to === old.from ? `for ${old.from}` : `from ${old.from}${old.to ? ` to ${old.to}` : ""}`;
+      return no(`Already has ${component.name} of ${old.amount} ${when}. Stop or delete that first.`);
+    }
+    taken.push({ employeeId, code, amount, from, to });
+    good.push({ employeeId, code, amount, from, to, note: text(item.note).slice(0, 200), by });
+  });
+  if (good.length) await PayComponentAmount.insertMany(good);
   res.json({ saved: good.length, failed });
 }));
 

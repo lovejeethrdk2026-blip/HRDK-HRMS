@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/axios";
 import { useAuth } from "../auth/AuthContext";
 import { useLive } from "../api/live";
@@ -6,6 +6,7 @@ import Loader from "../components/Loader";
 import { useConfirm } from "../components/ConfirmDialog";
 import { isActive } from "../utils/employeeStatus";
 import { isoOf, monthLabel, rupees } from "../utils/attendanceMarks";
+import { downloadPayComponentTemplate, planPayComponents, readPayComponentSheet } from "../utils/importPayComponents";
 
 // Payroll > Add-on / Less-on: HR's own extra pay (Add-on) and deductions
 // (Less-on). "Employee amounts" gives a component to employees for one month or
@@ -87,6 +88,46 @@ export default function PayComponents() {
     });
     if (ok) run(() => api.delete(`/pay-components/amounts/${a.id}`), `${name} deleted.`);
   }
+  // Download template / Upload amounts: the Excel way in, for many employees
+  // and components at once (utils/importPayComponents.js). What it would save
+  // is shown first; the server checks every row again.
+  const uploadInput = useRef(null);
+  const [busy, setBusy] = useState("");
+  const sheetMonth = month || thisMonth();
+  async function downloadTemplate() {
+    setError("");
+    setNotice("");
+    setBusy("Preparing…");
+    try {
+      const list = employees
+        .filter((e) => cosecIdOf(e) && isActive(e))
+        .map((e) => ({ id: cosecIdOf(e), name: e.name || "" }))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      await downloadPayComponentTemplate({ components: components.filter((c) => c.active), employees: list, month: sheetMonth });
+      setNotice(`Template downloaded for ${monthLabel(sheetMonth)} with ${list.length} employees. Fill Component Code and Amount, then Upload amounts.`);
+    } catch (err) {
+      setError(`Template not downloaded: ${errorText(err)}`);
+    } finally {
+      setBusy("");
+    }
+  }
+  async function readUpload(file) {
+    if (!file) return;
+    setError("");
+    setNotice("");
+    setBusy("Reading…");
+    try {
+      const sheetRows = await readPayComponentSheet(file);
+      if (!sheetRows.length) throw new Error("no row has a component and an amount. Fill the template and upload it again.");
+      const plan = planPayComponents(sheetRows, { components, people, amounts: data.amounts, month: sheetMonth });
+      setDialog({ kind: "upload", item: plan });
+    } catch (err) {
+      setError(`Not uploaded: ${errorText(err)}`);
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function removeComponent(c) {
     const ok = await confirm({ title: `Delete ${c.name}?`, message: "Nobody has been given it yet.", confirmLabel: "Delete", danger: true });
     if (ok) run(() => api.delete(`/pay-components/${c.code}`), `${c.name} deleted.`);
@@ -102,9 +143,28 @@ export default function PayComponents() {
         {canChange && data && (
           <div className="page-header-actions">
             {view === "amounts" ? (
-              <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "give" })}>
-                + Give to employees
-              </button>
+              <>
+                <button type="button" className="btn" onClick={downloadTemplate} disabled={!!busy}>
+                  Download template
+                </button>
+                <button type="button" className="btn" onClick={() => uploadInput.current?.click()} disabled={!!busy}>
+                  {busy || "Upload amounts"}
+                </button>
+                <input
+                  ref={uploadInput}
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    readUpload(file);
+                  }}
+                />
+                <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "give" })}>
+                  + Give to employees
+                </button>
+              </>
             ) : (
               <button type="button" className="btn btn-primary" onClick={() => setDialog({ kind: "component" })}>
                 + New component
@@ -292,6 +352,7 @@ export default function PayComponents() {
       )}
 
       {dialog?.kind === "give" && <GiveDialog components={components.filter((c) => c.active)} employees={employees} onClose={() => setDialog(null)} onDone={done} onSaved={() => setReload((n) => n + 1)} />}
+      {dialog?.kind === "upload" && <UploadDialog plan={dialog.item} onClose={() => setDialog(null)} onDone={done} onSaved={() => setReload((n) => n + 1)} />}
       {(dialog?.kind === "component" || dialog?.kind === "rename") && <ComponentDialog item={dialog.item} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "stop" && (
         <StopDialog item={dialog.item} title={`${componentOf.get(dialog.item.code)?.name}, ${people.get(dialog.item.employeeId)?.name || dialog.item.employeeId}`} onClose={() => setDialog(null)} onDone={done} />
@@ -303,7 +364,7 @@ export default function PayComponents() {
 const TypePill = ({ type }) => <span className={`pill ${type === "lesson" ? "pill-left" : "pill-good"}`}>{TYPE[type] || "–"}</span>;
 
 // The frame of the three dialogs: form, error line, Cancel and save.
-function Dialog({ title, note, saveLabel, onSave, onClose, disabled, children }) {
+function Dialog({ title, note, saveLabel, onSave, onClose, disabled, wide, children }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -325,7 +386,7 @@ function Dialog({ title, note, saveLabel, onSave, onClose, disabled, children })
   }
   return (
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !saving && onClose()}>
-      <form className="modal-card dept-modal loan-detail" role="dialog" aria-modal="true" aria-labelledby="pc-title" onSubmit={submit}>
+      <form className={`modal-card dept-modal loan-detail${wide ? " pc-upload" : ""}`} role="dialog" aria-modal="true" aria-labelledby="pc-title" onSubmit={submit}>
         <div className="loan-detail-head">
           <div>
             <h2 id="pc-title">{title}</h2>
@@ -545,6 +606,99 @@ function GiveDialog({ components, employees, onClose, onDone, onSaved }) {
           );
         })}
       </div>
+    </Dialog>
+  );
+}
+
+// What an uploaded sheet would save, shown before anything is saved.
+function UploadDialog({ plan, onClose, onDone, onSaved }) {
+  const [items, setItems] = useState(plan.items);
+  const [problems, setProblems] = useState(plan.problems);
+  const total = (type) => items.filter((i) => i.type === type).reduce((sum, i) => sum + i.amount, 0);
+
+  async function save() {
+    let saved = 0;
+    const failed = [];
+    for (let at = 0; at < items.length; at += 500) {
+      const { data } = await api.post("/pay-components/amounts/bulk", {
+        items: items.slice(at, at + 500).map((i) => ({ row: i.at, employeeId: i.employeeId, code: i.code, amount: i.amount, from: i.from, to: i.to, note: i.note }))
+      });
+      saved += data.saved;
+      failed.push(...data.failed);
+    }
+    const text = `${saved} ${saved === 1 ? "amount" : "amounts"} saved from the sheet. They are in Monthly Salary and Month summary.`;
+    if (!failed.length) return onDone(text);
+    // Stay open with only the rows the server would not take.
+    const rows = new Set(failed.map((f) => f.row));
+    setItems(items.filter((i) => rows.has(i.at)));
+    setProblems(failed.map((f) => `Row ${f.row}, ${f.employeeId}: ${f.message}`));
+    onSaved();
+  }
+
+  return (
+    <Dialog
+      title="Upload Add-on / Less-on"
+      note={items.length ? "Check the rows below, then save. Nothing is saved until you do." : "No row can be saved. Fix the sheet and upload it again."}
+      saveLabel={`Save ${items.length} ${items.length === 1 ? "amount" : "amounts"}`}
+      onSave={save}
+      onClose={onClose}
+      disabled={!items.length}
+      wide
+    >
+      {items.length > 0 && (
+        <p className="ar-note">
+          {items.length} {items.length === 1 ? "row" : "rows"} ready: Add-on {rupees(total("addon"))}, Less-on {rupees(total("lesson"))} a month.
+          {problems.length ? ` ${problems.length} ${problems.length === 1 ? "row is" : "rows are"} left out, listed below.` : ""}
+        </p>
+      )}
+      {items.length > 0 && (
+        <div className="table-scroll pc-upload-rows">
+          <table className="people-table emp-list-table loan-table">
+            <thead>
+              <tr>
+                <th>Row</th>
+                <th>Emp ID</th>
+                <th>Name</th>
+                <th>Component</th>
+                <th>Type</th>
+                <th className="loan-num">Amount a month</th>
+                <th>Months</th>
+                <th>Note</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((i) => (
+                <tr key={`${i.at}-${i.employeeId}-${i.code}`}>
+                  <td>{i.at}</td>
+                  <td>{i.employeeId}</td>
+                  <td>{i.name || "–"}</td>
+                  <td>{i.componentName}</td>
+                  <td>
+                    <TypePill type={i.type} />
+                  </td>
+                  <td className="loan-num">
+                    <b>{rupees(i.amount)}</b>
+                  </td>
+                  <td>{monthsText(i)}</td>
+                  <td className="loan-reason">{i.note || "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {problems.length > 0 && (
+        <div className="pc-problems">
+          <b>
+            {problems.length} {problems.length === 1 ? "row" : "rows"} not saved
+          </b>
+          <ul>
+            {problems.map((text, at) => (
+              <li key={at}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Dialog>
   );
 }

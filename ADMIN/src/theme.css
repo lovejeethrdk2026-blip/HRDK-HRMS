@@ -9130,3 +9130,10 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .pc-person + .pc-person { border-top: 1px solid var(--border); }
 .pc-person input { width: 16px; height: 16px; accent-color: var(--accent); }
 .pc-person span { margin-left: auto; font-size: 12px; color: var(--text-muted); text-align: right; }
+
+/* Upload amounts: what the uploaded sheet would save */
+.pc-upload { width: min(1040px, 100%); }
+.pc-upload-rows { max-height: 320px; overflow-y: auto; }
+.pc-problems { margin-top: 12px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 13px; color: var(--text); }
+.pc-problems ul { margin: 6px 0 0; padding-left: 18px; }
+.pc-problems li + li { margin-top: 4px; }
