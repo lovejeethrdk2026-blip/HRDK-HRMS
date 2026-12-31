@@ -1241,7 +1241,7 @@ export default function AttendanceRegister() {
                       </th>
                       <th
                         className="col-day-amount"
-                        title={`In Hand / Day × what the mark pays: ${MARKS.map((m) => `${m.value} ${shareText(m.pay)}`).join(" · ")} (leave pay from Leave > Leave Types). No mark: punch day = P, weekly off and holiday paid, Leave page leave as its type pays. Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½). Extra days are paid without PF and ESIC cut.`}
+                        title={`In Hand / Day × what the mark pays: ${MARKS.map((m) => `${m.value} ${shareText(m.pay)}`).join(" · ")} (leave pay from Leave > Leave Types). No mark: punch day = P, weekly off and holiday paid, Leave page leave as its type pays. Worked on the weekly off or a holiday: 1 + 1 extra day (H/D: 1 + ½). Extra days are paid from the CTC / Day, without PF and ESIC cut.`}
                       >
                         Day Salary
                       </th>

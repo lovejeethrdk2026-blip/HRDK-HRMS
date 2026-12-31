@@ -9,8 +9,8 @@ import { isoFromDisplay } from "./attendanceMarks";
 export const markShown = (saved, kind) => saved?.mark ?? (kind === "Absent" ? "A" : "");
 
 // payOf(id, "DD-MM-YYYY") -> { ctc, inHand, extraBase, parts } a month, or undefined
-// (extraBase: in hand with the employee's PF and ESIC added back, what extra
-// days are paid from; parts: what the in hand is made of): the pay
+// (extraBase: the CTC, what extra days are paid from, since no PF or ESIC is
+// cut on them; parts: what the in hand is made of): the pay
 // the employee was on THAT day, from their pay history (Salary revisions,
 // Bulk increment), so days before a raise's effective date use the old pay
 // and days from it the new one. profiles: COSEC ID (Initials No.) -> employee
@@ -37,7 +37,7 @@ export function payLookup(profiles) {
         esic: n("esicEmployee"),
         pt: n("professionalTax")
       };
-      cache.set(key, ctc > 0 ? { ctc, inHand, extraBase: inHand + parts.pf + parts.esic, parts } : undefined);
+      cache.set(key, ctc > 0 ? { ctc, inHand, extraBase: ctc, parts } : undefined);
     }
     return cache.get(key);
   };

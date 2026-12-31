@@ -73,8 +73,8 @@ export const rupees = (n) => `₹${Number(n).toLocaleString("en-IN", { minimumFr
 
 // Pay of one day. pay: { inHand, extraBase } a month; share: paidShareOf().
 // Normal days are paid from the in hand (PF and ESIC already cut). Extra days
-// (OT, weekly off / holiday worked) are paid from extraBase, the in hand with
-// the employee's PF and ESIC added back: neither is cut on them (HR, 2026-12-28).
+// (OT, weekly off / holiday worked) are paid from extraBase, the CTC: no PF or
+// ESIC is cut on them (HR, 2026-12-28; CTC, not the in hand, 2026-12-31).
 export function dayAmount(pay, share, days) {
   const extra = share.extra || 0;
   const extraPay = ((pay.extraBase || pay.inHand) / days) * extra;
