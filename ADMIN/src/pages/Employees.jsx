@@ -7,7 +7,7 @@ import { TransferForm } from "../components/StateTransfer";
 import { DepartmentTransferForm } from "../components/DepartmentTransfer";
 import { SalaryRevisionForm } from "../components/SalaryRevision";
 import { Bc365PayHistory, DepartmentChanges, PayrollHistory, SalaryChanges, StateChanges } from "../components/ChangeHistory";
-import { ExitForm, ExitPanel } from "../components/EmployeeExit";
+import { ExitPanel } from "../components/EmployeeExit";
 import DocumentViewer, { documentUrl } from "../components/DocumentViewer";
 import { documentGroupsOf, downloadDocumentsPdf } from "../components/EmployeeDocuments";
 import { exportTransfersToExcel } from "../utils/exportTransfers";
@@ -337,7 +337,9 @@ const COSEC_NOTES = {
 function EmployeeDetail({ employee, onEdit, onTransferred }) {
   const { can } = useAuth(); // what this role may see and do (Roles & Permissions page)
   const seeSalary = can("employees.salary");
-  const [transferring, setTransferring] = useState(""); // "", "salary", "state", "department" or "exit"
+  // "", "salary", "state" or "department". Exit is not here: it is entered on
+  // the Employee Exit page (pages/EmployeeExit.jsx), which lists everybody.
+  const [transferring, setTransferring] = useState("");
   const exit = openExitOf(employee); // set once they have left (or are leaving)
   const toggleTransfer = (kind) => setTransferring((was) => (was === kind ? "" : kind));
   const finishTransfer = (kind) => (updated) => {
@@ -549,8 +551,7 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
           {can("employees.transfer") && !exit && [
             ["salary", "Salary revision"],
             ["state", "State transfer"],
-            ["department", "Department transfer"],
-            ["exit", "Exit"]
+            ["department", "Department transfer"]
           ].map(([kind, label]) => (
             <button
               key={kind}
@@ -561,13 +562,7 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
             >
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
                 <path
-                  d={
-                    kind === "salary"
-                      ? "M2 12l4-4 3 3 5-6M10 5h4v4"
-                      : kind === "exit"
-                        ? "M9 3H3v10h6M7 8h7M11 5l3 3-3 3"
-                        : "M2 5h10l-3-3M14 11H4l3 3"
-                  }
+                  d={kind === "salary" ? "M2 12l4-4 3 3 5-6M10 5h4v4" : "M2 5h10l-3-3M14 11H4l3 3"}
                   fill="none"
                   stroke="currentColor"
                   strokeWidth="1.5"
@@ -601,9 +596,6 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
             onDone={finishTransfer("department")}
           />
         )}
-        {transferring === "exit" && !exit && (
-          <ExitForm employee={employee} onCancel={() => setTransferring("")} onDone={finishTransfer("exit")} />
-        )}
         {exit && (
           <ExitPanel
             employee={employee}
@@ -611,6 +603,9 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
             canChange={can("employees.transfer")}
             onDone={(updated, kind) => onTransferred(updated, kind)}
           />
+        )}
+        {!exit && can("employees.transfer") && (
+          <p className="emp-box-note">Leaving? Save the exit on the Employee Exit page (menu: People).</p>
         )}
         <section className="emp-box">
           <h3 className="emp-box-title">Employee details</h3>

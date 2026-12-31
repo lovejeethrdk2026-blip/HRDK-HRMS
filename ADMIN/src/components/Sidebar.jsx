@@ -60,6 +60,13 @@ const ICONS = {
       <path d="M12 8v4M6 16v-4h12v4" />
     </svg>
   ),
+  // Employee Exit: a door with an arrow going out.
+  exit: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M14 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8" />
+      <path d="M13 12h8M18 9l3 3-3 3" />
+    </svg>
+  ),
   badge: (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       <rect x="4" y="5" width="16" height="14" rx="2" />
@@ -96,6 +103,10 @@ export const MENU = [
           // App logins (pages/AppLogins.jsx) is in the top-right account menu (TopNav.jsx).
         ]
       },
+      // Everybody in one list, where an exit is entered and a rejoin or undo
+      // done (pages/EmployeeExit.jsx). Kept out of the Employees dropdown so
+      // HR reaches it in one click.
+      { key: "employeeExit", label: "Employee Exit", icon: "exit" },
       // Department and Designation masters, together in one dropdown.
       {
         key: "organizationMenu",

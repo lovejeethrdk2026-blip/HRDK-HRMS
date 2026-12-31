@@ -37,6 +37,8 @@ const Messages = pageCode(() => import("./pages/Messages"));
 const EmpCost = pageCode(() => import("./pages/EmpCost"));
 const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
+// Everybody in one list, with Exit / Rejoin / Undo exit (pages/EmployeeExit.jsx).
+const EmployeeExit = pageCode(() => import("./pages/EmployeeExit"));
 // F&F Settlement is ON HOLD until HR decides the rules (2026-12-10): its menu
 // entry opens this blank page. pages/FnfSettlement.jsx and pages/FnfRules.jsx
 // (and the server's /api/fnf) are kept; to bring them back, import them here
@@ -77,6 +79,7 @@ const PAGES = {
   holidays: Holidays,
   messages: Messages,
   employees: Employees,
+  employeeExit: EmployeeExit, // People > Employee Exit: the exit is entered here, not on the employee card
   addEmployee: AddEmployee,
   bulkIncrement: BulkIncrement,
   incrementHistory: IncrementHistory, // Employees > Increment history: saved increments + Undo
@@ -135,6 +138,7 @@ const PAGE_PERMISSION = {
   holidays: "holidays.view",
   messages: "chat.team", // admin (HR) always; a manager role only if HR gives it this permission
   employees: "employees.view",
+  employeeExit: "employees.view", // saving an exit, rejoin or undo needs employees.transfer
   addEmployee: "employees.add",
   bulkIncrement: "employees.transfer",
   incrementHistory: "employees.transfer",
