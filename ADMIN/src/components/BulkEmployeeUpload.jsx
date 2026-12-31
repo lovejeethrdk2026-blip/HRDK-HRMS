@@ -1,7 +1,28 @@
 import { useRef, useState } from "react";
 import api from "../api/axios";
-import { payVersionIds, statutoryRule } from "@salary";
+import { statutoryRule } from "@salary";
 import { COUNTRIES, STATES, STATE_OF_CITY } from "../data/places";
+import {
+  EMPLOYMENT_TYPES,
+  EXPERIENCE,
+  GENDERS,
+  GENDER_OF_SALUTATION,
+  ID_TYPES,
+  MARITAL_STATUSES,
+  RELATIONS,
+  SALARY_TYPES,
+  TEXT_COLUMNS,
+  WEEK_DAYS,
+  YES_NO_PATHS,
+  cellText,
+  choicesFor,
+  download,
+  headingOf,
+  listed,
+  listedSalutation,
+  normal,
+  toDmy
+} from "../utils/employeeSheet";
 
 // Add Employee > Bulk upload: a template workbook with one column per Add
 // Employee field (dropdowns where the form has them), and an upload that saves
@@ -9,128 +30,7 @@ import { COUNTRIES, STATES, STATE_OF_CITY } from "../data/places";
 // fields are the Add Employee form's fields; departments the Department tab's.
 
 const SHEET = "Employees";
-const ID_TYPES = ["Voter ID", "Driving licence", "Ration card", "Passport"];
-const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Daughter", "Friend"];
-const EMPLOYMENT_TYPES = ["Permanent", "Contract", "Trainee", "Probation"];
-const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
-const YES_NO = ["Yes", "No"];
-const EXPERIENCE = ["Fresher", "Experienced"];
-// The form's own picks for these; the server takes nothing else.
-const GENDERS = ["Male", "Female", "Other"];
-const SALUTATIONS = ["Mr.", "Ms.", "Mrs.", "Mx."];
-const GENDER_OF_SALUTATION = { "Mr.": "Male", "Ms.": "Female", "Mrs.": "Female", "Mx.": "Other" };
-const SALARY_TYPES = ["Salary", "Wages"];
-const YES_NO_PATHS = [
-  "pfApplicable",
-  "esicApplicable",
-  "permanentSameAsCurrent",
-  "qualification.tenth",
-  "qualification.twelfth",
-  "qualification.graduate",
-  "qualification.postGraduate",
-  "previousJob.uanAvailable"
-];
 const TEMPLATE_ROWS = 1000;
-
-// Columns holding a DD-MM-YYYY date.
-const DATE_COLUMNS = new Set(["dob", "marriageAnniversary", "joiningDate", "confirmationDate"]);
-
-
-// Column headings where the form's own label would be unclear or repeated.
-const HEADINGS = {
-  dob: "Date of birth (DD-MM-YYYY)",
-  marriageAnniversary: "Marriage anniversary (DD-MM-YYYY)",
-  joiningDate: "Date of joining (DD-MM-YYYY)",
-  confirmationDate: "Probation end / confirmation date (DD-MM-YYYY)",
-  "emergencyContact.relation": "Emergency contact relation",
-  // The sheet keeps these headings, so templates downloaded earlier still upload.
-  "qualification.tenthName": "10th board / school",
-  "qualification.twelfthName": "12th board / stream",
-  "qualification.graduate": "Graduate",
-  "qualification.graduateName": "Graduate degree name",
-  "qualification.postGraduate": "Post graduate",
-  "qualification.postGraduateName": "Post graduate degree name",
-  "address.line": "Address",
-  "address.city": "City",
-  "address.district": "District",
-  "address.state": "Address state",
-  "address.pin": "PIN code",
-  "address.country": "Country",
-  permanentSameAsCurrent: "Permanent address same as current (Yes/No)",
-  "permanentAddress.line": "Permanent address",
-  "permanentAddress.city": "Permanent city",
-  "permanentAddress.district": "Permanent district",
-  "permanentAddress.state": "Permanent state",
-  "permanentAddress.pin": "Permanent PIN code",
-  "permanentAddress.country": "Permanent country"
-};
-const headingOf = (field) => HEADINGS[field.path] || field.label;
-const normal = (text) => String(text ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-
-// Columns typed as text, so Excel keeps leading zeros and long numbers whole.
-const TEXT_COLUMNS = new Set([
-  "alternateMobile",
-  "emergencyContact2.phone",
-  "pfNo",
-  "previousJob.uanNo",
-  "previousJob.pfNo",
-  "previousJob.esicNo",
-  "employeeId",
-  "initialsNo",
-  "dob",
-  "marriageAnniversary",
-  "joiningDate",
-  "confirmationDate",
-  "uanNo",
-  "esicNo",
-  "address.pin",
-  "permanentAddress.pin",
-  "aadhaarNo",
-  "voterId",
-  "drivingLicence",
-  "rationCard",
-  "otherId.number",
-  "mobile",
-  "emergencyContact.phone",
-  "bank.accountNo"
-]);
-
-const pad = (n) => String(n).padStart(2, "0");
-
-// A cell's value as the form would hold it: dates as DD-MM-YYYY.
-function cellText(cell, path) {
-  let value = cell.value;
-  if (value && typeof value === "object" && !(value instanceof Date)) {
-    if ("result" in value) value = value.result;
-    else if (value.richText) value = value.richText.map((part) => part.text).join("");
-    else if ("text" in value) value = value.text;
-  }
-  if (value == null) return "";
-  if (value instanceof Date) {
-    return `${pad(value.getUTCDate())}-${pad(value.getUTCMonth() + 1)}-${value.getUTCFullYear()}`;
-  }
-  // A date pasted into the text-formatted column arrives as Excel's day count.
-  if (typeof value === "number" && DATE_COLUMNS.has(path) && value > 1) {
-    return cellText({ value: new Date(Date.UTC(1899, 11, 30) + Math.round(value) * 86400000) }, path);
-  }
-  return String(value).trim();
-}
-
-// "1/3/2026", "01.03.2026" -> "01-03-2026"; anything else as it is.
-function toDmy(text) {
-  const m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(text);
-  return m ? `${pad(m[1])}-${pad(m[2])}-${m[3]}` : text;
-}
-
-// The listed spelling of text, matched ignoring case; text itself when unlisted.
-const listed = (choices, text) => choices.find((choice) => normal(choice) === normal(text)) ?? text;
-
-// Salutations are saved with their dot ("Mr."), so "mr" and "Mr" are that pick.
-const listedSalutation = (text) => {
-  const bare = (s) => normal(s).replace(/\./g, "");
-  return SALUTATIONS.find((s) => bare(s) === bare(text)) ?? text;
-};
 
 // A sheet row's values into the record POST /api/employees takes:
 // { record } or { error }.
@@ -213,17 +113,6 @@ function recordFrom(values, departments, designations) {
   return { record };
 }
 
-function download(buffer, name) {
-  const url = URL.createObjectURL(
-    new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" })
-  );
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 // Template: the Employees sheet to fill, a hidden Lists sheet feeding its
 // dropdowns, and a How to fill sheet.
 async function downloadTemplate(fields, departments, designations) {
@@ -233,28 +122,7 @@ async function downloadTemplate(fields, departments, designations) {
   const lists = workbook.addWorksheet("Lists", { state: "hidden" });
   const help = workbook.addWorksheet("How to fill");
 
-  const choices = {
-    salutation: SALUTATIONS,
-    gender: GENDERS,
-    designation: designations.map((d) => d.name),
-    payVersion: [...payVersionIds()].reverse(),
-    salaryType: SALARY_TYPES,
-    department: departments.map((d) => d.name),
-    subDepartment: [...new Set(departments.flatMap((d) => (d.subDepartments || []).map((s) => s.name)))],
-    state: STATES,
-    "address.state": STATES,
-    "address.country": COUNTRIES,
-    ...Object.fromEntries(YES_NO_PATHS.map((path) => [path, YES_NO])),
-    "previousJob.experience": EXPERIENCE,
-    maritalStatus: MARITAL_STATUSES,
-    employmentType: EMPLOYMENT_TYPES,
-    weeklyOff: WEEK_DAYS,
-    "permanentAddress.state": STATES,
-    "permanentAddress.country": COUNTRIES,
-    "otherId.type": ID_TYPES,
-    "emergencyContact.relation": RELATIONS,
-    "emergencyContact2.relation": RELATIONS
-  };
+  const choices = choicesFor(departments, designations);
   // Each list in its own column of the Lists sheet; the range a dropdown reads.
   const ranges = {};
   Object.entries(choices).forEach(([path, items], i) => {
@@ -452,6 +320,9 @@ export default function BulkEmployeeUpload({ fields, departments, designations =
           onChange={upload}
           aria-label="Filled employee sheet"
         />
+        <button type="button" className="btn" onClick={() => onNavigate("updateDetails")} disabled={Boolean(busy)}>
+          Update existing employees
+        </button>
       </div>
 
       {error && (

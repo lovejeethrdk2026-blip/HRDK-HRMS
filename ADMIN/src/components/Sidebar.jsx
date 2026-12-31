@@ -94,6 +94,7 @@ export const MENU = [
           { key: "employees", label: "All Employees" },
           // Bulk changes that touch many employees at once.
           { heading: "Bulk changes" },
+          { key: "updateDetails", label: "Update details" },
           { key: "bulkIncrement", label: "Salary increment" },
           { key: "bulkDepartmentChange", label: "Department change" },
           { key: "bulkStateChange", label: "State change" },

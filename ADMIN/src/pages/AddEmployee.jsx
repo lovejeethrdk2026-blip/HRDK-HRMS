@@ -48,7 +48,8 @@ const RELATIONS = ["Father", "Mother", "Spouse", "Brother", "Sister", "Son", "Da
 // (IdProofs), docs are uploads beside the field (Qualifications), initial is the value a fresh form starts with.
 // Only the employee code and name are required (required: true). Each section is { id, title, note, fields }; id is
 // the anchor the side list jumps to.
-const SECTIONS = [
+// Employees > Update details offers these same fields (pages/UpdateDetails.jsx).
+export const SECTIONS = [
   {
     id: "employee",
     title: "Employee",

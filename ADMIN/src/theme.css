@@ -8411,6 +8411,22 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
   .sh-bar-picker .sh-choices { grid-template-columns: 1fr 1fr; }
 }
 
+/* Employees > Update details */
+.ud-groups { display: flex; flex-direction: column; gap: 12px; }
+.ud-group { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.ud-group-name { font-size: 12.5px; color: var(--text-muted); }
+.ud-blank { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.ud-people { max-height: 420px; }
+.ud-fill { margin-top: 14px; }
+.ud-fill .bi-input { min-width: 170px; width: 100%; }
+.ud-fill .sh-sub { margin-top: 3px; }
+.ud-table tbody tr { cursor: default; }
+.ud-new { font-weight: 600; color: var(--teal); }
+.ud-bad { color: var(--bad); }
+@media (max-width: 760px) {
+  .ud-group { grid-template-columns: 1fr; gap: 6px; }
+}
+
 /* ---------- Phones: whole app ----------
    Fixed minimum widths (made for desktop toolbars) give way on a phone, so
    every field fits the screen and nothing pushes the page sideways. */

@@ -15,6 +15,7 @@ import {
   undoExit,
   updateEmployee
 } from "./employee.controller.js";
+import { updateDetails } from "./bulkDetails.js";
 import { todaysBirthdays } from "./birthdays.js";
 import { getSalarySheet } from "./salarySheet.js";
 import { MAX_DOCUMENT_BYTES, deleteDocument, getDocument, setDocumentLock, uploadDocument } from "./employeeDocuments.js";
@@ -87,6 +88,8 @@ router.post("/:employeeId/undo-salary-revision", allowed("employees.transfer"), 
 router.post("/bulk-department-transfer", isLoggedIn, allowed("employees.transfer"), bulkTransferDepartment);
 // Employees > State change: move many employees to one state at once.
 router.post("/bulk-state-transfer", isLoggedIn, allowed("employees.transfer"), bulkTransferState);
+// Employees > Update details: some details of many employees at once.
+router.post("/bulk-details", allowed("employees.add"), updateDetails);
 // Exit button on an Employees card: they left (record kept, histories closed).
 router.post("/:employeeId/exit", exitEmployee);
 // Rejoin button on a left employee's card: same code, histories open again.

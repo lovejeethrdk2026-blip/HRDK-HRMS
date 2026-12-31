@@ -70,6 +70,8 @@ app.use((req, res, next) => (req.path.startsWith("/api/me/") ? appCors : adminCo
 app.use(compression());
 // Save salary sends every employee's salary of a month in one go.
 app.use("/api/salary", express.json({ limit: "2mb" }));
+// Update details sends the filled rows of up to 1000 employees.
+app.use("/api/employees/bulk-details", express.json({ limit: "2mb" }));
 app.use(express.json({ limit: "100kb" }));
 app.use(cleanInput); // no MongoDB operators ("$...") from outside
 app.use(checkOrigin(adminOrigins)); // admin saves only from the admin site (CSRF)

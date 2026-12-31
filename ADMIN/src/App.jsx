@@ -17,6 +17,7 @@ function pageCode(load) {
   return Component;
 }
 const AddEmployee = pageCode(() => import("./pages/AddEmployee"));
+const UpdateDetails = pageCode(() => import("./pages/UpdateDetails"));
 const BulkIncrement = pageCode(() => import("./pages/BulkIncrement"));
 const IncrementHistory = pageCode(() => import("./pages/IncrementHistory"));
 const BulkDepartmentChange = pageCode(() => import("./pages/BulkDepartmentChange"));
@@ -81,6 +82,7 @@ const PAGES = {
   employees: Employees,
   employeeExit: EmployeeExit, // People > Employee Exit: the exit is entered here, not on the employee card
   addEmployee: AddEmployee,
+  updateDetails: UpdateDetails, // Employees > Update details: only the picked details of the picked employees
   bulkIncrement: BulkIncrement,
   incrementHistory: IncrementHistory, // Employees > Increment history: saved increments + Undo
   bulkDepartmentChange: BulkDepartmentChange,
@@ -140,6 +142,7 @@ const PAGE_PERMISSION = {
   employees: "employees.view",
   employeeExit: "employees.view", // saving an exit, rejoin or undo needs employees.transfer
   addEmployee: "employees.add",
+  updateDetails: "employees.add",
   bulkIncrement: "employees.transfer",
   incrementHistory: "employees.transfer",
   bulkDepartmentChange: "employees.transfer",

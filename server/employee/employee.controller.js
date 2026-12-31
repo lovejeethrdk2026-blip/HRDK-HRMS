@@ -1175,6 +1175,9 @@ const exitEmployeeHandler = asyncHandler(exitEmployee);
 const rejoinEmployeeHandler = asyncHandler(rejoinEmployee);
 const undoExitHandler = asyncHandler(undoExit);
 
+// Used by bulkDetails.js (Employees > Update details).
+export { buildRecord, getPath, inScope, isDate };
+
 export {
   exitEmployeeHandler as exitEmployee,
   rejoinEmployeeHandler as rejoinEmployee,
