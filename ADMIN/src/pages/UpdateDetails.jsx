@@ -21,9 +21,10 @@ import { inMyDepartments } from "../utils/userScope";
 
 // Employees > Update details: some details of employees already in HRMS (200
 // mobile numbers today, 6 emails tomorrow) without the whole sheet again.
-// Step 1 which details, step 2 which employees, step 3 fill them in (typed here
-// for a few, an Excel sheet for many), then old and new side by side, and only
-// then Save. Server: POST /api/employees/bulk-details (dryRun for the check).
+// Step 1 which details, step 2 their Excel sheet: download, fill, upload.
+// Ticking employees (step 3) is only to get their codes filled in on the sheet
+// or to type a few values on the page (step 4). Then old and new side by side,
+// and only then Save. Server: POST /api/employees/bulk-details (dryRun for the check).
 // Look: sh-* styles in theme.css.
 
 // Not changed here: who the row is, and what is kept as a dated history with
@@ -59,6 +60,7 @@ const labelOf = (path) =>
 // Short headings HR types in a sheet of their own.
 const ALIASES = {
   employeeId: ["emp code", "employee id", "emp id", "code"],
+  name: ["name", "emp name"],
   mobile: ["mobile", "mobile number", "number", "phone", "phone number"],
   email: ["email", "mail", "mail id", "e-mail"],
   aadhaarNo: ["aadhaar", "aadhar", "aadhaar number", "aadhar no"],
@@ -67,6 +69,7 @@ const ALIASES = {
   "bank.ifscCode": ["ifsc"]
 };
 const TYPE_HERE_MAX = 50; // more ticked than this: Excel only
+const BLANK_ROWS = 1000; // rows with dropdowns on a sheet with no one ticked
 const SHEET = "Update details";
 
 const valueOf = (employee, path) =>
@@ -106,8 +109,11 @@ function tidy(path, text, choices) {
   return { value };
 }
 
-// The sheet for the ticked employees: code and name filled in, one empty
-// column per picked detail.
+// "Vikas  Kumar" and "VIKAS KUMAR." are the same name.
+const sameName = (a, b) => normal(a).replace(/[^a-z0-9]/g, "") === normal(b).replace(/[^a-z0-9]/g, "");
+
+// The sheet: one empty column per picked detail, with the ticked employees'
+// code and name filled in; nobody ticked = empty rows for HR to write the codes.
 async function downloadSheet(employees, fields, choices) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
@@ -131,7 +137,7 @@ async function downloadSheet(employees, fields, choices) {
     if (!picks?.length) return;
     const column = lists.getColumn(i + 1);
     picks.forEach((pick, row) => (lists.getCell(row + 1, i + 1).value = pick));
-    for (let row = 2; row <= employees.length + 1; row++) {
+    for (let row = 2; row <= (employees.length || BLANK_ROWS) + 1; row++) {
       sheet.getCell(row, i + 3).dataValidation = {
         type: "list",
         allowBlank: true,
@@ -304,7 +310,12 @@ export default function UpdateDetails() {
       const { data } = await api.post("/employees/bulk-details", { rows: good, dryRun: true });
       let next = 0;
       results.forEach((result, i) => {
-        if (!result) results[i] = { ...data.results[next++], name: data.results[next - 1].name || rows[i].name };
+        if (result) return;
+        const answer = data.results[next++];
+        // The code decides who is changed; another name beside it on the sheet
+        // may mean a wrong code, so it is pointed out.
+        const other = answer.name && rows[i].name && !sameName(answer.name, rows[i].name) ? rows[i].name : "";
+        results[i] = { ...answer, name: answer.name || rows[i].name, nameOnSheet: other };
       });
     }
     // Only what passed and really changes something is sent on Save.
@@ -357,6 +368,7 @@ export default function UpdateDetails() {
   if (check) {
     const failed = check.results.filter((r) => !r.ok);
     const changed = check.results.filter((r) => r.ok && r.changes.length);
+    const otherNames = check.saved ? [] : changed.filter((r) => r.nameOnSheet);
     const same = check.results.length - failed.length - changed.length;
     const people = (n) => `${n} employee${n === 1 ? "" : "s"}`;
     return (
@@ -385,6 +397,14 @@ export default function UpdateDetails() {
         {check.ignored.length > 0 && (
           <div className="detail-banner" role="status">
             <span>Columns not used, as they cannot be changed here: {check.ignored.join(", ")}.</span>
+          </div>
+        )}
+        {otherNames.length > 0 && (
+          <div className="error-banner" role="alert">
+            <span>
+              Check the code: the name on the sheet is not this code&apos;s name in HRMS for {people(otherNames.length)} (marked
+              below).
+            </span>
           </div>
         )}
         {failed.length > 0 && (
@@ -432,7 +452,10 @@ export default function UpdateDetails() {
                     r.changes.map((c, i) => (
                       <tr key={`${r.employeeId}|${c.path}`}>
                         <td className="sh-col-id">{i ? "" : r.employeeId}</td>
-                        <td>{i ? "" : <span className="sh-name">{r.name}</span>}</td>
+                        <td>
+                          {!i && <span className="sh-name">{r.name}</span>}
+                          {!i && r.nameOnSheet && <span className="ud-bad">On the sheet: {r.nameOnSheet}</span>}
+                        </td>
                         <td>{labelOf(c.path)}</td>
                         <td>{c.before || <span className="sh-none">blank</span>}</td>
                         <td className="ud-new">{c.after || <span className="sh-none">blank</span>}</td>
@@ -454,7 +477,7 @@ export default function UpdateDetails() {
         <div>
           <h1 className="page-title">Update details</h1>
           <p className="page-subtitle">
-            Pick the details, pick the employees, fill in only those. Everything else stays as it is.
+            Pick the details, fill in only those. Everything else stays as it is.
           </p>
         </div>
       </div>
@@ -486,10 +509,42 @@ export default function UpdateDetails() {
         </div>
       </section>
 
+      <section className="card sh-step">
+        <h2 className="sh-step-title">
+          <span className="sh-step-no">2</span> Excel sheet
+        </h2>
+        <span className="sh-hint">
+          {!paths.length
+            ? "Pick at least one detail in step 1 to download the sheet."
+            : `The sheet has: Employee code, Employee name, ${fields.map(nameOf).join(", ")}. ${
+                chosen.length
+                  ? "The ticked employees are already on it."
+                  : "Write the employee codes and the values, then upload it."
+              } A cell left blank changes nothing.`}
+        </span>
+        <div className="bulk-actions">
+          <button
+            type="button"
+            className="btn"
+            disabled={Boolean(busy) || !paths.length}
+            onClick={() => run("download", () => downloadSheet(chosen, fields, choices))}
+          >
+            {chosen.length ? `Download Excel (${chosen.length} employee${chosen.length === 1 ? "" : "s"})` : "Download blank Excel"}
+          </button>
+          <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}>
+            {busy === "upload" ? "Checking…" : "Upload filled Excel"}
+          </button>
+          <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload} aria-label="Filled update sheet" />
+        </div>
+      </section>
+
       <section className="card sh-step sh-list">
         <h2 className="sh-step-title">
-          <span className="sh-step-no">2</span> Whose
+          <span className="sh-step-no">3</span> Pick employees (optional)
         </h2>
+        <span className="sh-hint">
+          Not needed for the Excel sheet. Tick employees to get their codes filled in on it, or to type the values below.
+        </span>
         <div className="sh-filters">
           <select
             className="bi-input"
@@ -586,95 +641,77 @@ export default function UpdateDetails() {
         )}
       </section>
 
-      <section className="card sh-step">
-        <h2 className="sh-step-title">
-          <span className="sh-step-no">3</span> Fill in
-        </h2>
-        <span className="sh-hint">
-          Many employees: download the sheet, fill it, upload it. A few: type below. A box left blank changes nothing.
-        </span>
-        <div className="bulk-actions">
-          <button
-            type="button"
-            className="btn"
-            disabled={Boolean(busy) || !paths.length || !chosen.length}
-            onClick={() => run("download", () => downloadSheet(chosen, fields, choices))}
-          >
-            Download Excel{chosen.length > 0 && paths.length > 0 ? ` (${chosen.length})` : ""}
-          </button>
-          <button type="button" className="btn" disabled={Boolean(busy)} onClick={() => fileInput.current?.click()}>
-            {busy === "upload" ? "Checking…" : "Upload filled Excel"}
-          </button>
-          <input ref={fileInput} type="file" accept=".xlsx" hidden onChange={upload} aria-label="Filled update sheet" />
-        </div>
-        {!paths.length || !chosen.length ? (
-          <p className="sh-hint">
-            {!paths.length ? "Pick at least one detail in step 1" : "Tick employees in step 2"} to type here or download the sheet.
-          </p>
-        ) : chosen.length > TYPE_HERE_MAX ? (
-          <p className="sh-hint">{chosen.length} employees ticked: use the Excel sheet (typing here is for up to {TYPE_HERE_MAX}).</p>
-        ) : (
-          <>
-            <div className="table-scroll sh-scroll ud-fill">
-              <table className="sh-table ud-table">
-                <thead>
-                  <tr>
-                    <th className="sh-col-id">Code</th>
-                    <th>Employee</th>
-                    {fields.map((field) => (
-                      <th key={field.path}>{nameOf(field)}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {chosen.map((e) => (
-                    <tr key={e.employeeId}>
-                      <td className="sh-col-id">{e.employeeId}</td>
-                      <td>
-                        <span className="sh-name">{e.name}</span>
-                      </td>
-                      {fields.map((field) => {
-                        const key = `${e.employeeId}|${field.path}`;
-                        const picks = field.path.endsWith(".relation") ? null : choices[field.path];
-                        const props = {
-                          className: "bi-input",
-                          "aria-label": `${nameOf(field)} of ${e.name}`,
-                          value: typed[key] || "",
-                          onChange: (ev) => setTyped((was) => ({ ...was, [key]: ev.target.value }))
-                        };
-                        return (
-                          <td key={field.path}>
-                            {picks?.length ? (
-                              <select {...props}>
-                                <option value="">No change</option>
-                                {picks.map((pick) => (
-                                  <option key={pick}>{pick}</option>
-                                ))}
-                              </select>
-                            ) : (
-                              <input
-                                {...props}
-                                inputMode={field.inputMode}
-                                placeholder={DATE_COLUMNS.has(field.path) ? "DD-MM-YYYY" : "New value"}
-                              />
-                            )}
-                            <span className="sh-sub">Now: {valueOf(e, field.path) || "blank"}</span>
-                          </td>
-                        );
-                      })}
+      {paths.length > 0 && chosen.length > 0 && (
+        <section className="card sh-step">
+          <h2 className="sh-step-title">
+            <span className="sh-step-no">4</span> Type here
+          </h2>
+          <span className="sh-hint">For a few employees, instead of the sheet. A box left blank changes nothing.</span>
+          {chosen.length > TYPE_HERE_MAX ? (
+            <p className="sh-hint">{chosen.length} employees ticked: use the Excel sheet (typing here is for up to {TYPE_HERE_MAX}).</p>
+          ) : (
+            <>
+              <div className="table-scroll sh-scroll ud-fill">
+                <table className="sh-table ud-table">
+                  <thead>
+                    <tr>
+                      <th className="sh-col-id">Code</th>
+                      <th>Employee</th>
+                      {fields.map((field) => (
+                        <th key={field.path}>{nameOf(field)}</th>
+                      ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <div className="sh-form-actions">
-              <button type="button" className="btn btn-primary" disabled={Boolean(busy) || !filledCount} onClick={checkTyped}>
-                {busy === "check" ? "Checking…" : filledCount ? `Check ${filledCount} filled` : "Fill in a value first"}
-              </button>
-            </div>
-          </>
-        )}
-      </section>
+                  </thead>
+                  <tbody>
+                    {chosen.map((e) => (
+                      <tr key={e.employeeId}>
+                        <td className="sh-col-id">{e.employeeId}</td>
+                        <td>
+                          <span className="sh-name">{e.name}</span>
+                        </td>
+                        {fields.map((field) => {
+                          const key = `${e.employeeId}|${field.path}`;
+                          const picks = field.path.endsWith(".relation") ? null : choices[field.path];
+                          const props = {
+                            className: "bi-input",
+                            "aria-label": `${nameOf(field)} of ${e.name}`,
+                            value: typed[key] || "",
+                            onChange: (ev) => setTyped((was) => ({ ...was, [key]: ev.target.value }))
+                          };
+                          return (
+                            <td key={field.path}>
+                              {picks?.length ? (
+                                <select {...props}>
+                                  <option value="">No change</option>
+                                  {picks.map((pick) => (
+                                    <option key={pick}>{pick}</option>
+                                  ))}
+                                </select>
+                              ) : (
+                                <input
+                                  {...props}
+                                  inputMode={field.inputMode}
+                                  placeholder={DATE_COLUMNS.has(field.path) ? "DD-MM-YYYY" : "New value"}
+                                />
+                              )}
+                              <span className="sh-sub">Now: {valueOf(e, field.path) || "blank"}</span>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="sh-form-actions">
+                <button type="button" className="btn btn-primary" disabled={Boolean(busy) || !filledCount} onClick={checkTyped}>
+                  {busy === "check" ? "Checking…" : filledCount ? `Check ${filledCount} filled` : "Fill in a value first"}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
     </div>
   );
 }
