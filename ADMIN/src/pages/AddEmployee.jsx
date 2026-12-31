@@ -1312,7 +1312,14 @@ export default function AddEmployee({ onNavigate, employee, onSaved, onCancel })
         </div>
       )}
 
-      {!editing && <BulkEmployeeUpload fields={FIELDS} departments={departments} onNavigate={onNavigate} />}
+      {!editing && (
+        <BulkEmployeeUpload
+          fields={FIELDS}
+          departments={departments}
+          designations={designations}
+          onNavigate={onNavigate}
+        />
+      )}
 
       <datalist id="add-emp-relations">
         {RELATIONS.map((relation) => (

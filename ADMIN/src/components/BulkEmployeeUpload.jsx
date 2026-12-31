@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import api from "../api/axios";
-import { statutoryRule } from "@salary";
+import { payVersionIds, statutoryRule } from "@salary";
 import { COUNTRIES, STATES, STATE_OF_CITY } from "../data/places";
 
 // Add Employee > Bulk upload: a template workbook with one column per Add
@@ -16,6 +16,11 @@ const WEEK_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 const MARITAL_STATUSES = ["Single", "Married", "Widowed", "Divorced"];
 const YES_NO = ["Yes", "No"];
 const EXPERIENCE = ["Fresher", "Experienced"];
+// The form's own picks for these; the server takes nothing else.
+const GENDERS = ["Male", "Female", "Other"];
+const SALUTATIONS = ["Mr.", "Ms.", "Mrs.", "Mx."];
+const GENDER_OF_SALUTATION = { "Mr.": "Male", "Ms.": "Female", "Mrs.": "Female", "Mx.": "Other" };
+const SALARY_TYPES = ["Salary", "Wages"];
 const YES_NO_PATHS = [
   "pfApplicable",
   "esicApplicable",
@@ -121,21 +126,37 @@ function toDmy(text) {
 // The listed spelling of text, matched ignoring case; text itself when unlisted.
 const listed = (choices, text) => choices.find((choice) => normal(choice) === normal(text)) ?? text;
 
+// Salutations are saved with their dot ("Mr."), so "mr" and "Mr" are that pick.
+const listedSalutation = (text) => {
+  const bare = (s) => normal(s).replace(/\./g, "");
+  return SALUTATIONS.find((s) => bare(s) === bare(text)) ?? text;
+};
+
 // A sheet row's values into the record POST /api/employees takes:
 // { record } or { error }.
-function recordFrom(values, departments) {
+function recordFrom(values, departments, designations) {
   const v = { ...values };
-  const department = departments.find((d) => normal(d.name) === normal(v.department));
-  if (!department) return { error: `Department "${v.department}" is not in the Department tab` };
-  v.department = department.name;
-  const subs = (department.subDepartments || []).map((s) => s.name);
-  if (subs.length) {
-    if (!subs.some((s) => normal(s) === normal(v.subDepartment))) {
-      return { error: `Sub department must be one of ${department.name}'s: ${subs.join(", ")}` };
-    }
-    v.subDepartment = listed(subs, v.subDepartment);
-  } else v.subDepartment = "";
+  // Department, like every column but the employee code and name, may be left
+  // blank, as on the form; it is checked only when the row fills it in.
+  if (v.department) {
+    const department = departments.find((d) => normal(d.name) === normal(v.department));
+    if (!department) return { error: `Department "${v.department}" is not in the Department tab` };
+    v.department = department.name;
+    const subs = (department.subDepartments || []).map((s) => s.name);
+    if (subs.length && v.subDepartment) {
+      if (!subs.some((s) => normal(s) === normal(v.subDepartment))) {
+        return { error: `Sub department must be one of ${department.name}'s: ${subs.join(", ")}` };
+      }
+      v.subDepartment = listed(subs, v.subDepartment);
+    } else if (!subs.length) v.subDepartment = "";
+  } else if (v.subDepartment) {
+    return { error: "Sub department needs a department" };
+  }
 
+  v.salutation = listedSalutation(v.salutation);
+  v.gender = listed(GENDERS, v.gender) || GENDER_OF_SALUTATION[v.salutation] || "";
+  v.salaryType = listed(SALARY_TYPES, v.salaryType);
+  v.designation = listed(designations.map((d) => d.name), v.designation);
   v.dob = toDmy(v.dob);
   v.maritalStatus = listed(MARITAL_STATUSES, v.maritalStatus);
   v.marriageAnniversary = toDmy(v.marriageAnniversary);
@@ -205,7 +226,7 @@ function download(buffer, name) {
 
 // Template: the Employees sheet to fill, a hidden Lists sheet feeding its
 // dropdowns, and a How to fill sheet.
-async function downloadTemplate(fields, departments) {
+async function downloadTemplate(fields, departments, designations) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: "frozen", ySplit: 1 }] });
@@ -213,6 +234,11 @@ async function downloadTemplate(fields, departments) {
   const help = workbook.addWorksheet("How to fill");
 
   const choices = {
+    salutation: SALUTATIONS,
+    gender: GENDERS,
+    designation: designations.map((d) => d.name),
+    payVersion: [...payVersionIds()].reverse(),
+    salaryType: SALARY_TYPES,
     department: departments.map((d) => d.name),
     subDepartment: [...new Set(departments.flatMap((d) => (d.subDepartments || []).map((s) => s.name)))],
     state: STATES,
@@ -269,17 +295,31 @@ async function downloadTemplate(fields, departments) {
   [
     ["How to fill", ""],
     ["One row", "One employee per row on the Employees sheet, from row 2. Keep the headings as they are."],
-    ["Every column", "Required, as on the Add Employee form. Sub department only when the department has them."],
+    [
+      "What is required",
+      "Only Employee code and Employee name, as on the Add Employee form. Every other column may be left blank."
+    ],
+    [
+      "Department / Sub department",
+      "Blank, or a department from the list. Sub department only when that department has them, and never without a department."
+    ],
+    ["Salutation / Gender", "Pick from the list: Mr., Ms., Mrs., Mx. / Male, Female, Other. They must fit each other."],
     ["Date of joining / confirmation", "DD-MM-YYYY, e.g. 01-03-2026."],
     ["Employment type / Weekly off", "Pick from the list: Permanent, Contract, Trainee, Probation / Sunday to Saturday."],
     ["UAN / ESIC no.", "12 digits / 10 digits."],
     ["PIN code", "6 digits."],
     ["Permanent address", "Yes in \"same as current\" copies the current address; otherwise fill the Permanent columns."],
     ["Yearly / Monthly CTC", "Numbers only. Monthly CTC may be left blank: it becomes Yearly ÷ 12."],
-    ["PF / ESIC applicable", "Yes or No. Always Yes when monthly CTC is below ₹25,500."],
+    [
+      "PF / ESIC applicable",
+      "Yes or No, but the law decides where it can: PF is Yes while PF wages stay within the PF wage limit, and ESIC follows the gross ceiling, both from Payroll Settings. What is typed here is overruled in those cases, as on the form."
+    ],
     ["Aadhaar / Mobile", "12 digits / 10 digits."],
     ["PAN / IFSC", "Like ABCDE1234F / SBIN0001234."],
-    ["Department lists", "Departments and sub departments come from the Department tab when this file was downloaded."],
+    [
+      "Where the lists come from",
+      "Departments and sub departments from the Department tab, designations from the Designation page, as they stood when this file was downloaded."
+    ],
     ["Upload", "Add Employee > Bulk upload > Upload filled sheet. Rows that fail are listed with the reason; fix and upload only those again."]
   ].forEach((row, i) => {
     help.addRow(row);
@@ -321,7 +361,7 @@ async function readRows(file, fields) {
   return rows;
 }
 
-export default function BulkEmployeeUpload({ fields, departments, onNavigate }) {
+export default function BulkEmployeeUpload({ fields, departments, designations = [], onNavigate }) {
   const fileInput = useRef(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -331,7 +371,7 @@ export default function BulkEmployeeUpload({ fields, departments, onNavigate }) 
     setBusy("template");
     setError("");
     try {
-      await downloadTemplate(fields, departments);
+      await downloadTemplate(fields, departments, designations);
     } catch (err) {
       setError(`Could not make the template: ${err.message}`);
     } finally {
@@ -353,7 +393,7 @@ export default function BulkEmployeeUpload({ fields, departments, onNavigate }) 
       // One at a time, so the list fills in order and the server is not flooded.
       for (const { row, values } of rows) {
         const who = { row, employeeId: values.employeeId, name: values.name };
-        const { record, error: problem } = recordFrom(values, departments);
+        const { record, error: problem } = recordFrom(values, departments, designations);
         if (problem) {
           done.push({ ...who, ok: false, message: problem });
         } else {
