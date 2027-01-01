@@ -138,6 +138,65 @@ export function download(buffer, name) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+// Picked values are shown in capitals (MALE, MARRIED, SUNDAY) on the pages and
+// in the Excel sheets. Only the look: they are saved in the form's own spelling
+// ("Male"), which the pay rules, the forms and the employee app go by, and a
+// sheet is read ignoring case. The form's dropdowns do it in theme.css.
+const CAPS_PATHS = new Set([
+  "salutation",
+  "gender",
+  "maritalStatus",
+  "department",
+  "subDepartment",
+  "designation",
+  "state",
+  "salaryType",
+  "employmentType",
+  "weeklyOff",
+  ...YES_NO_PATHS,
+  "previousJob.experience",
+  "otherId.type",
+  "emergencyContact.relation",
+  "emergencyContact2.relation",
+  ...["address", "permanentAddress"].flatMap((a) => ["city", "district", "state", "country"].map((key) => `${a}.${key}`))
+]);
+const caps = (value) => (typeof value === "string" ? value.toUpperCase() : value);
+export const shownValue = (path, value) => (CAPS_PATHS.has(path) ? caps(value) : value);
+
+// The same for the employee page and the downloads, which go by their labels.
+const CAPS_LABELS = new Set([
+  "Salutation",
+  "Gender",
+  "Marital status",
+  "Status",
+  "Status today",
+  "Role",
+  "Employee role",
+  "Department",
+  "Sub department",
+  "Designation",
+  "State",
+  "Salary type",
+  "Employment type",
+  "Weekly off",
+  "PF applicable",
+  "ESIC applicable",
+  "Relation",
+  "Second contact relation",
+  "Emergency contact relation",
+  "Fresher / experienced",
+  "Previous UAN available",
+  "City",
+  "District",
+  "Address state",
+  "Country",
+  "Permanent city",
+  "Permanent district",
+  "Permanent state",
+  "Permanent country"
+]);
+export const shownByLabel = (label, value) => (CAPS_LABELS.has(label) ? caps(value) : value);
+
 // The picks behind each dropdown column, by path.
 export const choicesFor = (departments, designations) => ({
   salutation: SALUTATIONS,

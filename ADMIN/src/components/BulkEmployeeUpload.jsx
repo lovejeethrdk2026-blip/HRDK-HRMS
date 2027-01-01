@@ -21,6 +21,7 @@ import {
   listed,
   listedSalutation,
   normal,
+  shownValue,
   toDmy
 } from "../utils/employeeSheet";
 
@@ -128,7 +129,7 @@ async function downloadTemplate(fields, departments, designations) {
   Object.entries(choices).forEach(([path, items], i) => {
     if (!items.length) return;
     const column = lists.getColumn(i + 1);
-    items.forEach((item, row) => (lists.getCell(row + 1, i + 1).value = item));
+    items.forEach((item, row) => (lists.getCell(row + 1, i + 1).value = shownValue(path, item)));
     ranges[path] = `Lists!$${column.letter}$1:$${column.letter}$${items.length}`;
   });
 
@@ -171,16 +172,16 @@ async function downloadTemplate(fields, departments, designations) {
       "Department / Sub department",
       "Blank, or a department from the list. Sub department only when that department has them, and never without a department."
     ],
-    ["Salutation / Gender", "Pick from the list: Mr., Ms., Mrs., Mx. / Male, Female, Other. They must fit each other."],
+    ["Salutation / Gender", "Pick from the list: MR., MS., MRS., MX. / MALE, FEMALE, OTHER. They must fit each other."],
     ["Date of joining / confirmation", "DD-MM-YYYY, e.g. 01-03-2026."],
-    ["Employment type / Weekly off", "Pick from the list: Permanent, Contract, Trainee, Probation / Sunday to Saturday."],
+    ["Employment type / Weekly off", "Pick from the list: PERMANENT, CONTRACT, TRAINEE, PROBATION / SUNDAY to SATURDAY."],
     ["UAN / ESIC no.", "12 digits / 10 digits."],
     ["PIN code", "6 digits."],
-    ["Permanent address", "Yes in \"same as current\" copies the current address; otherwise fill the Permanent columns."],
+    ["Permanent address", "YES in \"same as current\" copies the current address; otherwise fill the Permanent columns."],
     ["Yearly / Monthly CTC", "Numbers only. Monthly CTC may be left blank: it becomes Yearly ÷ 12."],
     [
       "PF / ESIC applicable",
-      "Yes or No, but the law decides where it can: PF is Yes while PF wages stay within the PF wage limit, and ESIC follows the gross ceiling, both from Payroll Settings. What is typed here is overruled in those cases, as on the form."
+      "YES or NO, but the law decides where it can: PF is YES while PF wages stay within the PF wage limit, and ESIC follows the gross ceiling, both from Payroll Settings. What is typed here is overruled in those cases, as on the form."
     ],
     ["Aadhaar / Mobile", "12 digits / 10 digits."],
     ["PAN / IFSC", "Like ABCDE1234F / SBIN0001234."],

@@ -28,6 +28,7 @@ import { printGratuityForm } from "../utils/gratuityForm";
 import { printJoiningChecklist } from "../utils/joiningChecklist";
 import { idNumber, passportNumber } from "../utils/idProofs";
 import { statusOf } from "../utils/employeeStatus";
+import { shownByLabel } from "../utils/employeeSheet";
 import { ageOn, firstPayVersion, openExitOf, payVersionIds, stateHistoryOf } from "@salary";
 import AddEmployee from "./AddEmployee";
 import { inMyDepartments, myDepartmentNames } from "../utils/userScope";
@@ -618,7 +619,7 @@ function EmployeeDetail({ employee, onEdit, onTransferred }) {
                   {rows.map(([label, value]) => (
                     <div key={label} className="ss-row">
                       <dt>{label}</dt>
-                      <dd className="emp-detail-value">{value || "—"}</dd>
+                      <dd className="emp-detail-value">{shownByLabel(label, value) || "—"}</dd>
                     </div>
                   ))}
                 </dl>

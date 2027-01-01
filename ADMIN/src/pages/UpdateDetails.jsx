@@ -14,6 +14,7 @@ import {
   listed,
   listedSalutation,
   normal,
+  shownValue,
   toDmy
 } from "../utils/employeeSheet";
 import { idNumber, isIdPath } from "../utils/idProofs";
@@ -136,7 +137,7 @@ async function downloadSheet(employees, fields, choices) {
     const picks = choices[field.path];
     if (!picks?.length) return;
     const column = lists.getColumn(i + 1);
-    picks.forEach((pick, row) => (lists.getCell(row + 1, i + 1).value = pick));
+    picks.forEach((pick, row) => (lists.getCell(row + 1, i + 1).value = shownValue(field.path, pick)));
     for (let row = 2; row <= (employees.length || BLANK_ROWS) + 1; row++) {
       sheet.getCell(row, i + 3).dataValidation = {
         type: "list",
@@ -457,8 +458,8 @@ export default function UpdateDetails() {
                           {!i && r.nameOnSheet && <span className="ud-bad">On the sheet: {r.nameOnSheet}</span>}
                         </td>
                         <td>{labelOf(c.path)}</td>
-                        <td>{c.before || <span className="sh-none">blank</span>}</td>
-                        <td className="ud-new">{c.after || <span className="sh-none">blank</span>}</td>
+                        <td>{shownValue(c.path, c.before) || <span className="sh-none">blank</span>}</td>
+                        <td className="ud-new">{shownValue(c.path, c.after) || <span className="sh-none">blank</span>}</td>
                       </tr>
                     ))
                   )}
@@ -630,7 +631,7 @@ export default function UpdateDetails() {
                       </td>
                       <td>{e.department || "—"}</td>
                       {paths.map((path) => (
-                        <td key={path}>{valueOf(e, path) || <span className="sh-none">blank</span>}</td>
+                        <td key={path}>{shownValue(path, valueOf(e, path)) || <span className="sh-none">blank</span>}</td>
                       ))}
                     </tr>
                   );
@@ -694,7 +695,7 @@ export default function UpdateDetails() {
                                   placeholder={DATE_COLUMNS.has(field.path) ? "DD-MM-YYYY" : "New value"}
                                 />
                               )}
-                              <span className="sh-sub">Now: {valueOf(e, field.path) || "blank"}</span>
+                              <span className="sh-sub">Now: {shownValue(field.path, valueOf(e, field.path)) || "blank"}</span>
                             </td>
                           );
                         })}

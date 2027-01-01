@@ -4,6 +4,7 @@ import { departmentHistoryOf, payHistoryOf, payVersionIds, resolvePayVersion, sa
 import { monthsWorked } from "../components/ChangeHistory";
 import { idNumber, passportNumber } from "./idProofs";
 import { statusOf } from "./employeeStatus";
+import { shownByLabel } from "./employeeSheet";
 
 // Employee page > Full history: ONE Excel sheet, one row per month on the
 // rolls (joining month first). Every row carries every personal detail (name,
@@ -260,7 +261,7 @@ export async function exportEmployeeFullHistory(employee, { seeSalary }) {
   header.push("Exit");
   widths.push(36);
 
-  const person = PERSON.map(([, value]) => value(employee) ?? "");
+  const person = PERSON.map(([label, value]) => shownByLabel(label, value(employee)) ?? "");
   const rows = months.map(([year, month, day], i) => {
     const s = salaryOn(employee, day);
     const c = changes[keys[i]] || EMPTY();

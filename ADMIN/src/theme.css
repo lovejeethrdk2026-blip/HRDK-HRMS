@@ -8423,6 +8423,14 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .ud-table tbody tr { cursor: default; }
 .ud-new { font-weight: 600; color: var(--teal); }
 .ud-bad { color: var(--bad); }
+
+/* Picked values in capitals (utils/employeeSheet.js shownValue). Saved as they
+   were; "Select…" and "No change" stay as written. */
+.ae select:not(:has(option[value=""]:checked)),
+.ae option:not([value=""]),
+.ud-fill select:not(:has(option[value=""]:checked)),
+.ud-fill option:not([value=""]),
+.dash-genders dt { text-transform: uppercase; }
 @media (max-width: 760px) {
   .ud-group { grid-template-columns: 1fr; gap: 6px; }
 }

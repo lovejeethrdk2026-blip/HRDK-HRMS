@@ -3,6 +3,7 @@ import { employeeOn, openExitOf, salaryOn, sortableDate, stateHistoryOf } from "
 import { monthsWorked } from "../components/ChangeHistory";
 import { idNumber, passportNumber } from "./idProofs";
 import { statusOf } from "./employeeStatus";
+import { shownByLabel } from "./employeeSheet";
 import { HISTORY_SHEET, TRANSFER_SHEET, addSheet, historyRows, transferRows } from "./exportTransfers";
 
 // Employees page > Download Excel: the employees the list shows (its Status
@@ -92,7 +93,7 @@ export async function exportEmployeeToExcel(employee, { seeSalary }) {
     "Details",
     ["Field", "Value"],
     [26, 40],
-    columns.map(([heading, value]) => ({ cells: [heading, value(employee) ?? ""] }))
+    columns.map(([heading, value]) => ({ cells: [heading, shownByLabel(heading, value(employee)) ?? ""] }))
   );
 
   if (seeSalary) {
@@ -277,7 +278,7 @@ export async function exportEmployeeStatesToExcel(employee, { seeSalary }) {
 export async function exportEmployeesToExcel(employees, { seeSalary, label }) {
   await loadXlsx();
   const columns = COLUMNS.filter(([, , , kind]) => seeSalary || kind !== "salary");
-  const rows = employees.map((employee) => columns.map(([, value]) => value(employee) ?? ""));
+  const rows = employees.map((employee) => columns.map(([heading, value]) => shownByLabel(heading, value(employee)) ?? ""));
   const sheet = XLSX.utils.aoa_to_sheet([columns.map(([heading]) => heading), ...rows]);
   sheet["!cols"] = columns.map(([, , wch]) => ({ wch }));
   const workbook = XLSX.utils.book_new();
