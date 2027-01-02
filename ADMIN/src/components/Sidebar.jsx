@@ -191,11 +191,17 @@ export const MENU = [
           { key: "paySheet3", label: "Loans (BC365)" }
         ]
       },
-      // Full and final settlement: ON HOLD until HR decides the rules
-      // (2026-12-10), so one entry to a blank page (FnfOnHold in App.jsx). To
-      // bring it back, make this the dropdown again: key "fnfMenu", items
-      // { key: "fnf", label: "F&F Settlement" }, { key: "fnfRules", label: "F&F Rules" }.
-      { key: "fnf", label: "F&F Settlement", icon: "ledger" },
+      {
+        key: "fnfMenu",
+        label: "F&F Settlement",
+        icon: "ledger",
+        items: [
+          // Full and final settlement of employees who left (pages/FnfSettlement.jsx).
+          { key: "fnf", label: "F&F Settlement" },
+          // What the settlement is worked out with (pages/FnfRules.jsx).
+          { key: "fnfRules", label: "F&F Rules" }
+        ]
+      },
       // HR's own pay components (pages/PayFormulas.jsx).
       { key: "payFormulas", label: "Pay Formulas", icon: "sheet" }
     ]

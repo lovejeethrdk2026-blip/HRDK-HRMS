@@ -40,22 +40,10 @@ const EmployeeLoan = pageCode(() => import("./pages/EmployeeLoan"));
 const Employees = pageCode(() => import("./pages/Employees"));
 // Everybody in one list, with Exit / Rejoin / Undo exit (pages/EmployeeExit.jsx).
 const EmployeeExit = pageCode(() => import("./pages/EmployeeExit"));
-// F&F Settlement is ON HOLD until HR decides the rules (2026-12-10): its menu
-// entry opens this blank page. pages/FnfSettlement.jsx and pages/FnfRules.jsx
-// (and the server's /api/fnf) are kept; to bring them back, import them here
-// again as pageCode(() => import("./pages/FnfSettlement")) / FnfRules, map
-// fnf and fnfRules to them in PAGES, add fnfRules to PAGE_PERMISSION, and
-// restore the dropdown in components/Sidebar.jsx.
-function FnfOnHold() {
-  return (
-    <div className="page-header">
-      <div>
-        <h1 className="page-title">F&amp;F Settlement</h1>
-        <p className="page-subtitle">Not in use yet: being worked out with HR.</p>
-      </div>
-    </div>
-  );
-}
+// Full and final settlement of employees who left (an exit saved in Employee
+// Exit shows up here by itself), and the rules it is worked out with.
+const FnfSettlement = pageCode(() => import("./pages/FnfSettlement"));
+const FnfRules = pageCode(() => import("./pages/FnfRules"));
 const MonthlySalary = pageCode(() => import("./pages/MonthlySalary"));
 const PayComponents = pageCode(() => import("./pages/PayComponents"));
 const FinancialSummary = pageCode(() => import("./pages/FinancialSummary"));
@@ -97,7 +85,8 @@ const PAGES = {
   paySheet3: () => <PaySheets sheetKey="paySheet3" />,
   empCost: EmpCost,
   employeeLoan: EmployeeLoan, // Payroll > Employee Loan: loans given in HRMS
-  fnf: FnfOnHold, // F&F Settlement: blank while on hold (see FnfOnHold above)
+  fnf: FnfSettlement, // Payroll > F&F Settlement: one line per exit
+  fnfRules: FnfRules, // Payroll > F&F Settlement > F&F Rules (changing them: admin only)
   payFormulas: PayFormulas, // Payroll > Pay Formulas: HR's own pay components (admin only)
   financialSummary: FinancialSummary,
   users: Users, // admin only (top-right menu)
@@ -157,7 +146,8 @@ const PAGE_PERMISSION = {
   paySheet3: "paysheet.view",
   empCost: "paysheet.reports",
   employeeLoan: "loans.view",
-  fnf: "fnf.view", // blank page while F&F is on hold
+  fnf: "fnf.view", // drafts need fnf.edit; approve / paid need fnf.approve
+  fnfRules: "fnf.view", // changing the rules: admin only (server)
   payFormulas: "admin",
   financialSummary: "paysheet.reports",
   users: "admin",

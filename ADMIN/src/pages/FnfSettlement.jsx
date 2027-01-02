@@ -8,7 +8,7 @@ import { useLive } from "../api/live";
 import { dmy, exportFnfExcel, inWords, printStatement, rupees, statusOf } from "../utils/fnfStatement";
 
 // Payroll > F&F Settlement: the full and final settlement of every employee
-// who left (Employees page > Exit). One row per exit; open it to see the
+// who left (People > Employee Exit). One row per exit; open it to see the
 // figures worked out from the exit, Daily Register, leave balance, salary
 // split and BC365 loan balance. HR (fnf.edit) may change the inputs and any
 // amount (with a remark) and add lines; fnf.approve approves (figures frozen),
@@ -440,7 +440,7 @@ function SettlementView({ target, onBack }) {
 
       {data.estimate && (
         <div className="detail-banner" role="status">
-          <span>Estimate for a last working day of {exit.lastWorkingDay} ({exit.exitType}, notice {exit.noticeServed === "Yes" ? "served" : exit.noticeServed === "Waived" ? "waived" : "not served"}). Nothing is saved; a real F&F starts once the exit is entered on the Employees page.</span>
+          <span>Estimate for a last working day of {exit.lastWorkingDay} ({exit.exitType}, notice {exit.noticeServed === "Yes" ? "served" : exit.noticeServed === "Waived" ? "waived" : "not served"}). Nothing is saved; a real F&F starts once the exit is saved in People › Employee Exit.</span>
         </div>
       )}
       {note && <div className="detail-banner" role="status"><span>{note}</span></div>}
@@ -715,7 +715,7 @@ export default function FnfSettlement({ onNavigate }) {
         <div>
           <h1 className="page-title">F&amp;F Settlement</h1>
           <p className="page-subtitle">
-            Full and final settlement of employees who left (Employees page › Exit). Pay within {data?.payWithinDays ?? 2} working days of the last working day.
+            Full and final settlement of employees who left (People › Employee Exit). Pay within {data?.payWithinDays ?? 2} working days of the last working day.
           </p>
         </div>
       </div>
@@ -740,13 +740,13 @@ export default function FnfSettlement({ onNavigate }) {
           <div className="fnf-empty-text">
             <h3>No one has left yet</h3>
             <p>
-              When an exit is entered on the Employees page (Edit › Exit), the employee shows up here for F&amp;F. To see what
+              When an exit is saved in People › Employee Exit, the employee shows up here for F&amp;F. To see what
               someone still working would get, use the estimate below.
             </p>
           </div>
           {onNavigate && (
-            <button type="button" className="btn" onClick={() => onNavigate("employees")}>
-              Go to Employees
+            <button type="button" className="btn" onClick={() => onNavigate("employeeExit")}>
+              Go to Employee Exit
             </button>
           )}
         </div>

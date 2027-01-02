@@ -15,7 +15,7 @@ import { DEFAULT_FNF_RULES, cleanFnfRules, loadFnfRules, saveFnfRules } from "./
 import { FnfSettlement } from "./models/FnfSettlement.js";
 
 // Payroll > F&F Settlement (/api/fnf): the Full and Final settlement of an
-// employee who left (Employees page > Exit). HR prepares a draft (figures
+// employee who left (People > Employee Exit). HR prepares a draft (figures
 // worked out from the exit, Daily Register, leave balance, salary split and
 // BC365 loan balance; any input or amount may be changed with a remark),
 // someone with fnf.approve approves it (figures frozen) and marks it paid.
