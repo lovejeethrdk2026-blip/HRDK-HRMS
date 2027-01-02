@@ -45,9 +45,9 @@ async function scopeIds(req) {
   return scope ? new Set(scope.ids) : null;
 }
 
-// Every type: the built-in ones first (PL, CL, SL, LWP; always there, only
-// their days, In use and Attendance Register button change; LWP has
-// no yearly limit), then those HR added, oldest first. Each has fixed: true / false,
+// Every type: the built-in ones first (PL, SL; always there, only their
+// days, In use and Attendance Register button change), then those HR added,
+// oldest first (one coded LWP has no yearly limit). Each has fixed: true / false,
 // payShare (1, 0.5 or 0) and inRegister. Earned Leave (EL) from before is the
 // same leave as PL: renamed once, with any applications and adjustments that used it.
 export async function allTypes() {
@@ -108,7 +108,7 @@ function typeFields(body, { creating }) {
 }
 
 // POST /api/leave/types { code, name, yearlyDays, payShare, inRegister } -- a
-// type HR adds beside the built-in PL, CL, SL and LWP (e.g. ML Medical Leave).
+// type HR adds beside the built-in PL and SL (e.g. ML Medical Leave).
 export const createType = handle(async (req, res) => {
   await allTypes();
   const fields = typeFields(req.body || {}, { creating: true });
@@ -120,22 +120,17 @@ export const createType = handle(async (req, res) => {
 });
 
 // PUT /api/leave/types/:code -- built-in types: { yearlyDays?, active?,
-// inRegister? } (LWP: active and inRegister only; it has no limit);
-// added types: { name?, yearlyDays?, payShare?, active?, inRegister? }.
+// inRegister? }; added types: { name?, yearlyDays?, payShare?, active?,
+// inRegister? } (one coded LWP has no yearly limit).
 export const updateType = handle(async (req, res) => {
   await allTypes();
   const code = req.params.code;
   const builtIn = FIXED_LEAVE_CODES.includes(code);
   const body = req.body || {};
   const fields = builtIn
-    ? typeFields(
-        code === "LWP"
-          ? { active: body.active, inRegister: body.inRegister }
-          : { yearlyDays: body.yearlyDays, active: body.active, inRegister: body.inRegister },
-        { creating: false }
-      )
+    ? typeFields({ yearlyDays: body.yearlyDays, active: body.active, inRegister: body.inRegister }, { creating: false })
     : typeFields(body, { creating: false });
-  if (!Object.keys(fields).length) fail(400, code === "LWP" ? "Leave Without Pay has no limit" : "Nothing to change");
+  if (!Object.keys(fields).length) fail(400, "Nothing to change");
   const done = await LeaveType.updateOne({ code }, { $set: fields });
   if (!done.matchedCount) fail(404, `No leave type ${req.params.code}`);
   res.json({ types: await allTypes() });

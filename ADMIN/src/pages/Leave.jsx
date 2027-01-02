@@ -9,7 +9,7 @@ import { downloadLeaveSheet, planLeaveSheet, readLeaveSheet } from "../utils/lea
 
 // Leave: apply leave for an employee, approve / reject / cancel it, see each
 // employee's balance per financial year (April to March) and set up the leave
-// types. PL, CL, SL and LWP are built in (HR sets their days a year); HR can
+// types. PL and SL are built in (HR sets their days a year); HR can
 // add more types beside them. Sundays are not counted as leave days. Approved
 // leave shows in the Daily Register on that employee's day.
 // Server: server/leave (GET/POST /api/leave/...).
@@ -1038,8 +1038,8 @@ const PAY_OPTIONS = [
 const payText = (share) =>
   share === 1 ? "Paid leave" : share === 0.5 ? "Half paid: half the day's salary" : "Unpaid: salary is cut for these days";
 
-// PL, CL, SL and LWP are built in: HR sets their days a year, In use (not
-// LWP) and whether each is an Attendance Register mark. Types HR adds (ML,
+// PL and SL are built in: HR sets their days a year, In use and whether
+// each is an Attendance Register mark. Types HR adds (ML,
 // Comp-off, ...) can also be renamed and made paid, half paid or unpaid.
 function LeaveTypes({ types, onSaved, can }) {
   const editable = can("leave.manage");
@@ -1322,7 +1322,7 @@ function AddTypeDialog({ existing, onClose, onSaved }) {
   return (
     <Modal
       title="Add leave type"
-      subtitle="Beside PL, CL, SL and LWP, e.g. ML Medical Leave or Comp-off."
+      subtitle="Beside PL and SL, e.g. CL Casual Leave, ML Medical Leave or Comp-off."
       onClose={onClose}
       busy={saving}
       onSubmit={submit}

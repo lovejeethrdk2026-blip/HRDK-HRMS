@@ -85,13 +85,13 @@ export const LeaveAdjustment = mongoose.model("LeaveAdjustment", leaveAdjustment
 export const LeaveQuota = mongoose.model("LeaveQuota", leaveQuotaSchema);
 
 // Built-in leave types: always there; HR only sets how many days a year each
-// one gives (Leave > Leave types). LWP is the unpaid fallback when a balance
-// runs out (0 = no limit). HR can add more types beside these. Created the
-// first time the Leave page asks.
+// one gives (Leave > Leave types). HR can add more types beside these.
+// Created the first time the Leave page asks. CL (Casual Leave) and LWP
+// (Leave Without Pay) were built in too until 2027-01-02, when HR had them
+// removed: HR can add either again as a type of its own (an unpaid type
+// coded LWP still has no yearly limit).
 export const DEFAULT_LEAVE_TYPES = [
   { code: "PL", name: "Privilege Leave", yearlyDays: 15, paid: true },
-  { code: "CL", name: "Casual Leave", yearlyDays: 12, paid: true },
-  { code: "SL", name: "Sick Leave", yearlyDays: 7, paid: true },
-  { code: "LWP", name: "Leave Without Pay", yearlyDays: 0, paid: false }
+  { code: "SL", name: "Sick Leave", yearlyDays: 7, paid: true }
 ];
 export const FIXED_LEAVE_CODES = DEFAULT_LEAVE_TYPES.map((t) => t.code);
