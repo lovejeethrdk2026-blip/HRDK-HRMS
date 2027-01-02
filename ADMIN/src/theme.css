@@ -8961,6 +8961,9 @@ button.lv-stat:hover { border-color: var(--border-strong); background: var(--hov
 .lv-tick { width: 16px; height: 16px; accent-color: var(--teal); cursor: pointer; }
 .lv-table tr.is-ticked td { background: var(--teal-soft); }
 .lv-setup-bulk input.lv-setup-note { width: 220px; }
+.lv-up-actions { display: flex; gap: 8px; margin-left: auto; }
+.lv-up-list { max-height: 46vh; }
+.lv-up-problems ul { max-height: 140px; margin: 6px 0 0; padding-left: 18px; overflow: auto; }
 
 /* Daily Register > COSEC Employees */
 .ce-bulk-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-faint); }

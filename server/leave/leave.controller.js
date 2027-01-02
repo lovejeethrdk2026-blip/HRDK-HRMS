@@ -164,6 +164,7 @@ async function leaveEmployees(req) {
     .filter((p) => !scope || profileInScope(scope, ids, p))
     .map((p) => ({
       employeeId: String(p.initialsNo || p.employeeId || "").trim(),
+      code: String(p.employeeId || "").trim(), // the card's own code (EMP_00314), for the balances Excel
       name: p.name || "",
       department: p.department || "",
       section: p.subDepartment || ""

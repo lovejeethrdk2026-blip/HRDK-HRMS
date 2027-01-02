@@ -5,6 +5,7 @@ import { useConfirm } from "../components/ConfirmDialog";
 import EmployeePicker from "../components/EmployeePicker";
 import Loader from "../components/Loader";
 import { useLive } from "../api/live";
+import { downloadLeaveSheet, planLeaveSheet, readLeaveSheet } from "../utils/leaveBalanceSheet";
 
 // Leave: apply leave for an employee, approve / reject / cancel it, see each
 // employee's balance per financial year (April to March) and set up the leave
@@ -584,6 +585,8 @@ function Balances({ employees, can }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  const fileInput = useRef(null);
+  const [sheet, setSheet] = useState(null); // the uploaded Excel: { file, rows }
 
   async function load() {
     try {
@@ -599,6 +602,7 @@ function Balances({ employees, can }) {
     setData(null);
     setEdits({});
     setNotice("");
+    setSheet(null);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fy]);
@@ -615,9 +619,8 @@ function Balances({ employees, can }) {
       (!q || r.name.toLowerCase().includes(q) || r.employeeId.toLowerCase().includes(q))
   );
   const ticks = useTicks(rows);
-  const types = (data?.types || []).filter((t) => t.active);
-  // LWP and other unpaid leave without a limit have no days left to set.
-  const settable = types.filter((t) => t.code !== "LWP");
+  // LWP has no yearly limit, so there is no balance of it to show.
+  const types = (data?.types || []).filter((t) => t.active && t.code !== "LWP");
   const years = [currentFy() + 1, currentFy(), currentFy() - 1, currentFy() - 2];
   const byId = new Map((data?.rows || []).map((r) => [r.employeeId, r]));
 
@@ -659,7 +662,7 @@ function Balances({ employees, can }) {
   }
 
   async function applyBulk() {
-    const type = settable.find((t) => t.code === bulk.type);
+    const type = types.find((t) => t.code === bulk.type);
     if (!type) return;
     const days = Number(bulk.days);
     if (bulk.mode !== "clear" && badDaysText(bulk.days)) return setError("Write the days (halves allowed, e.g. 5 or 2.5; minus to take away)");
@@ -693,8 +696,118 @@ function Balances({ employees, can }) {
     }
   }
 
+  async function downloadExcel() {
+    setError("");
+    try {
+      await downloadLeaveSheet({ rows: ticks.target, types, fyText: fyLabel(fy) });
+    } catch (err) {
+      setError(`Could not make the Excel: ${errorText(err)}`);
+    }
+  }
+
+  async function uploadExcel(e) {
+    const file = e.target.files[0];
+    e.target.value = ""; // the same file can be picked again
+    if (!file) return;
+    setError("");
+    setNotice("");
+    try {
+      const read = await readLeaveSheet(file, types);
+      if (read.fyText && read.fyText !== fyLabel(fy)) {
+        throw new Error(`This sheet is for ${read.fyText}, but the page shows ${fyLabel(fy)}. Change the financial year first.`);
+      }
+      if (!read.rows.length) throw new Error('Nothing is filled in the "new days left" columns.');
+      setSheet({ file: file.name, rows: read.rows });
+    } catch (err) {
+      setError(`${file.name}: ${errorText(err)}`);
+    }
+  }
+
+  // Worked out from the balances on the page now, so a leave mark saved while
+  // the popup is open still gives the days left written in the sheet.
+  const plan = sheet && data ? planLeaveSheet(sheet.rows, { people: data.rows, adjustFor, badDays: badDaysText }) : null;
+
+  async function saveSheet() {
+    if (!plan?.items.length) return;
+    const items = plan.items.map(({ employeeId, type, days, note }) => ({ employeeId, type, days, note }));
+    if (await saveItems(items, `Saved ${plural(items.length, "balance")} from ${sheet.file}.`)) {
+      // Cells typed on the page but not in the sheet stay as typed.
+      const saved = new Set(items.map((item) => `${item.employeeId}|${item.type}`));
+      setEdits((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !saved.has(key))));
+    }
+    setSheet(null);
+  }
+
   return (
     <div className="lv-panel">
+      {plan && (
+        <Modal
+          wide
+          title="Check the upload"
+          subtitle={`${sheet.file} · FY ${fyLabel(fy)}`}
+          onClose={() => setSheet(null)}
+          busy={saving}
+          onSubmit={saveSheet}
+          footer={
+            <>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setSheet(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-primary" disabled={saving || !plan.items.length}>
+                {saving ? "Saving…" : `Save ${plural(plan.items.length, "change")}`}
+              </button>
+            </>
+          }
+        >
+          {plan.problems.length > 0 && (
+            <div className="error-banner lv-up-problems" role="alert">
+              <div>
+                <b>{plural(plan.problems.length, "problem")}: these will not be saved</b>
+                <ul>
+                  {plan.problems.map((problem) => (
+                    <li key={problem}>{problem}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
+          {plan.same > 0 && <p className="lv-hint">{plural(plan.same, "balance")} already the same, nothing to change.</p>}
+          {plan.items.length > 0 ? (
+            <div className="table-scroll lv-up-list">
+              <table className="people-table lv-table">
+                <thead>
+                  <tr>
+                    <th>Employee</th>
+                    <th>Leave</th>
+                    <th className="lv-num">Days left now</th>
+                    <th className="lv-num">New days left</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {plan.items.map((item) => (
+                    <tr key={`${item.employeeId}|${item.type}`}>
+                      <td>
+                        <div className="lv-who">{item.name}</div>
+                        <div className="lv-sub">{item.employeeId}</div>
+                      </td>
+                      <td>
+                        <span className={`lv-type lv-tone-${tone(item.type)}`}>{item.type}</span>
+                      </td>
+                      <td className="lv-num">{item.before}</td>
+                      <td className="lv-num">
+                        <b>{item.after}</b>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="lv-hint">Nothing to save from this sheet.</p>
+          )}
+        </Modal>
+      )}
+
       <div className="lv-toolbar">
         <div className="lv-filters">
           <label>
@@ -735,12 +848,12 @@ function Balances({ employees, can }) {
         <input className="lv-search" type="search" placeholder="Search name or ID" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search employees" />
       </div>
 
-      {editable && data && settable.length > 0 && (
+      {editable && data && types.length > 0 && (
         <div className="lv-setup-bulk">
           <span className="lv-setup-bulk-title">{ticks.label}</span>
           <select value={bulk.type} onChange={(e) => setBulk({ ...bulk, type: e.target.value })} aria-label="Leave type">
             <option value="">Leave type…</option>
-            {settable.map((t) => (
+            {types.map((t) => (
               <option key={t.code} value={t.code}>
                 {t.code} · {t.name}
               </option>
@@ -766,6 +879,21 @@ function Balances({ employees, can }) {
           <button type="button" className="btn btn-sm btn-primary" disabled={saving || !bulk.type || !ticks.target.length} onClick={applyBulk}>
             Save for {ticks.target.length}
           </button>
+          <div className="lv-up-actions">
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              disabled={!ticks.target.length}
+              title="Excel of these employees with their days left, to fill and upload"
+              onClick={downloadExcel}
+            >
+              Download Excel
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={saving} onClick={() => fileInput.current?.click()}>
+              Bulk upload
+            </button>
+            <input ref={fileInput} type="file" accept=".xlsx,.xls,.csv" hidden onChange={uploadExcel} aria-label="Filled leave balances Excel" />
+          </div>
         </div>
       )}
 
@@ -862,7 +990,7 @@ function Balances({ employees, can }) {
                       const bad = edits[key] !== undefined && String(edits[key]).trim() !== "" && badDaysText(edits[key]);
                       return (
                         <td key={t.code} className="lv-num" title={title}>
-                          {editable && b.left !== null && t.code !== "LWP" ? (
+                          {editable && b.left !== null ? (
                             <input
                               className={["lv-setup-input", low && "is-zero", isChanged && "is-changed", bad && "is-bad"].filter(Boolean).join(" ")}
                               type="number"
